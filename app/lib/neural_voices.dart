@@ -6,10 +6,11 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show AssetBundle, MethodChannel, PlatformException, rootBundle;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
-import 'package:tomevoice_audio/tomevoice_audio.dart' show TimeStretchStage;
+import 'package:tomevoice_audio/tomevoice_audio.dart' show AudioBuffer, TimeStretchStage, WavCodec;
 
 import 'keep_alive.dart';
 import 'reading_rules.dart' show Respelled, sayTitles;
@@ -29,7 +30,8 @@ enum NeuralKind {
   piper,
   kokoro,
   kitten,
-  supertonic;
+  supertonic,
+  pocket;
 
   static NeuralKind parse(String? s) => values.firstWhere((k) => k.name == s, orElse: () => piper);
 }
@@ -118,6 +120,9 @@ class NeuralPack {
     this.minMemoryMb = 0,
     this.mustKeepUp = false,
     this.licence = VoiceLicence.unknown,
+    this.archiveUrl = '',
+    this.archiveSha256 = '',
+    this.unpackedBytes,
   });
 
   /// The release's name for it, and its folder: "kokoro-multi-lang-v1_0".
@@ -139,10 +144,14 @@ class NeuralPack {
   /// up: on many phones it cannot.
   final bool mustKeepUp;
   final VoiceLicence licence;
+  /// Optional audited archive outside the sherpa-onnx release.
+  final String archiveUrl;
+  final String archiveSha256;
+  final int? unpackedBytes;
 
   int get sizeMb => (bytes / 1048576).round();
 
-  String get url => '$_release/$id.tar.bz2';
+  String get url => archiveUrl.isEmpty ? '$_release/$id.tar.bz2' : archiveUrl;
 
   factory NeuralPack.fromJson(Map<String, Object?> j) => NeuralPack(
         id: j['id']! as String,
@@ -155,6 +164,9 @@ class NeuralPack {
         minMemoryMb: (j['minMemoryMb'] as num?)?.toInt() ?? 0,
         mustKeepUp: j['mustKeepUp'] == true,
         licence: VoiceLicence.fromJson(j['licence']),
+        archiveUrl: j['archiveUrl'] as String? ?? '',
+        archiveSha256: j['archiveSha256'] as String? ?? '',
+        unpackedBytes: (j['unpackedBytes'] as num?)?.toInt(),
       );
 }
 
@@ -524,7 +536,7 @@ class NeuralVoices extends ChangeNotifier {
   static bool _isVoiceFolder(String name) =>
       !name.endsWith('.unpacking') &&
       (name.startsWith('piper-') || name.startsWith('kokoro-') || name.startsWith('kitten-') ||
-          name.startsWith('sherpa-onnx-supertonic-'));
+          name.startsWith('sherpa-onnx-supertonic-') || name.startsWith('pocket-tts-greek-'));
 
   /// Whether [folder] holds its model: a Piper voice's "<id>.onnx", or a
   /// shared model's.
@@ -532,6 +544,7 @@ class NeuralVoices extends ChangeNotifier {
     final name = _nameOf(folder);
     if (name.startsWith('piper-')) return File('${folder.path}/${name.substring(6)}.onnx').existsSync();
     if (name.startsWith('sherpa-onnx-supertonic-')) return _completeSupertonic(folder);
+    if (name.startsWith('pocket-tts-greek-')) return _completePocket(folder);
     try {
       return folder.listSync().any((f) => f is File && f.path.endsWith('.onnx'));
     } on Object {
@@ -692,7 +705,7 @@ class NeuralVoices extends ChangeNotifier {
     // times the download at the peak), asked before a byte is fetched.
     final free = await freeBytes();
     final came = await part.exists() ? await part.length() : 0;
-    if (free >= 0 && v.bytes > 0 && free < spaceForVoice(v.bytes) - came) {
+    if (free >= 0 && v.bytes > 0 && free < spaceForVoice(v.bytes, unpackedBytes: v.pack?.unpackedBytes) - came) {
       downloading.remove(key);
       notifyListeners();
       throw const NoSpaceForVoice();
@@ -759,12 +772,13 @@ class NeuralVoices extends ChangeNotifier {
       final into = folder(v).path;
       final model = v.modelFile;
       final shared = v.pack != null;
-      final supertonic = v.kind == NeuralKind.supertonic;
+      final kind = v.kind;
+      final expectedSha256 = v.pack?.archiveSha256 ?? '';
       // A broken archive is not worth resuming: it starts over next time.
       // A phone that filled up while unpacking keeps it, to unpack once
       // there is room.
       try {
-        await Isolate.run(() => _unpack(from, into, model, shared: shared, supertonic: supertonic));
+        await Isolate.run(() => _unpack(from, into, model, shared: shared, kind: kind, expectedSha256: expectedSha256));
       } on Object catch (e) {
         if (isNoSpace(e)) throw const NoSpaceForVoice();
         keepPart = false;
@@ -890,7 +904,7 @@ class NoSpaceForVoice implements Exception {
 
 /// About what downloading and unpacking a voice of [bytes] needs free: the
 /// archive, the tar unpacked from it, and the voice's files.
-int spaceForVoice(int bytes) => bytes * 3 + 50 * 1024 * 1024;
+int spaceForVoice(int bytes, {int? unpackedBytes}) => bytes + 2 * (unpackedBytes ?? bytes) + 50 * 1024 * 1024;
 
 const _supertonicModels = [
   'duration_predictor.int8.onnx',
@@ -910,6 +924,27 @@ bool _completeSupertonic(Directory folder) {
   }
 }
 
+const _pocketModels = [
+  'flow_lm_flow_int8.onnx',
+  'flow_lm_main_int8.onnx',
+  'mimi_encoder_greek_int8.onnx',
+  'mimi_decoder_int8.onnx',
+  'text_conditioner_int8.onnx',
+];
+
+// Speaker ids follow the order of the original Myned AI presets in the catalogue.
+const _pocketVoices = ['eleni', 'athina', 'katerina', 'sophia', 'spyros', 'kostas', 'nikos', 'giorgos'];
+
+bool _completePocket(Directory folder) {
+  try {
+    return _pocketModels.every((name) => File('${folder.path}/$name').lengthSync() >= 1024 * 1024) &&
+        ['vocab.json', 'token_scores.json'].every((name) => File('${folder.path}/$name').lengthSync() > 0) &&
+        _pocketVoices.every((name) => File('${folder.path}/voices/$name.wav').lengthSync() > 44);
+  } on FileSystemException {
+    return false;
+  }
+}
+
 /// Whether [e] is the disk being full (ENOSPC).
 bool isNoSpace(Object e) {
   if (e is FileSystemException && e.osError?.errorCode == 28) return true;
@@ -924,7 +959,14 @@ bool isNoSpace(Object e) {
 /// checked, and the voice must have its [model], its tokens and its
 /// pronunciation data (espeak-ng's, or a lexicon), and a [shared] model its
 /// speakers, or nothing is kept (a half voice crashed the engine).
-void _unpack(String archive, String into, String model, {bool shared = false, bool supertonic = false}) {
+Future<void> _unpack(String archive, String into, String model, {
+  bool shared = false,
+  NeuralKind kind = NeuralKind.piper,
+  String expectedSha256 = '',
+}) async {
+  if (expectedSha256.isNotEmpty && (await sha256.bind(File(archive).openRead()).first).toString() != expectedSha256) {
+    throw const FormatException('The voice arrived damaged. Download it again.');
+  }
   final tarPath = '$archive.tar';
   final work = Directory('$into.unpacking');
   try {
@@ -953,13 +995,15 @@ void _unpack(String archive, String into, String model, {bool shared = false, bo
     final onnx = File('${work.path}/$model');
     final espeak = Directory('${work.path}/espeak-ng-data').existsSync();
     final lexicon = File('${work.path}/lexicon.txt').existsSync();
-    final complete = supertonic
-        ? _completeSupertonic(work)
-        : onnx.existsSync() &&
+    final complete = switch (kind) {
+      NeuralKind.supertonic => _completeSupertonic(work),
+      NeuralKind.pocket => _completePocket(work),
+      _ => onnx.existsSync() &&
             onnx.lengthSync() >= 1024 * 1024 &&
             File('${work.path}/tokens.txt').existsSync() &&
             (espeak || (lexicon && !shared)) &&
-            (!shared || File('${work.path}/voices.bin').existsSync());
+            (!shared || File('${work.path}/voices.bin').existsSync()),
+    };
     if (!complete) {
       throw const FormatException('The voice arrived incomplete. Download it again.');
     }
@@ -1244,7 +1288,7 @@ class NeuralEngine {
         if (r['error'] != null) throw Exception(r['error']);
         // The first voice to load and speak this run is the one espeak-ng
         // reads every voice's pronunciation through ([readsThrough]).
-        if (!voice.lexicon && voice.kind != NeuralKind.supertonic) _espeakHome ??= dir;
+        if (!voice.lexicon && voice.kind != NeuralKind.supertonic && voice.kind != NeuralKind.pocket) _espeakHome ??= dir;
         final loadMs = r['loadMs'] as int? ?? 0;
         if (loadMs > 0) {
           debugPrint('Natural voice ${voice.id}: loaded in $loadMs ms');
@@ -1287,7 +1331,7 @@ class NeuralEngine {
     try {
       final r = await synthesise(
         voice: voice,
-        text: _warmText(voice.language, english: 'Hi.'),
+        text: voice.kind == NeuralKind.pocket ? 'Η φωνή μου είναι έτοιμη για ανάγνωση.' : _warmText(voice.language, english: 'Hi.'),
         speed: 1,
         outDir: Directory.systemTemp.path,
         urgent: urgent,
@@ -1318,7 +1362,9 @@ class NeuralEngine {
           'while the wind swept little eddies of dust and torn paper into spirals along the street.',
     };
     // The first call loads the voice; time the second, made in one go.
-    final warm = await synthesise(voice: voice, text: _warmText(voice.language), speed: 1, outDir: outDir);
+    final warm = await synthesise(voice: voice,
+        text: voice.kind == NeuralKind.pocket ? 'Η φωνή μου είναι έτοιμη για ανάγνωση.' : _warmText(voice.language),
+        speed: 1, outDir: outDir);
     await File(warm['wavPath']! as String).delete().catchError((Object _) => File(''));
     final watch = Stopwatch()..start();
     final r = await synthesise(voice: voice, text: text, speed: 1, outDir: outDir, pieces: false);
@@ -1389,6 +1435,17 @@ class _Engine {
   _Engine(this.tts, this.threads);
   final sherpa.OfflineTts tts;
   final List<int> threads;
+  final _references = <int, AudioBuffer>{};
+
+  /// Pocket's supplied reference recordings are local, decoded once per
+  /// speaker. Sherpa caches their voice embeddings in the loaded model.
+  AudioBuffer referenceFor(String dir, int sid) => _references.putIfAbsent(sid, () {
+        if (sid < 0 || sid >= _pocketVoices.length) throw ArgumentError.value(sid, 'sid');
+        final wav = WavCodec.decode(File('$dir/voices/${_pocketVoices[sid]}.wav').readAsBytesSync());
+        final count = math.min(wav.frameCount, wav.sampleRate * 10);
+        if (count < wav.sampleRate) throw const FormatException('The reference voice is incomplete');
+        return AudioBuffer(Float32List.sublistView(wav.samples, 0, count), wav.sampleRate);
+      });
 }
 
 /// The fastest Kokoro's and Kitten's models are asked to speak. Asked for
@@ -1405,6 +1462,9 @@ const fastestModelSpeed = 1.5;
 /// sound up, on frames of about 12 ms, and none has been heard lost.
 double modelSpeedFor(NeuralKind kind, double speed) => switch (kind) {
       NeuralKind.kokoro || NeuralKind.kitten || NeuralKind.supertonic => math.min(speed, fastestModelSpeed),
+      // Sherpa's Pocket model synthesises at its native pace. Stretch the
+      // completed speech using the same pitch-preserving reader pipeline.
+      NeuralKind.pocket => 1.0,
       NeuralKind.piper => speed,
     };
 
@@ -1498,6 +1558,24 @@ sherpa.OfflineTtsConfig modelConfigFor(Map<Object?, Object?> m) {
   final espeak = '$dir/espeak-ng-data';
   final threads = Platform.numberOfProcessors >= 8 ? 4 : 2;
   switch (m['kind']) {
+    case 'pocket':
+      return sherpa.OfflineTtsConfig(
+        model: sherpa.OfflineTtsModelConfig(
+          pocket: sherpa.OfflineTtsPocketModelConfig(
+            lmFlow: '$dir/${_pocketModels[0]}',
+            lmMain: '$dir/${_pocketModels[1]}',
+            encoder: '$dir/${_pocketModels[2]}',
+            decoder: '$dir/${_pocketModels[3]}',
+            textConditioner: '$dir/${_pocketModels[4]}',
+            vocabJson: '$dir/vocab.json',
+            tokenScoresJson: '$dir/token_scores.json',
+            voiceEmbeddingCacheCapacity: _pocketVoices.length,
+          ),
+          numThreads: threads,
+          debug: false,
+        ),
+        maxNumSenetences: 1,
+      );
     case 'supertonic':
       return sherpa.OfflineTtsConfig(
         model: sherpa.OfflineTtsModelConfig(
@@ -1649,18 +1727,27 @@ Future<void> _workerMain(SendPort out) async {
           // The speed asked for, and the speed the model is asked for: no
           // more than it says every sound at ([modelSpeedFor]).
           final speed = (m['speed'] as num).toDouble();
-          final modelSpeed = modelSpeedFor(NeuralKind.parse(m['kind'] as String?), speed);
+          final kind = NeuralKind.parse(m['kind'] as String?);
+          final modelSpeed = modelSpeedFor(kind, speed);
+          final sid = m['sid'] as int? ?? 0;
+          final text = m['text'] as String;
           final sherpa.GeneratedAudio audio;
           try {
+            final reference = kind == NeuralKind.pocket ? engine.referenceFor(m['dir'] as String, sid) : null;
             audio = engine.tts.generateWithConfig(
-              text: m['text'] as String,
+              text: kind == NeuralKind.pocket ? text.replaceAll('?', ';') : text,
               config: sherpa.OfflineTtsGenerationConfig(
-                sid: m['sid'] as int? ?? 0,
+                sid: sid,
                 speed: modelSpeed,
+                referenceAudio: reference?.samples,
+                referenceSampleRate: reference?.sampleRate ?? 0,
+                numSteps: kind == NeuralKind.pocket ? 1 : 5,
                 // The selected language for Kokoro and Supertonic.
                 extra: {
                   if (lang.isNotEmpty) 'lang': lang,
                   if (m['kind'] == 'supertonic') 'num_steps': 8,
+                  if (kind == NeuralKind.pocket) 'temperature': 0.3,
+                  if (kind == NeuralKind.pocket) 'max_reference_audio_len': 10,
                 },
               ),
             );

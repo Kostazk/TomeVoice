@@ -5,6 +5,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **Greek Pocket TTS.** Eight downloadable Greek voices, including two Cypriot voices,
+  can be chosen alongside Supertonic. Both read on the phone and have a speed test.
+
 - **Check a web article before reading it.** A preview shows its source, words and time to
   listen. Short extracts can be opened in an article browser that remembers your sign-in.
   Download pictures with the article to read offline. Greek articles use their own language.
