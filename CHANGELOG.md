@@ -5,6 +5,10 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **Check a web article before reading it.** A preview shows its source, words and time to
+  listen. Short extracts can be opened in an article browser that remembers your sign-in.
+  Download pictures with the article to read offline. Greek articles use their own language.
+
 - **A smaller reading player.** Pause or scroll down to keep just Play and the progress
   at the foot of the page. Tap the arrow, resume or scroll up for all its controls.
 
