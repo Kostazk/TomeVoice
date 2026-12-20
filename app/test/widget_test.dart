@@ -1722,17 +1722,24 @@ void main() {
           ];
       expect(regions(), ['Phone voices · UK', 'Phone voices · US']);
       expect(find.text('Voice 1'), findsNothing, reason: 'voice groups start folded');
-      await tester.ensureVisible(find.text('Phone voices · US'));
-      await tester.tap(find.text('Phone voices · US'));
+      final us = find.text('Phone voices · US');
+      final list = find.ancestor(of: us, matching: find.byType(Scrollable)).last;
+      await tester.scrollUntilVisible(us.hitTestable(), 100, scrollable: list);
       await tester.pumpAndSettle();
-      expect(find.text('Voice 1'), findsOneWidget);
+      await tester.tap(us.hitTestable());
+      await tester.pumpAndSettle();
+      final choice = find.text('Voice 1');
+      await tester.scrollUntilVisible(choice.hitTestable(), 100, scrollable: list);
+      await tester.pumpAndSettle();
+      expect(choice, findsOneWidget);
 
       _calls.clear();
-      await tester.ensureVisible(find.text('Voice 1'));
-      await tester.tap(find.text('Voice 1')); // the American one
+      await tester.tap(choice.hitTestable()); // the American one
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(_calls, contains('synthesise'), reason: 'the chosen voice says a line');
+      await tester.scrollUntilVisible(find.text('English (US) · Voice 1').hitTestable(), -100, scrollable: list);
+      await tester.pumpAndSettle();
       expect(regions(), ['Phone voices · UK', 'Phone voices · US'], reason: 'choosing does not move it to the top');
       expect(find.text('English (US) · Voice 1'), findsOneWidget, reason: 'shown as in use');
       expect(find.text('Default for English'), findsWidgets);

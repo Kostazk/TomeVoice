@@ -464,12 +464,19 @@ void main() {
       expect(find.text('Rohan'), findsNothing);
       await tester.tap(find.text('Piper'));
       await tester.pumpAndSettle();
-      expect(find.text('Rohan'), findsOneWidget);
-      expect(find.text('HINDI (INDIA) · MEDIUM · 64 MB'), findsWidgets);
-      expect(find.text('IIT Madras licence · Free to use, on conditions'), findsOneWidget);
-      expect(find.text('CC BY-NC-SA 4.0 · Non-commercial use only'), findsNWidgets(2));
-      expect(find.byTooltip('Hear Pratham'), findsOneWidget);
-      expect(find.byTooltip('Download Pratham'), findsOneWidget);
+      final list = find.byType(Scrollable).first;
+      for (final (name, licence) in [
+        ('Pratham', 'CC BY-NC-SA 4.0 · Non-commercial use only'),
+        ('Priyamvada', 'CC BY-NC-SA 4.0 · Non-commercial use only'),
+        ('Rohan', 'IIT Madras licence · Free to use, on conditions'),
+      ]) {
+        final voice = find.text(name);
+        await tester.scrollUntilVisible(voice, 150, scrollable: list);
+        expect(find.text('HINDI (INDIA) · MEDIUM · 64 MB'), findsWidgets);
+        expect(find.text(licence), findsWidgets);
+        expect(find.byTooltip('Hear $name'), findsOneWidget);
+        expect(find.byTooltip('Download $name'), findsOneWidget);
+      }
 
       // Below the search field: brought into view first.
       await tester.ensureVisible(find.text('IIT Madras licence · Free to use, on conditions'));
@@ -482,7 +489,6 @@ void main() {
       await tester.pumpAndSettle();
 
       // Kokoro, which this 4 GB phone cannot hold, says so and offers nothing.
-      final list = find.byType(Scrollable).first;
       const tooLittle = 'Needs a phone with 6 GB of memory or more; this one has 4 GB.';
       await tester.scrollUntilVisible(find.text(tooLittle), 300, scrollable: list);
       expect(find.text(tooLittle), findsOneWidget);
@@ -538,6 +544,7 @@ void main() {
       expect(find.byType(NeuralVoicesScreen), findsOneWidget);
       await tester.tap(find.text('Piper'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Rohan'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.text('Rohan'), findsOneWidget);
     });
 
