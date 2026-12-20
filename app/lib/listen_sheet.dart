@@ -1168,10 +1168,9 @@ class _SpeedControlState extends State<SpeedControl> {
         ),
         if (widget.bookId != null)
           SwitchRow(
-            title: 'For this book only',
-            subtitle: widget.language == null
-                ? null
-                : 'Otherwise ${languageName(widget.language!)} uses ${trimSpeed(widget.prefs.speedFor(null, language: widget.language))}×',
+            title: _own
+                ? 'For this book only (${languageName(widget.language ?? 'en')} ${trimSpeed(widget.prefs.speedFor(null, language: widget.language))}×)'
+                : 'For this book only',
             value: _own,
             padding: EdgeInsets.zero,
             onChanged: _setOwn,

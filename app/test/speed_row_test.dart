@@ -90,13 +90,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.speedFor('another Greek book', language: 'el'), 1.25);
     expect(prefs.speedFor('English book', language: 'en'), 1.0);
-    await tester.tap(find.text('For this book only'));
+    await tester.tap(find.textContaining('For this book only'));
     await tester.pumpAndSettle();
     await tester.tap(inRow('1.5×'));
     await tester.pumpAndSettle();
     expect(prefs.speedFor('greek', language: 'el'), 1.5);
     expect(prefs.speedFor('another Greek book', language: 'el'), 1.25);
-    await tester.tap(find.text('For this book only'));
+    await tester.tap(find.textContaining('For this book only'));
     await tester.pumpAndSettle();
     expect(prefs.speedFor('greek', language: 'el'), 1.25);
     expect(tester.takeException(), isNull);
