@@ -1,0 +1,311 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'store_build.dart';
+
+const localArticleBuild = bool.fromEnvironment('TV_LOCAL_AI') && !playBuild;
+const localModelBytes = 2740937888;
+const _modelHash =
+    '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4';
+const _modelUrl =
+    'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/'
+    'e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf';
+
+/// The optional model belongs to the device, outside the backed-up library.
+class LocalArticleModel extends ChangeNotifier {
+  LocalArticleModel._();
+  static final instance = LocalArticleModel._();
+  static const _channel = MethodChannel('tomevoice/tts');
+
+  String? _native;
+  File? _model;
+  bool downloading = false;
+  bool ready = false;
+  double progress = 0;
+  String? error;
+  HttpClient? _downloadClient;
+
+  Future<void> initialise() async {
+    if (_model != null) return;
+    if (!localArticleBuild || !Platform.isAndroid)
+      throw StateError('Local article metadata is unavailable.');
+    final paths = await _channel.invokeMapMethod<String, String>(
+      'localArticlePaths',
+    );
+    if (paths == null)
+      throw StateError('The local model location is unavailable.');
+    final native = paths['native']!;
+    final directory = Directory(paths['model']!);
+    if (!await File('$native/libtomevoice_llama_server.so').exists()) {
+      throw StateError('This build has no local article model runtime.');
+    }
+    await directory.create(recursive: true);
+    _native = native;
+    _model = File('${directory.path}/qwen35-4b.gguf');
+    ready = await _model!.exists() && await _model!.length() == localModelBytes;
+    notifyListeners();
+  }
+
+  /// The completed file is only named after checking its pinned digest. A
+  /// paused/interrupted download can resume; partial bytes are never loaded.
+  Future<void> download() async {
+    if (downloading || ready) return;
+    downloading = true;
+    progress = 0;
+    error = null;
+    notifyListeners();
+    try {
+      await initialise();
+      final file = _model!;
+      final part = File('${file.path}.part');
+      var have = await part.exists() ? await part.length() : 0;
+      if (have > localModelBytes) {
+        await part.delete();
+        have = 0;
+      }
+      if (have < localModelBytes) {
+        final client = HttpClient()..autoUncompress = false;
+        _downloadClient = client;
+        final req = await client.getUrl(Uri.parse(_modelUrl));
+        if (have > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
+        final response = await req.close();
+        if (response.statusCode == HttpStatus.ok) {
+          have = 0;
+        } else if (response.statusCode != HttpStatus.partialContent ||
+            !(response.headers.value(HttpHeaders.contentRangeHeader) ?? '')
+                .startsWith('bytes $have-')) {
+          throw StateError(
+            'Model download failed (HTTP ${response.statusCode}).',
+          );
+        }
+        final sink = part.openWrite(
+          mode: have == 0 ? FileMode.write : FileMode.append,
+        );
+        try {
+          await sink.addStream(
+            response.map((bytes) {
+              have += bytes.length;
+              progress = (have / localModelBytes).clamp(0, 1).toDouble();
+              notifyListeners();
+              return bytes;
+            }),
+          );
+        } finally {
+          await sink.close();
+        }
+      }
+      if (await part.length() != localModelBytes)
+        throw StateError('The model download is incomplete.');
+      progress = 1;
+      notifyListeners();
+      final path = part.path;
+      final digest = await Isolate.run(
+        () async => (await sha256.bind(File(path).openRead()).first).toString(),
+      );
+      if (digest != _modelHash) {
+        await part.delete();
+        throw StateError(
+          'The model did not match its published checksum. Download it again.',
+        );
+      }
+      await part.rename(file.path);
+      ready = true;
+    } on Object catch (e) {
+      error = e.toString();
+    } finally {
+      _downloadClient?.close(force: true);
+      _downloadClient = null;
+      downloading = false;
+      notifyListeners();
+    }
+  }
+
+  void pauseDownload() => _downloadClient?.close(force: true);
+
+  Future<void> remove() async {
+    if (downloading) return;
+    final model = _model;
+    if (model == null) return;
+    for (final file in [model, File('${model.path}.part')]) {
+      if (await file.exists()) await file.delete();
+    }
+    ready = false;
+    progress = 0;
+    error = null;
+    notifyListeners();
+  }
+
+  Future<LocalArticleSession> open() async {
+    await initialise();
+    if (!ready) throw StateError('Download the article model first.');
+    final session = LocalArticleSession._();
+    try {
+      await session._start(_native!, _model!.path);
+      return session;
+    } on Object {
+      await session.close();
+      rethrow;
+    }
+  }
+}
+
+/// One private, short-lived inference process. The API key protects its
+/// loopback endpoint from other apps, and nothing listens on the network.
+class LocalArticleSession {
+  LocalArticleSession._();
+  Process? _process;
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  late Uri _endpoint;
+  late String _key;
+  bool _exited = false;
+
+  Future<void> _start(String native, String model) async {
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = socket.port;
+    await socket.close();
+    _endpoint = Uri.parse('http://127.0.0.1:$port');
+    final random = Random.secure();
+    _key = List.generate(
+      32,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final process = await Process.start(
+      '$native/libtomevoice_llama_server.so',
+      [
+        '-m',
+        model,
+        '--host',
+        '127.0.0.1',
+        '--port',
+        '$port',
+        '--api-key',
+        _key,
+        '-c',
+        '4096',
+        '-t',
+        '3',
+        '-tb',
+        '3',
+        '-ngl',
+        '0',
+        '-np',
+        '1',
+        '--prio',
+        '-1',
+        '--poll',
+        '0',
+        '--cache-ram',
+        '0',
+        '--reasoning',
+        'off',
+        '--reasoning-budget',
+        '0',
+        '-b',
+        '512',
+        '-ub',
+        '256',
+        '--no-webui',
+      ],
+      environment: {'LD_LIBRARY_PATH': native},
+      workingDirectory: native,
+    );
+    _process = process;
+    unawaited(process.stdout.drain<void>());
+    unawaited(process.stderr.drain<void>());
+    unawaited(
+      process.exitCode.then((_) {
+        _exited = true;
+      }),
+    );
+    final until = DateTime.now().add(const Duration(minutes: 3));
+    while (DateTime.now().isBefore(until) && !_exited) {
+      try {
+        final req = await _client.getUrl(_endpoint.resolve('/health'));
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_key');
+        final response = await req.close().timeout(const Duration(seconds: 5));
+        final status = response.statusCode;
+        await response.drain<void>();
+        if (status == HttpStatus.ok) return;
+      } on Object {
+        // The server is still loading its weights.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+    }
+    throw StateError(
+      'The local model could not start. Close other large apps and try again.',
+    );
+  }
+
+  Future<Map<String, dynamic>> _post(
+    String route,
+    Map<String, Object?> data,
+  ) async {
+    if (_exited) throw StateError('The local model stopped.');
+    final request = await _client.postUrl(_endpoint.resolve(route));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_key');
+    request.headers.contentType = ContentType.json;
+    request.write(jsonEncode(data));
+    final response = await request.close().timeout(const Duration(minutes: 10));
+    final text = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(minutes: 10));
+    if (response.statusCode != HttpStatus.ok)
+      throw StateError('Local inference failed (HTTP ${response.statusCode}).');
+    return Map<String, dynamic>.from(jsonDecode(text) as Map);
+  }
+
+  Future<int> tokens(String text) async {
+    final response = await _post('/tokenize', {'content': text});
+    return (response['tokens'] as List).length;
+  }
+
+  Future<Map<String, dynamic>> complete(
+    String system,
+    String body,
+    Map<String, Object?> schema,
+  ) async {
+    final response = await _post('/v1/chat/completions', {
+      'messages': [
+        {'role': 'system', 'content': system},
+        {'role': 'user', 'content': body},
+      ],
+      'max_tokens': 384,
+      'temperature': 0,
+      'seed': 42,
+      'stream': false,
+      'cache_prompt': false,
+      'chat_template_kwargs': {'enable_thinking': false},
+      'reasoning_effort': 'none',
+      'response_format': {'type': 'json_schema', 'schema': schema},
+    });
+    final choice = (response['choices'] as List).single as Map;
+    if (choice['finish_reason'] != 'stop')
+      throw StateError('The model did not finish its answer.');
+    final message = choice['message'] as Map;
+    return Map<String, dynamic>.from(
+      jsonDecode(message['content'] as String) as Map,
+    );
+  }
+
+  Future<void> close() async {
+    _client.close(force: true);
+    final process = _process;
+    _process = null;
+    if (process != null && !_exited) {
+      process.kill();
+      try {
+        await process.exitCode.timeout(const Duration(seconds: 5));
+      } on TimeoutException {
+        process.kill(ProcessSignal.sigkill);
+      }
+    }
+  }
+}

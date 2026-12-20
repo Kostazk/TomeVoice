@@ -256,6 +256,10 @@ jobs:
           cp -r android_overlay/. android/
           python3 ../tools/prepare_android.py .
 
+      - name: Prepare optional local article model runtime
+        if: matrix.abi == 'arm64' && env.TV_STORE != 'play'
+        run: python3 tools/prepare_local_ai.py app/android
+
       - &verify-overlay
         name: Verify the overlay landed
         working-directory: app
@@ -402,7 +406,7 @@ jobs:
           TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
           TV_ABIS: arm64-v8a
         run: |
-          flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=TV_STORE=$TV_STORE --dart-define=TV_TEST=$TV_TEST
+          flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=TV_STORE=$TV_STORE --dart-define=TV_TEST=$TV_TEST --dart-define=TV_LOCAL_AI=true
           # Each APK holds one CPU's native code, compressed.
           unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -E "lib/" | awk '{print $4}' | cut -d/ -f2 | sort -u
           ls -la build/app/outputs/flutter-apk/app-release.apk

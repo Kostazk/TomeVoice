@@ -932,6 +932,18 @@ reader chose ([C-37](09-challenges-and-solutions.md#c-37),
 [C-42](09-challenges-and-solutions.md#c-42)). Readers who do not read English get an
 English interface.
 
+**Personal fork experiment (2026-12-20).** The fork has an optional, ARM64 GitHub-build
+article metadata model. This is a scoped exception to the preceding decision,
+requested for private offline reading and independently of the AI companion.
+The model is Qwen3.5 4B (Apache-2.0), Unsloth Q4_K_M weights from a pinned
+Hugging Face revision, verified before use. The runtime is llama.cpp b13550
+(MIT), from the pinned Android release. It runs in a short-lived, authenticated
+loopback process with three low-priority threads. An article's draft and
+approved tags remain in the local library. Titles and tags are applied by the
+reader, and the model download can be removed. The model stays outside backups.
+This experiment is excluded from Play builds and does not change the mainline
+AI decision.
+
 ## ADR-028
 **Checks run on GitHub Actions; nothing heavy on the developer's laptop** — Accepted,
 2026-11-25. Amends ADR-016.

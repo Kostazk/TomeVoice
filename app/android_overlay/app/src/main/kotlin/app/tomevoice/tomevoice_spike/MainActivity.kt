@@ -211,6 +211,13 @@ class MainActivity : FlutterActivity() {
             // activity; the rest are this activity's.
             if (ReadingCore.handle(call, result)) return@setMethodCallHandler
             when (call.method) {
+                "localArticlePaths" -> {
+                    val native = applicationInfo.nativeLibraryDir
+                    result.success(mapOf(
+                        "native" to native,
+                        "model" to File(noBackupFilesDir, "local-article-model").absolutePath
+                    ))
+                }
                 "openTtsSettings" -> {
                     try {
                         startActivity(

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'ai/memory/memory_section.dart';
+import 'article_metadata_section.dart';
+import 'local_article_model.dart';
 import 'book_actions.dart';
 import 'book_card.dart';
 import 'book_replace.dart';
@@ -399,6 +401,12 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           ),
         ),
       ),
+      if (localArticleBuild && l != null && !l.isEmpty &&
+          (e.source == SourceKind.html || e.source == SourceKind.text || e.source == SourceKind.markdown))
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
+          sliver: SliverToBoxAdapter(child: ArticleMetadataSection(store: _store, entry: e, layout: l)),
+        ),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
         sliver: SliverToBoxAdapter(child: BookSavedSection(store: _store, entry: _entry)),

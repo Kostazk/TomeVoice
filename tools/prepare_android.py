@@ -541,6 +541,9 @@ def patch_manifest(path: Path, label: str = APP_LABEL, play: bool = False, ads_i
             raise SystemExit("manifest: no <manifest> tag")
         notes.append("battery permission")
 
+    if not play and "android:networkSecurityConfig=" not in text:
+        text = text.replace("<application", '<application android:networkSecurityConfig="@xml/local_article_network"', 1)
+        notes.append("local article model loopback")
     if ".ArticleBrowserActivity" not in text:
         browser = (
             '        <activity android:name=".ArticleBrowserActivity" android:exported="false" '
