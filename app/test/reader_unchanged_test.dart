@@ -609,10 +609,14 @@ void main() {
         expect(paged.paper, tone.paperOf(context), reason: why);
         expect(paged.crease, dark ? Colors.black : tone.inkOf(context), reason: why);
         expect(tester.widget<PageGround>(find.byType(PageGround).first).vignette, isFalse, reason: why);
-        // The bars over the pages fade into the paper, top and foot.
+        // The top bar fades into the paper. The compact player leaves the
+        // page visible beside it; the expanded player retains the foot fade.
         final top = tone.paper?.first ?? Skin.ground(context).colors.first;
         final foot = tone.paper?.last ?? Skin.groundFoot(context);
         expect(hasFade(tester, [top, top, top.withValues(alpha: 0)]), isTrue, reason: why);
+        expect(hasFade(tester, [foot.withValues(alpha: 0), foot, foot]), isFalse, reason: why);
+        await tester.tap(find.byTooltip('Expand player'));
+        await tester.pumpAndSettle();
         expect(hasFade(tester, [foot.withValues(alpha: 0), foot, foot]), isTrue, reason: why);
       }
       await finish(tester);
