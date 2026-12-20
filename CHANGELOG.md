@@ -5,6 +5,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **Find voices more easily.** Voice pickers group voices by their engine, with speakers folded
+  away until opened. Natural voice downloads show speed control and the measured generation rate.
+
 - **Article covers.** Longer titles and simpler rows, with room for the article's own words.
 
 - **Clearer Greek highlighting.** Reading Greek uses a font that includes its letters, spaces

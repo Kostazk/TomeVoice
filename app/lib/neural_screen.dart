@@ -56,8 +56,13 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
   }
   StreamSubscription<Map<String, Object?>>? _events;
 
-  /// Other languages opened to show their voices.
-  final _open = <String>{};
+  /// Language, Piper and shared-model groups are folded until opened.
+  final _open = <String, bool>{};
+
+  bool _isOpen(String key, {bool initiallyOpen = false}) => _open[key] ?? initiallyOpen;
+
+  void _toggle(String key, {bool initiallyOpen = false}) =>
+      setState(() => _open[key] = !_isOpen(key, initiallyOpen: initiallyOpen));
 
   /// What the search field holds: voices matching every word of it are
   /// listed instead of the languages.
@@ -339,7 +344,10 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
                       if (_prefs.naturalVoices ?? false) ...[
                         SearchField(
                           hint: 'Search: a name, a language, "british female"',
-                          onChanged: (v) => setState(() => _query = v),
+                          onChanged: (v) => setState(() {
+                            _query = v;
+                            _open.removeWhere((key, _) => key.startsWith('search/'));
+                          }),
                         ),
                         const SizedBox(height: Gap.l),
                         ...(_query.trim().isEmpty ? _offer(context) : _found(context)),
@@ -407,24 +415,24 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
           style: Skin.ui(size: 14, weight: FontWeight.w500, color: Skin.inkSoftOn(context)).copyWith(height: 1.4),
         )
       else
-        ..._languageVoices(context, own),
+        ..._languageVoices(context, own, scope: language),
       if (elsewhere.isNotEmpty) ...[
         const SizedBox(height: Gap.xl),
         const SectionTitle('On this phone'),
         const SizedBox(height: Gap.s),
-        ..._languageVoices(context, elsewhere, regions: false, speakers: false),
+        ..._languageVoices(context, elsewhere, scope: 'installed', regions: false, speakers: false),
       ],
       const SizedBox(height: Gap.xl),
       SectionTitle('Other languages', note: '${others.length}'),
       const SizedBox(height: Gap.s),
       for (final l in others) ...[
-        _LanguageFold(
+        VoiceGroupHeader(
           name: languageName(l),
           count: catalog.forLanguage(l).length,
-          open: _open.contains(l),
-          onTap: () => setState(() => _open.contains(l) ? _open.remove(l) : _open.add(l)),
+          open: _isOpen(l),
+          onTap: () => _toggle(l),
         ),
-        if (_open.contains(l)) ..._languageVoices(context, catalog.forLanguage(l)),
+        if (_isOpen(l)) ..._languageVoices(context, catalog.forLanguage(l), scope: l),
       ],
     ];
   }
@@ -446,7 +454,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
         Text('No voice matches. Try a language, an accent ("british"), or "female".',
             style: Skin.ui(size: 14, weight: FontWeight.w500, color: Skin.inkSoftOn(context)).copyWith(height: 1.4))
       else
-        ..._languageVoices(context, found, regions: false),
+        ..._languageVoices(context, found, scope: 'search', regions: false),
     ];
   }
 
@@ -454,7 +462,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
   /// language is spoken in more than one), then each bigger model's card,
   /// with its speakers unless [speakers] is false.
   List<Widget> _languageVoices(BuildContext context, List<NeuralVoice> voices,
-      {bool regions = true, bool speakers = true}) {
+      {required String scope, bool regions = true, bool speakers = true}) {
     // Those on the phone first, then the ones TomeVoice first offered (they
     // have a word said about them), then the rest as the catalog has them.
     final piper = [
@@ -468,18 +476,23 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
     }
     final byRegion = <String, List<NeuralVoice>>{};
     for (final v in piper) {
-      byRegion.putIfAbsent(regionLabel(v.region), () => []).add(v);
+      byRegion.putIfAbsent(regions ? regionLabel(v.region) : '', () => []).add(v);
     }
+    final searching = scope == 'search';
     return [
       for (final group in byRegion.entries) ...[
-        if (regions && byRegion.length > 1)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.s, 0, Gap.xs),
-            child: Eyebrow(group.key),
+        if (group.value.length > 1)
+          VoiceGroupHeader(
+            name: group.key.isEmpty || byRegion.length == 1 ? 'Piper' : 'Piper · ${group.key}',
+            count: group.value.length,
+            open: _isOpen('$scope/piper/${group.key}', initiallyOpen: searching),
+            onTap: () => _toggle('$scope/piper/${group.key}', initiallyOpen: searching),
           ),
-        for (final v in group.value) _row(context, v),
+        if (group.value.length == 1 || _isOpen('$scope/piper/${group.key}', initiallyOpen: searching))
+          for (final v in group.value) _row(context, v),
       ],
-      for (final e in packs.entries) _packCard(context, e.key, e.value, showSpeakers: speakers),
+      for (final e in packs.entries) _packCard(context, e.key, e.value,
+          scope: scope, showSpeakers: speakers),
     ];
   }
 
@@ -487,9 +500,9 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
   (String, bool)? _speedNote(double? speed) {
     if (speed == null) return null;
     final x = speed.toStringAsFixed(1);
-    if (speed >= 1.6) return ('Keeps up easily ($x× real time)', false);
-    if (NeuralVoices.keepsUp(speed)) return ('Keeps up, just ($x× real time)', false);
-    return ('Too slow for this phone ($x× real time)', true);
+    if (speed >= 1.6) return ('Keeps up easily ($x× real time at 1×)', false);
+    if (NeuralVoices.keepsUp(speed)) return ('Keeps up, just ($x× real time at 1×)', false);
+    return ('Too slow for this phone ($x× real time at 1×)', true);
   }
 
   Widget _row(BuildContext context, NeuralVoice v) {
@@ -523,6 +536,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
               children: [
                 Text('${v.name}${v.hd ? '  ·  HD' : ''}', style: Skin.title(context, size: 18)),
                 Text(facts.join(' · ').toUpperCase(), style: Skin.meta(context, size: 10)),
+                Text(neuralSpeedControlLabel, style: Skin.label(context, size: 12)),
                 const SizedBox(height: 2),
                 _LicenceLine(licence: v.licence, onTap: () => _showLicence(context, v.name, v.licence)),
                 if (status.isNotEmpty) ...[
@@ -623,7 +637,8 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
   /// A model with many speakers (Kokoro, Kitten): one download, tested as
   /// one, and its [speakers] in this language, each with a sample (unless
   /// [showSpeakers] is false).
-  Widget _packCard(BuildContext context, NeuralPack pack, List<NeuralVoice> speakers, {bool showSpeakers = true}) {
+  Widget _packCard(BuildContext context, NeuralPack pack, List<NeuralVoice> speakers,
+      {required String scope, bool showSpeakers = true}) {
     final first = speakers.first;
     final here = _voices.installed(first);
     final progress = _voices.downloading[pack.id];
@@ -680,6 +695,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
           const SizedBox(height: 4),
           Text(pack.blurb,
               style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.35)),
+          Text(neuralSpeedControlLabel, style: Skin.label(context, size: 12)),
           const SizedBox(height: 2),
           _LicenceLine(licence: pack.licence, onTap: () => _showLicence(context, pack.name, pack.licence)),
           if (status.isNotEmpty) ...[
@@ -702,7 +718,14 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
           ],
           if (showSpeakers) ...[
             const SizedBox(height: Gap.xs),
-            for (final v in speakers) _speakerRow(context, v),
+            VoiceGroupHeader(
+              name: 'Speakers',
+              count: speakers.length,
+              open: _isOpen('$scope/pack/${pack.id}', initiallyOpen: scope == 'search'),
+              onTap: () => _toggle('$scope/pack/${pack.id}', initiallyOpen: scope == 'search'),
+            ),
+            if (_isOpen('$scope/pack/${pack.id}', initiallyOpen: scope == 'search'))
+              for (final v in speakers) _speakerRow(context, v),
           ],
         ],
       ),
@@ -818,34 +841,46 @@ class _LicenceLine extends StatelessWidget {
   }
 }
 
-/// Another language's heading: tap to show its voices, or fold them away.
-class _LanguageFold extends StatelessWidget {
-  const _LanguageFold({required this.name, required this.count, required this.open, required this.onTap});
+/// A language or engine's heading: tap to show its voices, or fold them away.
+class VoiceGroupHeader extends StatelessWidget {
+  const VoiceGroupHeader({super.key, required this.name, required this.count, required this.open, required this.onTap, this.detail});
 
   final String name;
   final int count;
   final bool open;
   final VoidCallback onTap;
+  final String? detail;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.row),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(name, style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
-              ),
-              Text(_count(count, 'voice').toUpperCase(), style: Skin.meta(context)),
-              const SizedBox(width: Gap.s),
-              AnimatedRotation(
-                turns: open ? 0.5 : 0,
-                duration: Motion.of(context, Motion.standard),
-                child: Icon(Icons.expand_more_rounded, color: Skin.inkFaintOn(context)),
-              ),
-            ],
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        expanded: open,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(Radii.row),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                      if (detail case final note?) Text(note, style: Skin.label(context, size: 12)),
+                    ],
+                  ),
+                ),
+                Text(_count(count, 'voice').toUpperCase(), style: Skin.meta(context)),
+                const SizedBox(width: Gap.s),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: Motion.of(context, Motion.standard),
+                  child: Icon(Icons.expand_more_rounded, color: Skin.inkFaintOn(context)),
+                ),
+              ],
+            ),
           ),
         ),
       );

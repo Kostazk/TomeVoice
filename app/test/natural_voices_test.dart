@@ -450,6 +450,10 @@ void main() {
       expect(find.text('Thorsten (emotional)', skipOffstage: false), findsNothing);
       await tester.tap(find.text('German'));
       await tester.pumpAndSettle();
+      expect(find.text('Thorsten (emotional)', skipOffstage: false), findsNothing);
+      await tester.scrollUntilVisible(find.text('Piper'), 300, scrollable: list);
+      await tester.tap(find.text('Piper'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Thorsten (emotional)'), 300, scrollable: list);
       expect(find.text('Thorsten (emotional)'), findsOneWidget);
     });
@@ -457,6 +461,9 @@ void main() {
     testWidgets("the book's language comes first, each voice with its size, quality and licence", (tester) async {
       await open(tester, 'hi');
       expect(find.text('Natural voices for Hindi'), findsOneWidget);
+      expect(find.text('Rohan'), findsNothing);
+      await tester.tap(find.text('Piper'));
+      await tester.pumpAndSettle();
       expect(find.text('Rohan'), findsOneWidget);
       expect(find.text('HINDI (INDIA) · MEDIUM · 64 MB'), findsWidgets);
       expect(find.text('IIT Madras licence · Free to use, on conditions'), findsOneWidget);
@@ -481,6 +488,10 @@ void main() {
       expect(find.text(tooLittle), findsOneWidget);
       expect(find.byTooltip('Download Kokoro', skipOffstage: false), findsNothing);
       // Its voices can still be heard.
+      expect(find.byTooltip('Hear Alpha', skipOffstage: false), findsNothing);
+      await tester.scrollUntilVisible(find.text('Speakers'), 200, scrollable: list);
+      await tester.tap(find.text('Speakers'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.byTooltip('Hear Alpha'), 200, scrollable: list);
       expect(find.byTooltip('Hear Alpha'), findsOneWidget);
     });
@@ -525,7 +536,40 @@ void main() {
       await tester.tap(find.text('Natural voices for Hindi'));
       await tester.pumpAndSettle();
       expect(find.byType(NeuralVoicesScreen), findsOneWidget);
+      await tester.tap(find.text('Piper'));
+      await tester.pumpAndSettle();
       expect(find.text('Rohan'), findsOneWidget);
+    });
+
+    testWidgets('a downloaded model starts folded and the default shows its speed support', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      final alpha = voice('kokoro-multi-lang-v1_0:hf_alpha');
+      NeuralEngine.instance.memoryForTests = 7600;
+      install(root, alpha);
+      NeuralVoices.instance.attach(root);
+      await tester.runAsync(() => NeuralVoices.instance.rememberSpeed(alpha, 2.4));
+      final voices = VoiceCatalog.instance;
+      voices.voices = const [];
+      voices.loaded = true;
+      final prefs = ListeningPrefs.memory;
+      prefs.voiceByLanguage['hi'] = alpha.voiceName;
+      final controller = ListenController(prefs: prefs, language: 'hi', onChanged: ({required bool restart}) {});
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+        onPressed: () => showVoicePicker(context, controller), child: const Text('Open picker'),
+      ))));
+      await tester.tap(find.text('Open picker'));
+      await tester.pumpAndSettle();
+      expect(find.text('Default for Hindi'), findsOneWidget);
+      expect(find.text('Speed adjustable (0.5–3×) · Model test: 2.4× real time at 1×'), findsWidgets);
+      expect(find.text('Alpha · Kokoro'), findsNothing);
+      await tester.tap(find.text('Kokoro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha · Kokoro'), findsOneWidget);
+      await tester.tap(find.text('Kokoro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha · Kokoro'), findsNothing);
     });
   });
 }

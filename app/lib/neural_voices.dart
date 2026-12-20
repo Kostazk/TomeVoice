@@ -1465,6 +1465,10 @@ class _Engine {
 /// be heard ("Bennet" in "Mister Bennet" was not said at all, 30 Nov 2026).
 const fastestModelSpeed = 1.5;
 
+/// All natural voices take the reader's full range of speeds, through their
+/// model where supported and the pitch-preserving stretch for the rest.
+const neuralSpeedControlLabel = 'Speed adjustable (0.5–3×)';
+
 /// The speed [kind]'s model is asked for when the reader asks for [speed]:
 /// [speed] itself, but no more than [fastestModelSpeed] for Kokoro, Kitten
 /// and Supertonic. Piper's (VITS) is asked for any speed, as before: it rounds each

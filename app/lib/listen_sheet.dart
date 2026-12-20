@@ -1714,8 +1714,63 @@ class _VoicePickerState extends State<_VoicePicker> {
   /// Words typed to find a language or a voice, lower case.
   String _query = '';
   final _find = TextEditingController();
+  final _openGroups = <String, bool>{};
 
   ListeningPrefs get _prefs => widget.controller.prefs;
+
+  String _groupOf(VoiceInfo v) {
+    final natural = neuralVoiceFor(v.name);
+    if (natural != null) return natural.pack?.name ?? 'Piper';
+    final region = regionLabel(v.region);
+    return region.isEmpty ? 'Phone voices' : 'Phone voices · $region';
+  }
+
+  VoiceGroupHeader _groupHeader(String scope, String name, int count, {bool initiallyOpen = false, String? detail}) {
+    final key = '$scope/$name';
+    final open = _openGroups[key] ?? initiallyOpen;
+    return VoiceGroupHeader(
+      name: name,
+      count: count,
+      open: open,
+      detail: detail,
+      onTap: () => setState(() => _openGroups[key] = !open),
+    );
+  }
+
+  List<Widget> _voiceGroups(BuildContext context, Map<String, List<VoiceInfo>> groups,
+      String scope, String? selected, {bool initiallyOpen = false}) {
+    final children = <Widget>[];
+    for (final group in groups.entries) {
+      final model = neuralVoiceFor(group.value.first.name)?.pack;
+      final shared = model != null && group.value.every((v) => neuralVoiceFor(v.name)?.modelId == model.id);
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+        child: _groupHeader(scope, group.key, group.value.length,
+            initiallyOpen: initiallyOpen, detail: shared ? _speedInfo(group.value.first) : null),
+      ));
+      if (_openGroups['$scope/${group.key}'] ?? initiallyOpen) {
+        children.addAll(group.value.map((voice) =>
+            _voiceRow(context, voice, selected: voice.name == selected, showSpeed: !shared)));
+      }
+    }
+    return children;
+  }
+
+  bool _isDefault(VoiceInfo v) {
+    final usual = _catalog.byName(_prefs.voiceByLanguage[v.language]);
+    final effective = usual?.language == v.language ? usual : _catalog.bestFor(v.language);
+    return effective?.name == v.name;
+  }
+
+  String _speedInfo(VoiceInfo v) {
+    final natural = neuralVoiceFor(v.name);
+    if (natural == null) {
+      return isEleven(v.name) || isCloud(v.name) ? 'Speed adjustable (0.5–3×)' : 'Speed set by the phone engine';
+    }
+    final measured = NeuralVoices.instance.speedOf(natural);
+    final test = measured == null ? 'Not speed tested' : 'Model test: ${measured.toStringAsFixed(1)}× real time at 1×';
+    return '$neuralSpeedControlLabel · $test';
+  }
 
   /// Whether [v] answers [_query]: its language, country, name, or "online"
   /// or "offline", every word somewhere.
@@ -1772,9 +1827,9 @@ class _VoicePickerState extends State<_VoicePicker> {
     final selected = widget.controller.voiceName;
     final current = _catalog.byName(selected);
     final voices = _catalog.forLanguage(_language, keep: selected);
-    final byRegion = <String, List<VoiceInfo>>{};
+    final byGroup = <String, List<VoiceInfo>>{};
     for (final v in voices) {
-      byRegion.putIfAbsent(v.region.isEmpty ? '' : regionLabel(v.region), () => []).add(v);
+      byGroup.putIfAbsent(_groupOf(v), () => []).add(v);
     }
     final finding = _query.isNotEmpty;
     final languages = [
@@ -1805,7 +1860,10 @@ class _VoicePickerState extends State<_VoicePicker> {
             child: SearchField(
               controller: _find,
               hint: 'Find a language or voice',
-              onChanged: (q) => setState(() => _query = q.trim().toLowerCase()),
+              onChanged: (q) => setState(() {
+                _query = q.trim().toLowerCase();
+                _openGroups.removeWhere((key, _) => key.startsWith('search/'));
+              }),
               onClear: _query.isEmpty
                   ? null
                   : () {
@@ -1877,14 +1935,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                             if (ListeningPrefs.loaded?.naturalVoices != false) _naturalVoices(context),
                             // The voices of the reader's own keys, ready to pick.
                             ..._keyVoices(context, selected),
-                            for (final group in byRegion.entries) ...[
-                              if (byRegion.length > 1 || group.key.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, Gap.xs),
-                                  child: Eyebrow(group.key.isEmpty ? languageName(_language) : group.key),
-                                ),
-                              for (final v in group.value) _voiceRow(context, v, selected: !narrated && v.name == selected),
-                            ],
+                            ..._voiceGroups(context, byGroup, _language, narrated ? null : selected),
                             if (_catalog.engines.length > 1) ...[
                               const Padding(
                                 padding: EdgeInsets.fromLTRB(Gap.xl, Gap.xl, Gap.xl, Gap.s),
@@ -1945,13 +1996,9 @@ class _VoicePickerState extends State<_VoicePicker> {
       shrinkWrap: true,
       padding: const EdgeInsets.only(bottom: Gap.xl),
       children: [
-        for (final group in found.entries) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, Gap.xs),
-            child: Eyebrow(group.key),
-          ),
-          for (final v in group.value) _voiceRow(context, v, selected: v.name == selected),
-        ],
+        ..._voiceGroups(context,
+            {for (final group in found.entries) group.key.toUpperCase(): group.value},
+            'search', selected, initiallyOpen: found.values.fold(0, (n, voices) => n + voices.length) <= 8),
       ],
     );
   }
@@ -1979,6 +2026,10 @@ class _VoicePickerState extends State<_VoicePicker> {
                       '${_availability(v)} · ${trimSpeed(_prefs.speedFor(widget.controller.bookId, language: widget.controller.language))}×',
                       style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
                     ),
+                    Text(_speedInfo(v), style: Skin.label(context, size: 12.5)),
+                    if (_isDefault(v))
+                      Text('Default for ${languageName(v.language)}',
+                          style: Skin.ui(size: 12.5, weight: FontWeight.w600, color: Skin.accentInkOf(context))),
                   ],
                 ),
               ),
@@ -2031,7 +2082,7 @@ class _VoicePickerState extends State<_VoicePicker> {
         ),
       );
 
-  Widget _voiceRow(BuildContext context, VoiceInfo v, {required bool selected}) {
+  Widget _voiceRow(BuildContext context, VoiceInfo v, {required bool selected, bool showSpeed = true}) {
     final note = _availability(v);
     final busy = _previewing == v.name;
     final duration = Motion.of(context, Motion.standard);
@@ -2065,6 +2116,12 @@ class _VoicePickerState extends State<_VoicePicker> {
                       style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
                   if (note != 'Works offline')
                     Text(note, style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context))),
+                  if (neuralVoiceFor(v.name) != null && (showSpeed || v.region.isNotEmpty))
+                    Text([if (v.region.isNotEmpty) regionLabel(v.region), if (showSpeed) _speedInfo(v)].join(' · '),
+                        style: Skin.label(context, size: 12.5)),
+                  if (_isDefault(v))
+                    Text('Default for ${languageName(v.language)}',
+                        style: Skin.ui(size: 12.5, weight: FontWeight.w600, color: Skin.accentInkOf(context))),
                 ],
               ),
             ),
@@ -2174,15 +2231,21 @@ class _VoicePickerState extends State<_VoicePicker> {
         child: Eyebrow('On your own key'),
       ),
       for (final (label, voices, total, more) in shown) ...[
-        for (final (name, title, note) in voices) _keyVoiceRow(context, name, title, note.isEmpty ? label : '$label · $note', selected: name == selected),
-        if (total > voices.length)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Gap.xl - Gap.s, 0, Gap.xl, Gap.xs),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(onPressed: more, child: Text('All $total $label voices')),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+          child: _groupHeader('cloud/$_language', label, total),
+        ),
+        if (_openGroups['cloud/$_language/$label'] ?? false) ...[
+          for (final (name, title, note) in voices) _keyVoiceRow(context, name, title, note.isEmpty ? label : '$label · $note', selected: name == selected),
+          if (total > voices.length)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.xl - Gap.s, 0, Gap.xl, Gap.xs),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(onPressed: more, child: Text('All $total $label voices')),
+              ),
             ),
-          ),
+        ],
       ],
     ];
   }

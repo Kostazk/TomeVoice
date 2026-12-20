@@ -1718,17 +1718,24 @@ void main() {
       expect(find.text('IN USE'), findsOneWidget);
       List<String> regions() => [
             for (final t in tester.widgetList<Text>(find.byType(Text)))
-              if (t.data == 'UK' || t.data == 'US') t.data!,
+              if (t.data == 'Phone voices · UK' || t.data == 'Phone voices · US') t.data!,
           ];
-      expect(regions(), ['UK', 'US']);
+      expect(regions(), ['Phone voices · UK', 'Phone voices · US']);
+      expect(find.text('Voice 1'), findsNothing, reason: 'voice groups start folded');
+      await tester.ensureVisible(find.text('Phone voices · US'));
+      await tester.tap(find.text('Phone voices · US'));
+      await tester.pumpAndSettle();
+      expect(find.text('Voice 1'), findsOneWidget);
 
       _calls.clear();
-      await tester.tap(find.text('Voice 1').last); // the American one
+      await tester.ensureVisible(find.text('Voice 1'));
+      await tester.tap(find.text('Voice 1')); // the American one
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(_calls, contains('synthesise'), reason: 'the chosen voice says a line');
-      expect(regions(), ['UK', 'US'], reason: 'choosing does not move it to the top');
+      expect(regions(), ['Phone voices · UK', 'Phone voices · US'], reason: 'choosing does not move it to the top');
       expect(find.text('English (US) · Voice 1'), findsOneWidget, reason: 'shown as in use');
+      expect(find.text('Default for English'), findsWidgets);
       await finish(tester);
     });
 
