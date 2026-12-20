@@ -312,6 +312,44 @@ void main() {
       await finish(tester);
     });
 
+    for (final grid in [true, false]) {
+      testWidgets('Articles groups done entries below unfinished ones in ${grid ? 'covers' : 'rows'}', (tester) async {
+        phone(tester);
+        File('${_tmp.path}/prefs.json').writeAsStringSync('{"gridView": $grid}');
+        late LibraryEntry unfinished;
+        late LibraryEntry done;
+        await tester.runAsync(() async {
+          final store = LibraryStore(_tmp);
+          final articles = await store.addCategory('Articles');
+          Future<LibraryEntry> article(String name) async {
+            final f = File('${_tmp.path}/incoming/$name.txt')
+              ..createSync(recursive: true)
+              ..writeAsStringSync('The article about $name has words to read. Another sentence.');
+            return store.importFile(PickedFile(path: f.path, name: '$name.txt'));
+          }
+          unfinished = await article('Unfinished');
+          done = await article('Completed');
+          await store.moveBooks({unfinished.id, done.id}, articles.id);
+          final layout = await store.loadLayout(done.id);
+          await store.saveCursor(done.id, cursorOf(layout.units.last), 1.0);
+          await store.saveCategories((await store.index()).categories, defaultCategory: articles.id);
+        });
+        await tester.pumpWidget(const SpikeApp());
+        await settleIo(tester, until: () => find.text('Done').evaluate().isNotEmpty);
+        final top = find.byWidgetPredicate((w) => grid ? w is BookTile && w.entry.id == unfinished.id
+            : w is BookRow && w.entry.id == unfinished.id);
+        final bottom = find.byWidgetPredicate((w) => grid ? w is BookTile && w.entry.id == done.id
+            : w is BookRow && w.entry.id == done.id);
+        expect(find.text('To read'), findsOneWidget);
+        expect(find.text('Done'), findsOneWidget);
+        expect(top, findsOneWidget);
+        expect(bottom, findsOneWidget);
+        expect(tester.getRect(top).bottom, lessThan(tester.getTopLeft(find.text('Done')).dy));
+        expect(tester.getRect(bottom).top, greaterThan(tester.getBottomLeft(find.text('Done')).dy));
+        await finish(tester);
+      });
+    }
+
     testWidgets('the list view spells out where you are', (tester) async {
       File('${_tmp.path}/prefs.json').writeAsStringSync('{"gridView": false}');
       await pumpShelf(tester);

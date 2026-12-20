@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, HapticFeedback, SystemChrome, SystemUiMode, SystemUiOverlayStyle;
+    show Clipboard, ClipboardData, HapticFeedback, SystemUiOverlayStyle;
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
@@ -763,6 +763,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _chrome.addListener(_syncPlayerWithBars);
     _scrollBars.addListener(_syncPlayerWithBars);
     _syncPlayerWithBars();
+    _applyReadingMode();
     unawaited(_loadPrefs());
     unawaited(_reader.loadCover());
     // A theory of the reader's the story has settled, at a chapter they
@@ -1177,7 +1178,14 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final full = _prefs.fullScreen;
     if (full != _fullScreen) {
       _fullScreen = full;
-      unawaited(SystemChrome.setEnabledSystemUIMode(full ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge));
+      unawaited(_svc.readerFullScreen(full));
+      if (full) {
+        _scrollBars.value = false;
+        _chrome.value = false;
+        _playerExpanded.value = false;
+      } else if (!_inPages) {
+        _scrollBars.value = true;
+      }
     }
     final keys = _prefs.volumeKeys && (_inPages || _pdfBook) && !_player.isPlaying;
     if (keys != _volumeKeys) {
@@ -1248,7 +1256,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     _light.removeListener(_applyLight);
     _light.dispose();
-    if (_fullScreen) unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    if (_fullScreen) unawaited(_svc.readerFullScreen(false));
     if (_volumeKeys) unawaited(_svc.volumeKeysTurnPages(false));
     WidgetsBinding.instance.removeObserver(this);
     ListeningPrefs.revision.removeListener(_onPrefs);
@@ -1292,6 +1300,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // Back in front, perhaps in a window of its own (TomeVoice closed and
     // opened again while the book read on): the page's brightness again.
     if (identical(_windowHolder, this)) unawaited(_svc.screenBrightness(_window));
+    if (_fullScreen) unawaited(_svc.readerFullScreen(true));
     // Back in front: the phone's bars a system sheet brought go again in a
     // moment. Insets still changed after that are followed.
     _backTimer = Timer(const Duration(milliseconds: 600), () {
@@ -2637,18 +2646,22 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                       bottom: -insets.bottom,
                       height: 96 + insets.bottom,
                       child: IgnorePointer(
-                        child: ValueListenableBuilder<PageLight>(
-                          valueListenable: _light,
-                          builder: (context, light, _) => DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  light.lit(_style.paperFoot).withValues(alpha: 0),
-                                  light.lit(_style.paperFoot),
-                                ],
-                                stops: const [0, 0.55],
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: _playerExpanded,
+                          builder: (context, expanded, fade) => expanded ? fade! : const SizedBox.shrink(),
+                          child: ValueListenableBuilder<PageLight>(
+                            valueListenable: _light,
+                            builder: (context, light, _) => DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    light.lit(_style.paperFoot).withValues(alpha: 0),
+                                    light.lit(_style.paperFoot),
+                                  ],
+                                  stops: const [0, 0.55],
+                                ),
                               ),
                             ),
                           ),
@@ -3566,15 +3579,19 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                   top: 0,
                   bottom: -insets.bottom,
                   child: IgnorePointer(
-                    child: ValueListenableBuilder<PageLight>(
-                      valueListenable: _light,
-                      builder: (context, light, _) => DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [light.lit(foot).withValues(alpha: 0), light.lit(foot), light.lit(foot)],
-                            stops: const [0, 0.3, 1],
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _playerExpanded,
+                      builder: (context, expanded, fade) => expanded ? fade! : const SizedBox.shrink(),
+                      child: ValueListenableBuilder<PageLight>(
+                        valueListenable: _light,
+                        builder: (context, light, _) => DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [light.lit(foot).withValues(alpha: 0), light.lit(foot), light.lit(foot)],
+                              stops: const [0, 0.3, 1],
+                            ),
                           ),
                         ),
                       ),
@@ -3715,19 +3732,21 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // each bar reaches while shown, following it as it goes.
     final top = underBars ? _topBarHeight.value : 0.0;
     final foot = underBars ? _footBarHeight.value : 0.0;
-    _roomTop = top;
+    _roomTop = _prefs.fullScreen ? 0 : top;
     _roomFoot = foot;
-    Widget faded(double t, Widget child) => ShaderMask(
+    Widget faded(double t, bool expanded, Widget child) => ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (rect) {
             final h = rect.height <= 0 ? 1.0 : rect.height;
             final a = (t * top / h).clamp(0.0, 0.5);
-            final b = (1 - foot / h).clamp(0.5, 1.0);
+            final b = (1 - (expanded ? foot : 0) / h).clamp(0.5, 1.0);
+            final topFade = _prefs.fullScreen ? 18 * t : 18.0;
+            final footFade = expanded ? 28.0 : 0.0;
             return LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: const [Colors.transparent, Colors.transparent, Colors.black, Colors.black, Colors.transparent, Colors.transparent],
-              stops: [0, a, (a + 18 / h).clamp(a, b), (b - 28 / h).clamp(a, b), b, 1],
+              stops: [0, a, (a + topFade / h).clamp(a, b), (b - footFade / h).clamp(a, b), b, 1],
             ).createShader(rect);
           },
           child: child,
@@ -3750,7 +3769,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             // The room under the bars is the first and last items' own
             // (see _itemAt): given to the list as padding, it moved the
             // text by as much when a scroll was stopped.
-            padding: EdgeInsets.fromLTRB(side, 16, side, 120),
+            padding: EdgeInsets.fromLTRB(side, _prefs.fullScreen ? 6 : 16, side, 120),
             itemBuilder: _itemAt,
           ),
         ),
@@ -3762,19 +3781,23 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       bottom: 16 + foot,
       labelAt: (f) => _l.chapterTitle(_l.items[(f * (_l.items.length - 1)).round()].chapter),
       onDrag: _onFastScroll,
-      child: underBars
-          ? ValueListenableBuilder<bool>(
-              valueListenable: _scrollBars,
-              builder: (context, shown, list) => TweenAnimationBuilder<double>(
-                tween: Tween(end: shown ? 1 : 0),
-                duration: Motion.of(context, Motion.standard),
-                curve: Motion.out,
-                builder: (context, t, list) => faded(t, list!),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _playerExpanded,
+        builder: (context, expanded, list) => underBars
+            ? ValueListenableBuilder<bool>(
+                valueListenable: _scrollBars,
+                builder: (context, shown, list) => TweenAnimationBuilder<double>(
+                  tween: Tween(end: shown ? 1 : 0),
+                  duration: Motion.of(context, Motion.standard),
+                  curve: Motion.out,
+                  builder: (context, t, list) => faded(t, expanded, list!),
+                  child: list,
+                ),
                 child: list,
-              ),
-              child: list,
-            )
-          : faded(0, list),
+              )
+            : faded(0, expanded, list!),
+        child: list,
+      ),
     );
   }
 

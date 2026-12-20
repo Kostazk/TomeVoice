@@ -1377,7 +1377,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   final since = _introduced.putIfAbsent('${c.id}/${_prefs.gridView}', DateTime.now);
                   return books.isEmpty
                       ? _emptyCategory(context, c.name, filtered: !filter.isEmpty)
-                      : _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl, since: since);
+                      : _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl,
+                          since: since, groupDone: isArticlesShelf(c));
                 },
               ),
             ),
@@ -1573,13 +1574,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     Widget? header,
     required double bottomPad,
     DateTime? since,
+    bool groupDone = false,
   }) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     // Each tile is keyed by its book and found again by it, so when books
     // come, go or move, a tile's state (its entrance, its cover) goes with
     // its book instead of staying at its place in the list.
-    final at = {for (var i = 0; i < books.length; i++) books[i].id: i};
-    int? find(Key key) => key is ValueKey<String> ? at[key.value] : null;
     // A book new on the shelf eases in, first and at once.
     Widget enter(int i, LibraryEntry e, Widget tile) {
       final arrived = _arrived[e.id];
@@ -1594,6 +1594,67 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       );
     }
 
+    Widget tiles(List<LibraryEntry> items, double padding) {
+      final at = {for (var i = 0; i < items.length; i++) items[i].id: i};
+      int? find(Key key) => key is ValueKey<String> ? at[key.value] : null;
+      if (_prefs.gridView) {
+        return SliverPadding(
+          padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.page, padding),
+          sliver: SliverGrid(
+            // Two covers across a phone, more in landscape or on a tablet.
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: landscape ? 170 : 190,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: 2 / 3,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              childCount: items.length,
+              findChildIndexCallback: find,
+              (context, i) {
+                final e = items[i];
+                return enter(
+                  i,
+                  e,
+                  BookTile(
+                    entry: e,
+                    selected: _selected.contains(e.id),
+                    onOpen: () => _selecting ? _toggle(e) : _showBook(e),
+                    onLongPress: () => _toggle(e),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      }
+      return SliverPadding(
+        padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, padding),
+        sliver: SliverList.separated(
+          itemCount: items.length,
+          findItemIndexCallback: find,
+          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          itemBuilder: (context, i) {
+            final e = items[i];
+            return enter(
+              i,
+              e,
+              BookRow(
+                entry: e,
+                selecting: _selecting,
+                selected: _selected.contains(e.id),
+                onOpen: () => _selecting ? _toggle(e) : _showBook(e),
+                onMenu: () => _bookMenu(e),
+                onLongPress: () => _toggle(e),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    final done = groupDone ? books.where((e) => e.finished).toList() : const <LibraryEntry>[];
+    final unfinished = done.isEmpty ? books : books.where((e) => !e.finished).toList();
     return CustomScrollView(
       key: PageStorageKey('shelf-$shelf-${_prefs.gridView}'),
       slivers: [
@@ -1602,60 +1663,21 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             padding: const EdgeInsets.symmetric(horizontal: Gap.page),
             sliver: SliverToBoxAdapter(child: header),
           ),
-        if (_prefs.gridView)
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.page, bottomPad),
-            sliver: SliverGrid(
-              // Two covers across a phone, more in landscape or on a tablet.
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: landscape ? 170 : 190,
-                mainAxisSpacing: 14,
-                crossAxisSpacing: 14,
-                childAspectRatio: 2 / 3,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                childCount: books.length,
-                findChildIndexCallback: find,
-                (context, i) {
-                  final e = books[i];
-                  return enter(
-                    i,
-                    e,
-                    BookTile(
-                      entry: e,
-                      selected: _selected.contains(e.id),
-                      onOpen: () => _selecting ? _toggle(e) : _showBook(e),
-                      onLongPress: () => _toggle(e),
-                    ),
-                  );
-                },
-              ),
+        if (unfinished.isNotEmpty || done.isEmpty) ...[
+          if (done.isNotEmpty)
+            const SliverPadding(
+              padding: EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.xs),
+              sliver: SliverToBoxAdapter(child: SectionTitle('To read')),
             ),
-          )
-        else
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, bottomPad),
-            sliver: SliverList.separated(
-              itemCount: books.length,
-              findItemIndexCallback: find,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, i) {
-                final e = books[i];
-                return enter(
-                  i,
-                  e,
-                  BookRow(
-                    entry: e,
-                    selecting: _selecting,
-                    selected: _selected.contains(e.id),
-                    onOpen: () => _selecting ? _toggle(e) : _showBook(e),
-                    onMenu: () => _bookMenu(e),
-                    onLongPress: () => _toggle(e),
-                  ),
-                );
-              },
-            ),
+          tiles(unfinished, done.isEmpty ? bottomPad : Gap.l),
+        ],
+        if (done.isNotEmpty) ...[
+          const SliverPadding(
+            padding: EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.xs),
+            sliver: SliverToBoxAdapter(child: SectionTitle('Done')),
           ),
+          tiles(done, bottomPad),
+        ],
       ],
     );
   }

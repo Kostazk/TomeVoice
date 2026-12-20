@@ -20,6 +20,8 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -45,6 +47,7 @@ class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val pages = Executors.newSingleThreadExecutor()
     private var channel: MethodChannel? = null
+    private var readerFullScreen = false
 
     /** Speaking into the journal (Dictation.kt): this activity's, as the microphone is asked of it. */
     private var dictation: Dictation? = null
@@ -577,6 +580,11 @@ class MainActivity : FlutterActivity() {
                 }
                 "volumeKeysTurnPages" -> {
                     volumeKeysTurnPages = call.argument<Boolean>("on") == true
+                    result.success(null)
+                }
+                "readerFullScreen" -> {
+                    readerFullScreen = call.argument<Boolean>("on") == true
+                    applyReaderFullScreen()
                     result.success(null)
                 }
                 "keepScreenOn" -> {
@@ -1764,9 +1772,42 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Edge-to-edge is required on Android 16, but immersive system bars can
+     * still be hidden through WindowInsetsController. On older phones, keep
+     * Flutter's layout and icon flags while changing only immersive flags. */
+    @Suppress("DEPRECATION")
+    private fun applyReaderFullScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let { controller ->
+                if (readerFullScreen) {
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsets.Type.systemBars())
+                } else {
+                    controller.show(WindowInsets.Type.systemBars())
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
+                }
+            }
+        } else {
+            val flags = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            val decor = window.decorView
+            decor.systemUiVisibility = if (readerFullScreen) {
+                decor.systemUiVisibility or flags
+            } else {
+                decor.systemUiVisibility and flags.inv()
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && readerFullScreen) applyReaderFullScreen()
+    }
+
     override fun onResume() {
         super.onResume()
         startingOwn = false
+        if (readerFullScreen) window.decorView.post { applyReaderFullScreen() }
     }
 
     override fun onUserLeaveHint() {

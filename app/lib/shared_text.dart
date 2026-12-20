@@ -248,13 +248,15 @@ Future<Article> _extract(String html, Uri url, String? subject, bool images, boo
 Future<LibraryEntry?> _known(LibraryStore store, String id) async =>
     (await store.index(all: true)).entries.where((e) => e.id == id).firstOrNull;
 
-/// The Articles shelf, made the first time an article comes. One of that
-/// name that was made secret is passed over: an article never goes to a
-/// secret shelf.
+/// The open Articles shelf, identified the same way when adding and displaying articles.
+bool isArticlesShelf(Category category) => !category.secret && category.name.trim().toLowerCase() == 'articles';
+
+/// The Articles shelf, made the first time an article comes. A secret shelf
+/// with that name is passed over.
 Future<String> articleShelf(LibraryStore store) async {
   final idx = await store.index(all: true);
   for (final c in idx.categories) {
-    if (!c.secret && c.name.trim().toLowerCase() == 'articles') return c.id;
+    if (isArticlesShelf(c)) return c.id;
   }
   return (await store.addCategory('Articles')).id;
 }

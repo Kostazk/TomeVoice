@@ -459,6 +459,9 @@ class SpeechService {
   /// lowest) to 1 (full), or null for the phone's own again.
   Future<void> screenBrightness(double? level) => _quiet('screenBrightness', {'level': level ?? -1.0});
 
+  /// Hide the system bars while reading, keeping the window edge-to-edge.
+  Future<void> readerFullScreen(bool on) => _quiet('readerFullScreen', {'on': on});
+
   /// While on, the volume keys turn pages (a `pageKey` event with `delta`)
   /// instead of changing the volume.
   Future<void> volumeKeysTurnPages(bool on) => _quiet('volumeKeysTurnPages', {'on': on});

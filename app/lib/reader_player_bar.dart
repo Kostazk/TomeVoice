@@ -130,9 +130,10 @@ class ReaderPlayerBar extends StatelessWidget {
     return Center(
       heightFactor: 1,
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
+        key: const ValueKey('compact-player-card'),
+        constraints: const BoxConstraints(maxWidth: 250),
         margin: const EdgeInsets.fromLTRB(Gap.m, 0, Gap.m, Gap.s),
-        padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: Gap.xs),
+        padding: const EdgeInsets.symmetric(horizontal: Gap.s, vertical: Gap.xs),
         decoration: Skin.panel(context, BoxDecoration(
           color: Skin.darkOn(context),
           borderRadius: BorderRadius.circular(Radii.card + 4),

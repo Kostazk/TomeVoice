@@ -5,6 +5,10 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **More text while reading.** The compact player leaves the text beside it visible.
+  Full screen hides Android's bars and gives the page room up to the top edge.
+- **Finished articles.** The Articles shelf groups finished articles beneath those still to read.
+
 - **Reading speed for each language.** Greek, English and other languages remember their own
   speed. A book can still have a speed of its own. Settings keeps the default for new languages.
 

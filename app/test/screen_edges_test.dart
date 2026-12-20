@@ -31,6 +31,7 @@ import 'package:tomevoice_spike/voice_glow.dart';
 const _channel = MethodChannel('tomevoice/tts');
 
 late Directory _tmp;
+late List<MethodCall> _platformCalls;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +41,9 @@ void main() {
     _tmp = Directory.systemTemp.createTempSync('tv_screen_edges');
     ListeningPrefs.reset();
     SpeechService.resetQueue();
+    _platformCalls = [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (call) async {
+      _platformCalls.add(call);
       return switch (call.method) {
         'launchArgs' => <String, Object?>{},
         'listEngines' => [
@@ -253,6 +256,34 @@ void main() {
       expect(message.bottom, lessThanOrEqualTo(play.top));
       await finish(tester);
     });
+  });
+
+  testWidgets('full screen uses the platform bars and a compact card over the edge-to-edge scroll', (tester) async {
+    phone(tester);
+    tester.view.padding = const FakeViewPadding(top: 66, bottom: 132);
+    tester.view.viewPadding = const FakeViewPadding(top: 66, bottom: 132);
+    await openReader(tester, longBook());
+    final list = find.byType(ScrollablePositionedList);
+    final normal = tester.getRect(list);
+    ListeningPrefs.memory.fullScreen = true;
+    ListeningPrefs.memory.save();
+    await tester.pumpAndSettle();
+    expect(_platformCalls.any((c) => c.method == 'readerFullScreen' && c.arguments['on'] == true), isTrue);
+    // Android removes the bars after the platform request.
+    tester.view.resetPadding();
+    tester.view.resetViewPadding();
+    await tester.pumpAndSettle();
+    final full = tester.getRect(list);
+    expect(full.top, lessThan(normal.top));
+    expect(full.bottom, greaterThan(normal.bottom));
+    expect(find.byTooltip('Back to library').hitTestable(), findsNothing);
+    final card = tester.getRect(find.byKey(const ValueKey('compact-player-card')));
+    expect(card.width, lessThanOrEqualTo(250));
+    expect(card.left, greaterThan(full.left));
+    expect(card.right, lessThan(full.right));
+    expect(find.byTooltip('Expand player').hitTestable(), findsOneWidget);
+    await finish(tester);
+    expect(_platformCalls.any((c) => c.method == 'readerFullScreen' && c.arguments['on'] == false), isTrue);
   });
 
   group('a system sheet over pages in full screen', () {
