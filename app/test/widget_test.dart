@@ -344,6 +344,10 @@ void main() {
         expect(find.text('Done'), findsOneWidget);
         expect(top, findsOneWidget);
         expect(bottom, findsOneWidget);
+        expect(find.descendant(of: top, matching: find.text('TXT')), findsNothing);
+        expect(find.descendant(of: top, matching: find.text('ENGLISH')), findsNothing);
+        final title = tester.widget<Text>(find.descendant(of: top, matching: find.text(unfinished.title)).first);
+        expect(title.maxLines, grid ? 5 : 3);
         expect(tester.getRect(top).bottom, lessThan(tester.getTopLeft(find.text('Done')).dy));
         expect(tester.getRect(bottom).top, greaterThan(tester.getBottomLeft(find.text('Done')).dy));
         await finish(tester);

@@ -423,6 +423,7 @@ class BookRow extends StatelessWidget {
     this.onLongPress,
     this.selected = false,
     this.selecting = false,
+    this.articleView = false,
   });
 
   final LibraryEntry entry;
@@ -431,6 +432,7 @@ class BookRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool selected;
   final bool selecting;
+  final bool articleView;
 
   @override
   Widget build(BuildContext context) =>
@@ -474,7 +476,7 @@ class BookRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _SelectableCover(entry: e, width: 62, selected: selected),
+              _SelectableCover(entry: e, width: 62, selected: selected, titled: !articleView),
               const SizedBox(width: 14),
               Expanded(
                 child: ConstrainedBox(
@@ -489,7 +491,7 @@ class BookRow extends StatelessWidget {
                         children: [
                           Text(
                             e.title,
-                            maxLines: 2,
+                            maxLines: articleView ? 3 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: Skin.title(context, size: 17.5).copyWith(height: 1.18),
                           ),
@@ -502,12 +504,14 @@ class BookRow extends StatelessWidget {
                               style: Skin.label(context, size: 13.5),
                             ),
                           ],
-                          const SizedBox(height: Gap.s),
-                          Wrap(
-                            spacing: 5,
-                            runSpacing: 5,
-                            children: [for (final f in facts) TagChip(f)],
-                          ),
+                          if (!articleView) ...[
+                            const SizedBox(height: Gap.s),
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 5,
+                              children: [for (final f in facts) TagChip(f)],
+                            ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: Gap.s),
@@ -570,12 +574,14 @@ class BookTile extends StatelessWidget {
     required this.onOpen,
     required this.onLongPress,
     this.selected = false,
+    this.articleView = false,
   });
 
   final LibraryEntry entry;
   final VoidCallback onOpen;
   final VoidCallback onLongPress;
   final bool selected;
+  final bool articleView;
 
   @override
   Widget build(BuildContext context) =>
@@ -655,7 +661,7 @@ class BookTile extends StatelessWidget {
                           children: [
                             Text(
                               e.title,
-                              maxLines: 2,
+                              maxLines: articleView ? 5 : 2,
                               overflow: TextOverflow.ellipsis,
                               style: Skin.title(context, size: 15.5, color: white).copyWith(height: 1.15),
                             ),
@@ -667,12 +673,14 @@ class BookTile extends StatelessWidget {
                                 style: Skin.ui(
                                     size: 12, weight: FontWeight.w500, color: white.withValues(alpha: 0.75)),
                               ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 4,
-                              runSpacing: 4,
-                              children: [for (final t in tags) _GlassTag(t)],
-                            ),
+                            if (!articleView) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 4,
+                                runSpacing: 4,
+                                children: [for (final t in tags) _GlassTag(t)],
+                              ),
+                            ],
                             if (e.audioAway) ...[
                               const SizedBox(height: 6),
                               Text(
@@ -774,16 +782,17 @@ class _GlassTag extends StatelessWidget {
 }
 
 class _SelectableCover extends StatelessWidget {
-  const _SelectableCover({required this.entry, required this.width, required this.selected});
+  const _SelectableCover({required this.entry, required this.width, required this.selected, required this.titled});
 
   final LibraryEntry entry;
   final double width;
   final bool selected;
+  final bool titled;
 
   @override
   Widget build(BuildContext context) => Stack(
         children: [
-          CoverHero(entry: entry, child: BookCover(entry: entry, width: width)),
+          CoverHero(entry: entry, titled: titled, child: BookCover(entry: entry, width: width, titled: titled)),
           if (entry.finished)
             Positioned(
               right: 4,

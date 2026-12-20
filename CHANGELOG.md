@@ -5,6 +5,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **Article covers.** Longer titles and simpler rows, with room for the article's own words.
+
 - **Clearer Greek highlighting.** Reading Greek uses a font that includes its letters, spaces
   and punctuation together, so the sentence's wash has even edges.
 

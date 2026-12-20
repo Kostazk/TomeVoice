@@ -1618,6 +1618,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   e,
                   BookTile(
                     entry: e,
+                    articleView: groupDone,
                     selected: _selected.contains(e.id),
                     onOpen: () => _selecting ? _toggle(e) : _showBook(e),
                     onLongPress: () => _toggle(e),
@@ -1641,6 +1642,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               e,
               BookRow(
                 entry: e,
+                articleView: groupDone,
                 selecting: _selecting,
                 selected: _selected.contains(e.id),
                 onOpen: () => _selecting ? _toggle(e) : _showBook(e),
