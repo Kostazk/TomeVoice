@@ -279,7 +279,7 @@ void main() {
     expect(full.bottom, greaterThan(normal.bottom));
     expect(find.byTooltip('Back to library').hitTestable(), findsNothing);
     final card = tester.getRect(find.byKey(const ValueKey('compact-player-card')));
-    expect(card.width, lessThanOrEqualTo(250));
+    expect(card.width, lessThanOrEqualTo(274), reason: '250 dp card and its two 12 dp transparent margins');
     expect(card.left, greaterThan(full.left));
     expect(card.right, lessThan(full.right));
     expect(find.byTooltip('Expand player').hitTestable(), findsOneWidget);
@@ -293,7 +293,9 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 102);
     tester.view.viewPadding = const FakeViewPadding(top: 102);
     addTearDown(tester.view.reset);
-    ListeningPrefs.memory.fullScreen = true;
+    ListeningPrefs.memory
+      ..fullScreen = true
+      ..margin = 64;
     final camera = ValueNotifier(const Rect.fromLTWH(700, 10, 20, 24));
     addTearDown(camera.dispose);
     await tester.pumpWidget(MaterialApp(home: ValueListenableBuilder<Rect>(
