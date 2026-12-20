@@ -5,6 +5,7 @@
 // were cut.
 
 import 'dart:io';
+import 'dart:ui' show DisplayFeature, DisplayFeatureType, DisplayFeatureState;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -284,6 +285,34 @@ void main() {
     expect(find.byTooltip('Expand player').hitTestable(), findsOneWidget);
     await finish(tester);
     expect(_platformCalls.any((c) => c.method == 'readerFullScreen' && c.arguments['on'] == false), isTrue);
+  });
+
+  testWidgets('full screen uses space beside a corner camera, but keeps room for a camera over the text', (tester) async {
+    tester.view.physicalSize = const Size(2200, 2480);
+    tester.view.devicePixelRatio = 3;
+    tester.view.padding = const FakeViewPadding(top: 102);
+    tester.view.viewPadding = const FakeViewPadding(top: 102);
+    addTearDown(tester.view.reset);
+    ListeningPrefs.memory.fullScreen = true;
+    final camera = ValueNotifier(const Rect.fromLTWH(700, 10, 20, 24));
+    addTearDown(camera.dispose);
+    await tester.pumpWidget(MaterialApp(home: ValueListenableBuilder<Rect>(
+      valueListenable: camera,
+      builder: (context, bounds, reader) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(displayFeatures: [
+          DisplayFeature(bounds: bounds, type: DisplayFeatureType.cutout, state: DisplayFeatureState.unknown),
+        ]),
+        child: reader!,
+      ),
+      child: ReaderScreen(layout: longBook()),
+    )));
+    await tester.pumpAndSettle();
+    final list = find.byType(ScrollablePositionedList);
+    expect(tester.getRect(list).top, 0, reason: 'the corner camera is outside the column');
+    camera.value = const Rect.fromLTWH(350, 10, 20, 24);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(list).top, closeTo(34, 0.01), reason: 'a camera above the column needs its inset');
+    await finish(tester);
   });
 
   group('a system sheet over pages in full screen', () {

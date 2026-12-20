@@ -1349,6 +1349,26 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     return held;
   }
 
+  /// The camera on some wide displays sits outside the text column. In
+  /// full screen the reading area can use that top strip, while the top
+  /// controls keep the device's safe inset. Keep the inset if the cutout
+  /// crosses the text, or if system bars still take more space than it.
+  EdgeInsets _readingInsets(BuildContext context, EdgeInsets safe) {
+    if (!_prefs.fullScreen || safe.top == 0 || _showPages) return safe;
+    final cutouts = MediaQuery.displayFeaturesOf(context)
+        .where((f) => f.type == DisplayFeatureType.cutout && f.bounds.top < safe.top)
+        .map((f) => f.bounds).toList();
+    if (cutouts.isEmpty || cutouts.every((r) => r.bottom < safe.top - 1)) return safe;
+    final width = MediaQuery.sizeOf(context).width - safe.horizontal;
+    final spread = _inPages && _prefs.pageLayout != PageLayout.one && width >= 600;
+    final side = _style.look.sideInset(spread ? width / 2 : width);
+    final left = safe.left + side;
+    final right = safe.left + width - side;
+    return cutouts.any((r) => r.right > left && r.left < right)
+        ? safe
+        : safe.copyWith(top: 0);
+  }
+
   /// The width the scroll was last laid out at.
   double? _laidWidth;
 
@@ -2560,7 +2580,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
     // Out to the screen's own edges, past the safe area (the camera's side,
     // the gesture bar): ending inside the screen, the haze showed a hard edge.
-    final insets = _steadyInsets(context);
+    final safeInsets = _steadyInsets(context);
+    final insets = _readingInsets(context, safeInsets);
+    final chromeTop = safeInsets.top - insets.top;
     // It glows from behind the player: with the player put away (a tap
     // on the page), it goes with it rather than lighting a bare edge.
     final light = ValueListenableBuilder<bool>(
@@ -2587,10 +2609,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
     final paged = _inPages;
     final reading = paged
-        ? _pagedReading(context, bar, rail, glow, insets)
+        ? _pagedReading(context, bar, rail, glow, insets, chromeTop)
         // Upright, the glow lies under the text and shows through the fade
         // at its foot.
-        : _scrollReading(context, bar, rail);
+        : _scrollReading(context, bar, rail, chromeTop);
     // The player may have come, gone or changed its height (pages, a phone
     // turned): messages follow it once it is laid out.
     _placeSnacksLater();
@@ -2719,15 +2741,16 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   /// The book as one long page, the top bar above it and the player below;
   /// a tap on the text folds them away, and another brings them back.
-  Widget _scrollReading(BuildContext context, Widget bar, bool rail) {
+  Widget _scrollReading(BuildContext context, Widget bar, bool rail, double chromeTop) {
     _pdfSpread = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height &&
         MediaQuery.sizeOf(context).width >= 600;
     // Upright, the bars are laid over the text or a PDF's real pages, which
     // keep their size; a tap puts them away and brings them back.
-    if (!rail) return _scrollUnderBars(context, bar);
+    if (!rail) return _scrollUnderBars(context, bar, chromeTop);
     return Column(
       children: [
-        _overLight(FoldingBar(shown: _scrollBars, top: true, child: _topBar(context))),
+        _overLight(FoldingBar(shown: _scrollBars, top: true,
+            child: Padding(padding: EdgeInsets.only(top: chromeTop), child: _topBar(context)))),
         Expanded(
           child: Stack(
             children: [
@@ -2852,7 +2875,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// changed the text's size on every frame they moved, the whole list laid
   /// out anew each time, and the bars came and went at half the screen's
   /// frame rate while the voice read.)
-  Widget _scrollUnderBars(BuildContext context, Widget bar) {
+  Widget _scrollUnderBars(BuildContext context, Widget bar, double chromeTop) {
     return Stack(
       children: [
         Positioned.fill(
@@ -2876,7 +2899,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
               curve: veiled ? Curves.easeIn : Motion.out,
               child: text,
             ),
-            child: _tapForBars(toned(context, _style.tone, _text(context, underBars: true))),
+            child: _tapForBars(toned(context, _style.tone, _text(context, underBars: true, chromeTop: chromeTop))),
           ),
         ),
         // The page's light over the text, under the bars and the pills.
@@ -2884,7 +2907,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         Positioned(
           left: 0,
           right: 0,
-          top: 0,
+          top: chromeTop,
           // Clipped while it slides away: over the status bar it showed.
           child: ClipRect(
             child: SlidingBar(
@@ -3446,7 +3469,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   /// The book in pages, with the top bar and the player over them, shown
   /// by a tap in the middle of the page and gone as the page turns.
-  Widget _pagedReading(BuildContext context, Widget bar, bool rail, Widget glow, EdgeInsets insets) {
+  Widget _pagedReading(BuildContext context, Widget bar, bool rail, Widget glow, EdgeInsets insets, double chromeTop) {
     final style = _style;
     final ground = style.paperTop;
     final foot = style.paperFoot;
@@ -3510,7 +3533,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         // bars stand on are drawn in it, so they meet the page with no seam.
         Positioned.fill(child: LightVeil(light: _light)),
         Positioned(
-          top: 0,
+          top: chromeTop,
           left: 0,
           right: 0,
           child: SlidingBar(
@@ -3699,7 +3722,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         onSettings: () => showListenSheet(context, _listen, focus: ListenFocus.read),
       );
 
-  Widget _text(BuildContext context, {bool underBars = false}) {
+  Widget _text(BuildContext context, {bool underBars = false, double chromeTop = 0}) {
     if (_l.isEmpty) {
       return Center(
         child: Padding(
@@ -3730,7 +3753,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // Under the bars (see _scrollUnderBars): room above the first line and
     // below the last for the bars, and the fade at each edge as far in as
     // each bar reaches while shown, following it as it goes.
-    final top = underBars ? _topBarHeight.value : 0.0;
+    final top = underBars ? _topBarHeight.value + chromeTop : 0.0;
     final foot = underBars ? _footBarHeight.value : 0.0;
     _roomTop = _prefs.fullScreen ? 0 : top;
     _roomFoot = foot;
