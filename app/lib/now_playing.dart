@@ -797,7 +797,7 @@ class _PassageState extends State<_Passage> {
     final dim = _fg(context).withValues(alpha: _light(context) ? 0.45 : 0.4);
     // The reader's text size (19 unless it was changed), as on the page.
     final prefs = ListeningPrefs.loaded ?? ListeningPrefs.memory;
-    final style = PageStyle.passage(context, prefs, heading: heading, color: dim);
+    final style = PageStyle.passage(context, prefs, heading: heading, color: dim, language: _l.book.metadata.language);
     final u = widget.unit;
     final current = u >= a && u < b;
     Widget text(WordMark word) => Text.rich(

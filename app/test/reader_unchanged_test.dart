@@ -33,6 +33,7 @@ import 'package:tomevoice_spike/paged_view.dart';
 import 'package:tomevoice_spike/pages_view.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/reader_screen.dart';
+import 'package:tomevoice_spike/reader_text.dart' show BlockText;
 import 'package:tomevoice_spike/rules_screen.dart';
 import 'package:tomevoice_spike/scroll_swipe.dart';
 import 'package:tomevoice_spike/speech_service.dart';
@@ -521,6 +522,30 @@ void main() {
         )
         .evaluate()
         .isNotEmpty;
+
+    testWidgets('Greek has a complete typeface for the sentence wash in scroll and pages', (tester) async {
+      const sentence = 'Η πρώτη πρόταση είναι γραμμένη στα ελληνικά.';
+      final source = ingestString('$sentence Το δεύτερο κείμενο είναι επίσης ελληνικό.', filename: 'greek.txt');
+      final layout = ReadingLayout.build(source.copyWith(metadata: source.metadata.copyWith(language: 'el-GR')));
+      await open(tester, layout);
+      expect(tester.widgetList<BlockText>(find.byType(BlockText)).any((b) => b.style.fontFamily == 'Literata'), isTrue);
+      expect(washed(tester), contains(sentence));
+      expect(ListeningPrefs.memory.bookFont, BookFont.newsreader);
+
+      ListeningPrefs.memory
+        ..bookFont = BookFont.sans
+        ..save();
+      await tester.pumpAndSettle();
+      expect(tester.widgetList<BlockText>(find.byType(BlockText)).any((b) => b.style.fontFamily == 'sans-serif'), isTrue);
+
+      ListeningPrefs.memory
+        ..bookFont = BookFont.newsreader
+        ..pages = true
+        ..save();
+      await tester.pumpAndSettle();
+      expect(book(tester).look.text.fontFamily, 'Literata');
+      await finish(tester);
+    });
 
     testWidgets("the scroll and pages are set alike, in the page tone's ink, paper and accent", (tester) async {
       for (final (tone, brightness) in [

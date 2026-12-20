@@ -5,6 +5,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **Clearer Greek highlighting.** Reading Greek uses a font that includes its letters, spaces
+  and punctuation together, so the sentence's wash has even edges.
+
 - **More text while reading.** The compact player leaves the text beside it visible.
   Full screen hides Android's bars and gives the page room up to the top edge.
 - **Finished articles.** The Articles shelf groups finished articles beneath those still to read.

@@ -902,6 +902,7 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
         if (widget.controller.light case final light?) ..._light(context, light),
         ReadingControls(
           prefs: _prefs,
+          language: widget.controller.language,
           isPdf: widget.controller.isPdf,
           scanned: widget.controller.pagesAlways,
           // This book's own margins and contrast, under its real pages.
@@ -1187,6 +1188,7 @@ class ReadingControls extends StatelessWidget {
     super.key,
     required this.prefs,
     required this.onChanged,
+    this.language = 'en',
     this.isPdf = false,
     this.scanned = false,
     this.realPages,
@@ -1196,6 +1198,7 @@ class ReadingControls extends StatelessWidget {
 
   final ListeningPrefs prefs;
   final VoidCallback onChanged;
+  final String language;
   final bool isPdf;
 
   /// A scan not read by OCR yet: shown as pages whatever Show the real
@@ -1321,9 +1324,9 @@ class ReadingControls extends StatelessWidget {
           ),
           const SizedBox(height: Gap.s),
           Text(
-            'The quick brown fox jumps over the lazy dog.',
+            isGreekLanguage(language) ? 'Μια ήσυχη μέρα το φως έπεφτε ανάμεσα στα δέντρα.' : 'The quick brown fox jumps over the lazy dog.',
             style: Skin.page(context,
-                    size: 17, font: prefs.bookFont, height: 1.4, spacing: prefs.letterSpacing, weight: prefs.textWeight)
+                    size: 17, font: prefs.bookFont, language: language, height: 1.4, spacing: prefs.letterSpacing, weight: prefs.textWeight)
                 .copyWith(color: Skin.inkSoftOn(context)),
           ),
           const SizedBox(height: Gap.xs),

@@ -2526,7 +2526,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    _style = PageStyle.of(context, _prefs);
+    _style = PageStyle.of(context, _prefs, language: _reader.language);
     _talkBack = MediaQuery.accessibleNavigationOf(context);
     final size = MediaQuery.sizeOf(context);
     // A phone on its side: the player floats over the foot of the text as

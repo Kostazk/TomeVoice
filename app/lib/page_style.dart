@@ -31,7 +31,7 @@ class PageStyle {
   });
 
   /// The page as [prefs] set it: its tone, type, size, spacing and margins.
-  factory PageStyle.of(BuildContext context, ListeningPrefs prefs) {
+  factory PageStyle.of(BuildContext context, ListeningPrefs prefs, {String language = 'en'}) {
     final scale = prefs.textSize / 19;
     final tone = openTone(prefs.pageTone);
     final ink = tone.inkOf(context);
@@ -55,20 +55,25 @@ class PageStyle {
       context,
       size: prefs.textSize,
       font: prefs.bookFont,
+      language: language,
       height: prefs.lineHeight,
       spacing: prefs.letterSpacing,
       weight: prefs.textWeight,
     ).copyWith(color: ink);
     final scaler = MediaQuery.textScalerOf(context);
+    TextStyle heading(double size, Color color, {FontWeight? weight}) {
+      final style = Skin.title(context, size: size, color: color, weight: weight);
+      return isGreekLanguage(language) ? style.copyWith(fontFamily: 'Literata') : style;
+    }
     return PageStyle._(
       tone: tone,
       dark: dark,
       look: PageLook(
         text: body,
-        heading: Skin.title(context, size: 22 * scale, weight: FontWeight.w500).copyWith(height: 1.2, color: ink),
+        heading: heading(22 * scale, ink, weight: FontWeight.w500).copyWith(height: 1.2),
         chapterHeading:
-            Skin.title(context, size: 30 * scale, weight: FontWeight.w500).copyWith(height: 1.2, color: inks.heading),
-        title: Skin.title(context, size: 30 * scale, weight: FontWeight.w500).copyWith(color: accent),
+            heading(30 * scale, inks.heading, weight: FontWeight.w500).copyWith(height: 1.2),
+        title: heading(30 * scale, accent, weight: FontWeight.w500),
         label: Skin.meta(context, size: 11, color: accent).copyWith(fontWeight: FontWeight.w600),
         status: Skin.meta(context, size: 10, color: tone.inkSoft),
         accent: accent,
@@ -176,10 +181,12 @@ class PageStyle {
   /// face whatever the page's font, in [color] on its dark backdrop; a
   /// heading in the title face. (It reads the size from the prefs as it is
   /// built, as it stays open over the reader while a sheet changes them.)
-  static TextStyle passage(BuildContext context, ListeningPrefs prefs, {required bool heading, required Color color}) {
+  static TextStyle passage(BuildContext context, ListeningPrefs prefs,
+      {required bool heading, required Color color, String? language}) {
     final size = prefs.textSize;
-    return heading
+    final style = heading
         ? Skin.title(context, size: size * 21 / 19, color: color)
         : TextStyle(fontFamily: 'Newsreader', fontSize: size, height: 1.5, color: color);
+    return isGreekLanguage(language) ? style.copyWith(fontFamily: 'Literata') : style;
   }
 }

@@ -515,13 +515,20 @@ class Skin {
   static TextStyle page(BuildContext c,
       {double size = 19,
       BookFont font = BookFont.newsreader,
+      String language = 'en',
       double height = 1.6,
       double spacing = 0,
       int weight = 400}) {
+    // Newsreader and Figtree have no Greek alphabet. Using a different
+    // face for Greek letters than for spaces creates uneven highlight edges.
+    // Set the entire Greek passage in a face with Greek and Latin glyphs.
+    final greek = isGreekLanguage(language);
+    if (greek && font == BookFont.newsreader) font = BookFont.literata;
+    final greekSans = greek && font == BookFont.sans;
     final variable = font == BookFont.newsreader || font == BookFont.literata;
     final w = weight.clamp(100, 900);
     return TextStyle(
-      fontFamily: font == BookFont.own ? (OwnFonts.family ?? 'serif') : font.family,
+      fontFamily: greekSans ? 'sans-serif' : font == BookFont.own ? (OwnFonts.family ?? 'serif') : font.family,
       fontSize: size,
       height: height,
       letterSpacing: (font == BookFont.sans ? 0.05 : 0.1) + spacing,
@@ -531,7 +538,7 @@ class Skin {
               FontVariation('wght', w.toDouble()),
               FontVariation('opsz', size.clamp(7, 72).toDouble()),
             ]
-          : font == BookFont.sans
+          : font == BookFont.sans && !greekSans
               ? [FontVariation('wght', w + 20.0)]
               : null,
       color: inkOn(c),
@@ -1938,6 +1945,9 @@ class _BackGestureState extends State<_BackGesture> with WidgetsBindingObserver 
 }
 
 /// The typeface the book's own text is set in.
+bool isGreekLanguage(String? language) =>
+    const {'el', 'ell', 'gre'}.contains(language?.toLowerCase().split(RegExp('[-_]')).first);
+
 enum BookFont {
   newsreader('Newsreader', 'Newsreader'),
   literata('Literata', 'Literata'),
