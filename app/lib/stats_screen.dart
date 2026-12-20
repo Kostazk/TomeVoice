@@ -69,7 +69,7 @@ class _StatsScreenState extends State<StatsScreen> {
       final plan = finishPlan(
         wordsLeft: (b.wordCount * (1 - b.progress)).round(),
         by: dayOf(e.value),
-        wpm: wpm ?? 165 * speedOf(b.id),
+        wpm: wpm ?? 165 * speedOf(b),
       );
       final today = _stats.minutesToday(b.id);
       final done = plan != null && today >= plan.minutesPerDay;

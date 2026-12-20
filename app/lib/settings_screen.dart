@@ -636,7 +636,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       since: _openedAt,
                       title: 'Listening',
                       children: [
-                        const SectionTitle('Speed'),
+                        const SectionTitle('Speed', note: 'Default for new languages'),
                         const SizedBox(height: Gap.m),
                         SpeedControl(
                           prefs: _prefs,

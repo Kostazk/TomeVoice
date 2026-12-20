@@ -303,7 +303,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       await speakSample(
         voiceName: voiceName,
         text: text,
-        settings: _prefs.settingsFor(voiceName),
+        settings: _prefs.settingsFor(voiceName, book: _entry.id, language: _language),
         engineId: _prefs.engineId ?? _catalog.engineId,
       );
     } on Object catch (e) {
@@ -668,7 +668,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     final facts = [
       e.formatLabel,
       if (e.language != null) languageName(e.language!),
-      if (e.wordCount > 0) listenLength(e.wordCount, speed: _prefs.speedFor(e.id)),
+      if (e.wordCount > 0) listenLength(e.wordCount, speed: _prefs.speedFor(e.id, language: _language)),
     ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -794,7 +794,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   Widget _actions(BuildContext context) {
     final e = _entry;
     final started = e.progress > 0 && !e.finished;
-    final left = e.wordCount > 0 ? listenLength((e.wordCount * (1 - e.progress)).round(), speed: _prefs.speedFor(e.id)) : '';
+    final left = e.wordCount > 0 ? listenLength((e.wordCount * (1 - e.progress)).round(), speed: _prefs.speedFor(e.id, language: _language)) : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -878,7 +878,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       );
     }
     final measured = stats.wordsPerMinute();
-    final wpm = measured ?? 165 * _prefs.speedFor(e.id);
+    final wpm = measured ?? 165 * _prefs.speedFor(e.id, language: _language);
     final wordsLeft = (e.wordCount * (1 - e.progress)).round();
     final plan = finishPlan(wordsLeft: wordsLeft, by: dayOf(by), wpm: wpm);
     final today = stats.minutesToday(e.id);
@@ -1023,7 +1023,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     final controller = _listen;
     final v = _catalog.byName(controller.voiceName);
     // This book's own speed, when it has one ("For this book only").
-    final speed = trimSpeed(_prefs.speedFor(_entry.id));
+    final speed = trimSpeed(_prefs.speedFor(_entry.id, language: _language));
     return Material(
       color: Skin.capsuleOn(context),
       shape: Skin.cardShape(context, Radii.row + 4),

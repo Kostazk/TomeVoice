@@ -250,7 +250,7 @@ class AudiobookSession {
     return (ch.startMs, book.chapterEndMs(c, trackMs: ch.track == p.track ? p.trackMs : 0));
   }
 
-  double get speed => _prefs.speedFor(id);
+  double get speed => _prefs.speedFor(id, language: _entry.language ?? 'en');
 
   /// How far through the whole book, 0 to 1.
   double get progress => book.progressAt(place.value.track, place.value.ms, trackMs: place.value.trackMs);
@@ -490,7 +490,7 @@ class AudiobookSession {
 
   /// [s], kept as this book's speed (or everyone's, as the voice's is).
   Future<void> setSpeed(double s) async {
-    _prefs.setSpeed(s, book: id);
+    _prefs.setSpeed(s, book: id, language: _entry.language ?? 'en');
     _prefs.save();
     if (playing) await engine.setSpeed(s);
     _updateCard(force: true);

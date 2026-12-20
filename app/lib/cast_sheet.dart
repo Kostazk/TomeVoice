@@ -141,7 +141,7 @@ class _CastSheetState extends State<_CastSheet> {
       await speakSample(
         voiceName: name,
         text: c.sample.isEmpty ? 'This is how ${c.isI ? 'the storyteller' : c.name} will sound.' : c.sample,
-        settings: _prefs.settingsFor(name, book: widget.bookId),
+        settings: _prefs.settingsFor(name, book: widget.bookId, language: widget.listen.language),
         engineId: _prefs.engineId ?? _catalog.engineId,
       );
     } on Object catch (e) {

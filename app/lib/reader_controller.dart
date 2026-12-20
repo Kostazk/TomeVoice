@@ -833,8 +833,8 @@ class ReaderController {
     }
   }
 
-  /// The speed this book reads at: its own, or everyone's.
-  double get speed => prefs.speedFor(_book.id);
+  /// The speed this book reads at: its own, or its language's.
+  double get speed => prefs.speedFor(_book.id, language: language);
 
   /// Next (+1) or previous (-1) on headphones, the lock screen or the
   /// notification: a sentence (the default: a double press once lost a
@@ -873,7 +873,7 @@ class ReaderController {
   /// The card's speed button: the next of the common speeds, round to the
   /// slowest after the fastest (this book's own speed, if it has one).
   void _nextSpeed() {
-    prefs.setSpeed(nextSpeed(speed), book: _book.id);
+    prefs.setSpeed(nextSpeed(speed), book: _book.id, language: language);
     prefs.save();
     settingsChanged(restart: true);
   }

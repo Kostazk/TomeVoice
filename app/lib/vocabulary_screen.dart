@@ -220,7 +220,7 @@ Future<void> sayWord(BuildContext context, VocabWord w) async {
     await speakSample(
       voiceName: voice,
       text: w.word,
-      settings: prefs.settingsFor(voice),
+      settings: prefs.settingsFor(voice, language: catalog.byName(voice)?.language),
       engineId: prefs.engineId ?? catalog.engineId,
     );
   } on Object {

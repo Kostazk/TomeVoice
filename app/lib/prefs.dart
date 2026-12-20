@@ -47,6 +47,7 @@ class ListeningPrefs {
     Set<String>? narratedBooks,
     Map<String, double>? pitchByVoice,
     Map<String, double>? speedByBook,
+    Map<String, double>? speedByLanguage,
     Map<String, int>? highlightOffsetMs,
     this.skipBy = SkipBy.sentence,
     Map<String, bool>? newestFirstByNovel,
@@ -151,6 +152,7 @@ class ListeningPrefs {
         narratedBooks = narratedBooks ?? {},
         pitchByVoice = pitchByVoice ?? {},
         speedByBook = speedByBook ?? {},
+        speedByLanguage = speedByLanguage ?? {},
         highlightOffsetMs = highlightOffsetMs ?? {},
         newestFirstByNovel = newestFirstByNovel ?? {},
         autoDownloadByNovel = autoDownloadByNovel ?? {},
@@ -210,37 +212,50 @@ class ListeningPrefs {
   }
 
   /// The listening settings as [voice] is heard with them in [book]: the
-  /// voice's own pitch, and the book's own speed if it has one.
+  /// voice's own pitch, and the speed for the book or its language.
   /// A natural voice pauses well at punctuation itself: its pauses are
   /// topped up to the lengths set, not added to (which doubled each comma's).
-  PipelineSettings settingsFor(String? voice, {String? book}) => settings.copyWith(
+  PipelineSettings settingsFor(String? voice, {String? book, String? language}) => settings.copyWith(
         pitchSemitones: pitchOf(voice),
-        speedScale: speedFor(book),
+        speedScale: speedFor(book, language: language),
         punctuation: (voice?.startsWith('neural:') ?? false) ? settings.punctuation.copyWith(topUp: true) : null,
       );
 
-  /// Book id -> its own speed, for a book given one ("for this book only"):
-  /// people read fiction at 1x and skim reports at 2.5x (docs/05 section
-  /// 5.1). Every other book reads at the speed in [settings].
+  /// Book id -> its own speed, for a book given one ("for this book only").
   final Map<String, double> speedByBook;
 
-  /// The speed [book] is read at.
-  double speedFor(String? book) => (book == null ? null : speedByBook[book]) ?? settings.speedScale;
+  /// Primary language -> its last reading speed. Regional variants share it.
+  /// An unconfigured language starts at the speed in [settings].
+  final Map<String, double> speedByLanguage;
 
-  /// A new speed for [book]: its own, if it has one, else the one for every book.
-  void setSpeed(double speed, {String? book}) {
+  static String _speedLanguage(String tag) {
+    final code = tag.trim().toLowerCase().split(RegExp('[-_]')).first;
+    return code.length >= 2 ? code : 'en';
+  }
+
+  /// A book's override takes precedence over its language and the default.
+  double speedFor(String? book, {String? language}) =>
+      (book == null ? null : speedByBook[book]) ??
+      (language == null ? null : speedByLanguage[_speedLanguage(language)]) ??
+      settings.speedScale;
+
+  /// Change the book's own speed, otherwise the speed for its language.
+  /// Without a language, change the general default.
+  void setSpeed(double speed, {String? book, String? language}) {
     if (book != null && speedByBook.containsKey(book)) {
       speedByBook[book] = speed;
+    } else if (language != null) {
+      speedByLanguage[_speedLanguage(language)] = speed;
     } else {
       settings = settings.copyWith(speedScale: speed);
     }
   }
 
-  /// Give [book] a speed of its own (at the speed it reads at now), or take
-  /// it away so it reads at everyone's again.
-  void setOwnSpeed(String book, bool own) {
+  /// Give [book] a speed of its own at its current speed, or return it to
+  /// its language's speed.
+  void setOwnSpeed(String book, bool own, {String? language}) {
     if (own) {
-      speedByBook[book] = speedFor(book);
+      speedByBook[book] = speedFor(book, language: language);
     } else {
       speedByBook.remove(book);
     }
@@ -662,6 +677,7 @@ class ListeningPrefs {
         if (narratedBooks.isNotEmpty) 'narratedBooks': [...narratedBooks],
         'pitchByVoice': pitchByVoice,
         'speedByBook': speedByBook,
+        'speedByLanguage': speedByLanguage,
         'highlightOffsetMs': highlightOffsetMs,
         'skipBy': skipBy.name,
         'newestFirstByNovel': newestFirstByNovel,
@@ -789,6 +805,11 @@ class ListeningPrefs {
         speedByBook: {
           for (final e in (json['speedByBook'] as Map? ?? const {}).entries)
             if (e.value is num) e.key.toString(): (e.value as num).toDouble().clamp(0.5, 3.0).toDouble(),
+        },
+        speedByLanguage: {
+          for (final e in (json['speedByLanguage'] is Map ? json['speedByLanguage'] as Map : const {}).entries)
+            if (e.key is String && e.value is num)
+              _speedLanguage(e.key as String): (e.value as num).toDouble().clamp(0.5, 3.0).toDouble(),
         },
         highlightOffsetMs: {
           for (final e in (json['highlightOffsetMs'] as Map? ?? const {}).entries)

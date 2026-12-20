@@ -290,9 +290,14 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
     final height = MediaQuery.sizeOf(context).height;
     final children = speedOnly
         ? [
-            const SectionTitle('Speed'),
+            SectionTitle('Speed', note: languageName(widget.controller.language)),
             const SizedBox(height: Gap.m),
-            SpeedControl(prefs: _prefs, onChanged: _speedChanged, bookId: widget.controller.bookId),
+            SpeedControl(
+              prefs: _prefs,
+              onChanged: _speedChanged,
+              bookId: widget.controller.bookId,
+              language: widget.controller.language,
+            ),
           ]
         : [
             // A fade-through: one tab's settings fade away, then the other's
@@ -363,9 +368,14 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
   // ---------------------------------------------------------------- listen
 
   List<Widget> _listen(BuildContext context) => [
-        const SectionTitle('Speed'),
+        SectionTitle('Speed', note: languageName(widget.controller.language)),
         const SizedBox(height: Gap.m),
-        SpeedControl(prefs: _prefs, onChanged: _speedChanged, bookId: widget.controller.bookId),
+        SpeedControl(
+          prefs: _prefs,
+          onChanged: _speedChanged,
+          bookId: widget.controller.bookId,
+          language: widget.controller.language,
+        ),
         const SizedBox(height: Gap.xl),
         const SectionTitle('Sleep timer'),
         const SizedBox(height: Gap.m),
@@ -683,7 +693,11 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
           onChanged: (id) {
             final p = SpeechPreset.all.firstWhere((x) => x.id == id);
             setState(() {
-              _prefs.settings = p.settings;
+              final book = widget.controller.bookId;
+              _prefs.settings = p.settings.copyWith(speedScale: _prefs.settings.speedScale);
+              if (book == null || !_prefs.speedByBook.containsKey(book)) {
+                _prefs.setSpeed(p.settings.speedScale, language: widget.controller.language);
+              }
               _prefs.presetId = p.id;
             });
             _prefs.save();
@@ -1094,35 +1108,36 @@ const speedPresets = [0.75, 1.0, 1.25, 1.5, 2.0];
 
 /// Speed: − value + for fine steps, and one row of common speeds. With a
 /// [bookId], the speed that book reads at, and the choice to keep it for
-/// that book only (docs/05 section 5.1); without, everyone's.
+/// that book only (docs/05 section 5.1); without, its language or the default.
 class SpeedControl extends StatefulWidget {
-  const SpeedControl({super.key, required this.prefs, required this.onChanged, this.bookId});
+  const SpeedControl({super.key, required this.prefs, required this.onChanged, this.bookId, this.language});
 
   final ListeningPrefs prefs;
   final void Function({required bool restart}) onChanged;
   final String? bookId;
+  final String? language;
 
   @override
   State<SpeedControl> createState() => _SpeedControlState();
 }
 
 class _SpeedControlState extends State<SpeedControl> {
-  double get _speed => widget.prefs.speedFor(widget.bookId);
+  double get _speed => widget.prefs.speedFor(widget.bookId, language: widget.language);
 
   bool get _own => widget.bookId != null && widget.prefs.speedByBook.containsKey(widget.bookId);
 
   void _setSpeed(double v) {
     final next = ((v * 20).round() / 20).clamp(0.5, 3.0).toDouble(); // Steps of 0.05.
-    setState(() => widget.prefs.setSpeed(next, book: widget.bookId));
+    setState(() => widget.prefs.setSpeed(next, book: widget.bookId, language: widget.language));
     widget.prefs.save();
     widget.onChanged(restart: true);
   }
 
   void _setOwn(bool own) {
     final before = _speed;
-    setState(() => widget.prefs.setOwnSpeed(widget.bookId!, own));
+    setState(() => widget.prefs.setOwnSpeed(widget.bookId!, own, language: widget.language));
     widget.prefs.save();
-    // Back to everyone's speed is heard if it differs.
+    // Returning to the language speed is heard if it differs.
     widget.onChanged(restart: _speed != before);
   }
 
@@ -1153,9 +1168,10 @@ class _SpeedControlState extends State<SpeedControl> {
         ),
         if (widget.bookId != null)
           SwitchRow(
-            title: _own
-                ? 'For this book only (others ${trimSpeed(widget.prefs.settings.speedScale)}×)'
-                : 'For this book only',
+            title: 'For this book only',
+            subtitle: widget.language == null
+                ? null
+                : 'Otherwise ${languageName(widget.language!)} uses ${trimSpeed(widget.prefs.speedFor(null, language: widget.language))}×',
             value: _own,
             padding: EdgeInsets.zero,
             onChanged: _setOwn,
@@ -1958,7 +1974,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                     Text('${v.languageLabel} · ${_catalog.friendlyName(v)}',
                         style: Skin.ui(size: 16, weight: FontWeight.w700, color: Skin.inkOn(context))),
                     Text(
-                      '${_availability(v)} · ${trimSpeed(_prefs.speedFor(widget.controller.bookId))}×',
+                      '${_availability(v)} · ${trimSpeed(_prefs.speedFor(widget.controller.bookId, language: widget.controller.language))}×',
                       style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
                     ),
                   ],

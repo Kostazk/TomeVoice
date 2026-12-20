@@ -1750,7 +1750,8 @@ void main() {
       expect(find.text('Style'), findsNothing);
       await tester.tap(find.text('1.5×'));
       await tester.pumpAndSettle();
-      expect(ListeningPrefs.memory.settings.speedScale, 1.5);
+      expect(ListeningPrefs.memory.speedFor(null, language: 'en'), 1.5);
+      expect(ListeningPrefs.memory.speedFor(null, language: 'el'), 1.0);
       await finish(tester);
     });
   });

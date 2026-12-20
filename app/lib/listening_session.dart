@@ -66,7 +66,7 @@ PlaybackScheduler readingScheduler({
   final scheduler = PlaybackScheduler(
     service: service,
     units: layout.units,
-    settingsFor: (text) => prefs().settingsFor(listen().voiceName, book: bookId).copyWith(text: text),
+    settingsFor: (text) => prefs().settingsFor(listen().voiceName, book: bookId, language: language).copyWith(text: text),
     engineIdOf: () => prefs().engineId ?? VoiceCatalog.instance.engineId,
     voiceNameOf: () => listen().voiceName,
     pauseAfter: pauseAfter,
@@ -970,7 +970,7 @@ class BackgroundReading {
 
   // ----------------------------------------------------------------- card
 
-  double get _speed => _prefs.speedFor(bookId);
+  double get _speed => _prefs.speedFor(bookId, language: language);
 
   void _updateCard() {
     if (!identical(current.value, this) || layout.isEmpty) return;
@@ -1014,7 +1014,7 @@ class BackgroundReading {
           case 'seek':
             _moveTo(seekTarget(layout, unit, (e['value'] as num?)?.toInt() ?? 0, _speed));
           case 'speed':
-            _prefs.setSpeed(nextSpeed(_speed), book: bookId);
+            _prefs.setSpeed(nextSpeed(_speed), book: bookId, language: language);
             _prefs.save();
             // Pressed three times running, made again once, at the last.
             player.remake();

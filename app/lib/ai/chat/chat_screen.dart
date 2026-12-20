@@ -210,7 +210,7 @@ class _ChatScreenState extends State<ChatScreen> {
           await speakSample(
             voiceName: voice,
             text: piece,
-            settings: _prefs.settingsFor(voice, book: _books?.values.firstOrNull?.id),
+            settings: _prefs.settingsFor(voice, book: _books?.values.firstOrNull?.id, language: answerLanguage(text)),
             engineId: _prefs.engineId ?? VoiceCatalog.instance.engineId,
           );
         }

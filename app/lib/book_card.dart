@@ -371,8 +371,9 @@ String listenLength(int words, {double speed = 1}) {
   return m == 0 ? '$h H' : '$h H $m M';
 }
 
-/// The speed book [id] is listened at: its own, or the one for every book.
-double speedOf(String id) => (ListeningPrefs.loaded ?? ListeningPrefs.memory).speedFor(id);
+/// The speed [entry] is listened at: its own, or the one for its language.
+double speedOf(LibraryEntry entry) =>
+    (ListeningPrefs.loaded ?? ListeningPrefs.memory).speedFor(entry.id, language: entry.language ?? 'en');
 
 /// "today", "yesterday", "3 days ago", "12 Oct", "12 Oct 2025": calendar
 /// days on this phone's clock, with the year when it is not this year.
@@ -441,7 +442,7 @@ class BookRow extends StatelessWidget {
     final facts = [
       e.formatLabel,
       if (e.language != null) languageName(e.language!),
-      if (e.wordCount > 0) listenLength(e.wordCount, speed: speedOf(e.id)),
+      if (e.wordCount > 0) listenLength(e.wordCount, speed: speedOf(e)),
     ];
     final radius = BorderRadius.circular(Radii.row + 4);
     final duration = Motion.of(context, Motion.quick);
@@ -585,7 +586,7 @@ class BookTile extends StatelessWidget {
     final tags = [
       e.formatLabel,
       if (e.language != null) languageName(e.language!),
-      if (e.wordCount > 0) listenLength(e.wordCount, speed: speedOf(e.id)),
+      if (e.wordCount > 0) listenLength(e.wordCount, speed: speedOf(e)),
     ];
     const white = Colors.white;
     final radius = BorderRadius.circular(Radii.row - 4);

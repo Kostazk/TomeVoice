@@ -45,7 +45,9 @@ at 1.0x and skim reports at 2.5x. A global default seeds new books.
 2 (`speedPresets`); a speed between them (1.35) shows lit in its place in the row (2.6.0),
 and the media card's speed button steps through the presets. There is no "prefer natural
 / prefer smooth" toggle. The speed is global unless the reader gives a book a speed of its
-own (1.3.0).
+own (1.3.0). On the follow-up branch the speed is remembered per primary language,
+with the existing per-book override taking precedence and the previous global speed
+serving as the default for languages which have no saved speed.
 
 Speed is **the voice's own rate where it has one** (`setSpeechRate` for the phone's voices,
 the model's `speed` for natural ones), never resampling: the first spike wired the

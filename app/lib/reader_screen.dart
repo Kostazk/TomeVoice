@@ -1439,7 +1439,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       await speakSample(
         voiceName: voiceName,
         text: text,
-        settings: _prefs.settingsFor(voiceName, book: _book.id),
+        settings: _prefs.settingsFor(voiceName, book: _book.id, language: _reader.language),
         engineId: _prefs.engineId ?? _catalog.engineId,
       );
     } on Object catch (e) {
@@ -1874,7 +1874,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       await speakSample(
         voiceName: _listen.voiceName ?? '',
         text: piece,
-        settings: _prefs.settingsFor(_listen.voiceName, book: _book.id),
+        settings: _prefs.settingsFor(_listen.voiceName, book: _book.id, language: _reader.language),
         engineId: _prefs.engineId ?? _catalog.engineId,
       );
     }
@@ -2093,7 +2093,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             return speakSample(
               voiceName: _listen.voiceName ?? '',
               text: text,
-              settings: _prefs.settingsFor(_listen.voiceName),
+              settings: _prefs.settingsFor(_listen.voiceName, language: _reader.language),
               engineId: _prefs.engineId ?? _catalog.engineId,
             );
           },
@@ -3202,7 +3202,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         await speakSample(
           voiceName: _listen.voiceName ?? '',
           text: piece,
-          settings: _prefs.settingsFor(_listen.voiceName, book: _book.id),
+          settings: _prefs.settingsFor(_listen.voiceName, book: _book.id, language: _reader.language),
           engineId: _prefs.engineId ?? _catalog.engineId,
         );
       } on Object catch (e) {

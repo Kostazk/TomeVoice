@@ -18,7 +18,7 @@ void main() {
   });
   tearDown(ListeningPrefs.reset);
 
-  Future<ListeningPrefs> pumpSpeed(WidgetTester tester, double speed) async {
+  Future<ListeningPrefs> pumpSpeed(WidgetTester tester, double speed, {String? language, String? bookId}) async {
     // A small phone: 360 dp wide, the sheet's own margins inside it.
     tester.view.physicalSize = const Size(360 * 3, 800 * 3);
     tester.view.devicePixelRatio = 3;
@@ -32,6 +32,8 @@ void main() {
           child: StatefulBuilder(
             builder: (context, setState) => SpeedControl(
               prefs: prefs,
+              language: language,
+              bookId: bookId,
               onChanged: ({required bool restart}) => setState(() {}),
             ),
           ),
@@ -81,4 +83,23 @@ void main() {
     expect(inRow('1.35'), findsNothing);
     expect(inRow('1.5×'), findsOneWidget);
   });
+
+  testWidgets('a book speed adjustment is shared by its language and can be overridden', (tester) async {
+    final prefs = await pumpSpeed(tester, 1.0, language: 'el', bookId: 'greek');
+    await tester.tap(inRow('1.25×'));
+    await tester.pumpAndSettle();
+    expect(prefs.speedFor('another Greek book', language: 'el'), 1.25);
+    expect(prefs.speedFor('English book', language: 'en'), 1.0);
+    await tester.tap(find.text('For this book only'));
+    await tester.pumpAndSettle();
+    await tester.tap(inRow('1.5×'));
+    await tester.pumpAndSettle();
+    expect(prefs.speedFor('greek', language: 'el'), 1.5);
+    expect(prefs.speedFor('another Greek book', language: 'el'), 1.25);
+    await tester.tap(find.text('For this book only'));
+    await tester.pumpAndSettle();
+    expect(prefs.speedFor('greek', language: 'el'), 1.25);
+    expect(tester.takeException(), isNull);
+  });
+
 }

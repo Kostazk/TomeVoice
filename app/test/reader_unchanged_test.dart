@@ -1166,14 +1166,14 @@ void main() {
 
       await event(tester, {'type': 'action', 'action': 'speed'});
       await tester.pumpAndSettle();
-      expect(ListeningPrefs.memory.speedFor(layout.book.id), 1.25);
-      expect(ListeningPrefs.memory.settings.speedScale, 1.25, reason: "everyone's: the book has none of its own");
+      expect(ListeningPrefs.memory.speedFor(layout.book.id, language: 'en'), 1.25);
+      expect(ListeningPrefs.memory.settings.speedScale, 1.0, reason: 'other languages keep the default');
       expect(find.text('1.25×'), findsOneWidget);
       // 1.5, 2, then round to the slowest after the fastest.
       for (var i = 0; i < 3; i++) {
         await event(tester, {'type': 'action', 'action': 'speed'});
       }
-      expect(ListeningPrefs.memory.speedFor(layout.book.id), 0.75);
+      expect(ListeningPrefs.memory.speedFor(layout.book.id, language: 'en'), 0.75);
 
       await event(tester, {'type': 'action', 'action': 'save'});
       await tester.pumpAndSettle();
@@ -1804,7 +1804,7 @@ void main() {
 
       // Speed: the next of the common speeds, on the card too.
       await event(tester, {'type': 'action', 'action': 'speed'});
-      expect(ListeningPrefs.memory.speedFor(layout.book.id), 1.25);
+      expect(ListeningPrefs.memory.speedFor(layout.book.id, language: 'en'), 1.25);
       expect(sessions().last['speed'], 1.25);
       // Save this line: the sentence it waits at.
       await event(tester, {'type': 'action', 'action': 'save'});

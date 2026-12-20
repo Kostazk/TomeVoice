@@ -249,6 +249,30 @@ void main() {
     expect(again.speedFor('b1'), 0.9);
   });
 
+  test('language speeds round-trip, share accents and preserve book overrides and the old default', () {
+    final prefs = ListeningPrefs.fromJson({'settings': {'speedScale': 1.25}, 'speedByBook': {'old': 2.0}});
+    expect(prefs.speedFor('greek', language: 'el'), 1.25);
+    expect(prefs.speedFor('old', language: 'el'), 2.0);
+    prefs.setSpeed(1.0, book: 'greek', language: 'el-GR');
+    prefs.setSpeed(1.5, book: 'english', language: 'EN_us');
+    expect(prefs.speedFor('another Greek book', language: 'el-CY'), 1.0);
+    expect(prefs.speedFor('another English book', language: 'en-GB'), 1.5);
+    expect(prefs.speedFor('unconfigured', language: 'fr'), 1.25);
+    prefs.setOwnSpeed('greek', true, language: 'el');
+    expect(prefs.speedFor('greek', language: 'el'), 1.0);
+    prefs.setSpeed(1.75, book: 'greek', language: 'el');
+    final restored = ListeningPrefs.fromJson(prefs.toJson());
+    expect(restored.settingsFor(null, book: 'greek', language: 'el').speedScale, 1.75);
+    expect(restored.speedFor('another Greek book', language: 'el'), 1.0);
+    expect(restored.speedFor('english', language: 'en'), 1.5);
+    expect(restored.speedFor('old', language: 'el'), 2.0);
+    restored.setOwnSpeed('greek', false, language: 'el');
+    expect(restored.speedFor('greek', language: 'el'), 1.0);
+    restored.setSpeed(0.75);
+    expect(restored.speedFor('unconfigured', language: 'fr'), 0.75);
+    expect(restored.speedFor('english', language: 'en'), 1.5);
+  });
+
   test('skip buttons: a sentence, 30 seconds, or left to the chapter', () {
     final layout = ReadingLayout.build(ingestString(
       '# One\n\n${'Sentence of six words said here. ' * 40}\n\n# Two\n\nAnother chapter starts here.',

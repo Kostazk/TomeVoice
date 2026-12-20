@@ -5,6 +5,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **Reading speed for each language.** Greek, English and other languages remember their own
+  speed. A book can still have a speed of its own. Settings keeps the default for new languages.
+
 - **Greek Pocket TTS.** Eight downloadable Greek voices, including two Cypriot voices,
   can be chosen alongside Supertonic. Both read on the phone and have a speed test.
 
