@@ -34,13 +34,15 @@ class LocalArticleModel extends ChangeNotifier {
 
   Future<void> initialise() async {
     if (_model != null) return;
-    if (!localArticleBuild || !Platform.isAndroid)
+    if (!localArticleBuild || !Platform.isAndroid) {
       throw StateError('Local article metadata is unavailable.');
+    }
     final paths = await _channel.invokeMapMethod<String, String>(
       'localArticlePaths',
     );
-    if (paths == null)
+    if (paths == null) {
       throw StateError('The local model location is unavailable.');
+    }
     final native = paths['native']!;
     final directory = Directory(paths['model']!);
     if (!await File('$native/libtomevoice_llama_server.so').exists()) {
@@ -92,8 +94,11 @@ class LocalArticleModel extends ChangeNotifier {
           await sink.addStream(
             response.map((bytes) {
               have += bytes.length;
-              progress = (have / localModelBytes).clamp(0, 1).toDouble();
-              notifyListeners();
+              final next = (have / localModelBytes).clamp(0, 1).toDouble();
+              if (next - progress >= 0.005 || next == 1) {
+                progress = next;
+                notifyListeners();
+              }
               return bytes;
             }),
           );
@@ -101,8 +106,9 @@ class LocalArticleModel extends ChangeNotifier {
           await sink.close();
         }
       }
-      if (await part.length() != localModelBytes)
+      if (await part.length() != localModelBytes) {
         throw StateError('The model download is incomplete.');
+      }
       progress = 1;
       notifyListeners();
       final path = part.path;
@@ -257,8 +263,9 @@ class LocalArticleSession {
         .transform(utf8.decoder)
         .join()
         .timeout(const Duration(minutes: 10));
-    if (response.statusCode != HttpStatus.ok)
+    if (response.statusCode != HttpStatus.ok) {
       throw StateError('Local inference failed (HTTP ${response.statusCode}).');
+    }
     return Map<String, dynamic>.from(jsonDecode(text) as Map);
   }
 
@@ -287,8 +294,9 @@ class LocalArticleSession {
       'response_format': {'type': 'json_schema', 'schema': schema},
     });
     final choice = (response['choices'] as List).single as Map;
-    if (choice['finish_reason'] != 'stop')
+    if (choice['finish_reason'] != 'stop') {
       throw StateError('The model did not finish its answer.');
+    }
     final message = choice['message'] as Map;
     return Map<String, dynamic>.from(
       jsonDecode(message['content'] as String) as Map,

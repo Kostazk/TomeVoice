@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'book_search.dart' show foldForSearch;
 import 'library_store.dart';
 import 'local_article_model.dart';
 import 'organise.dart' show distinctTags;
@@ -201,8 +202,8 @@ List<String> articleTagCandidates(
       names[trimmed.toLowerCase()] = trimmed;
     }
   }
-  final full = text.toLowerCase();
-  final heading = title.toLowerCase();
+  final full = foldForSearch(text);
+  final heading = foldForSearch(title);
   final ranked = <(String, int)>[];
   for (final entry in names.entries) {
     final aliases = {
@@ -214,18 +215,19 @@ List<String> articleTagCandidates(
     };
     var score = 0;
     for (final alias in aliases) {
-      final term = alias.toLowerCase();
+      final term = foldForSearch(alias);
       final pattern = RegExp(
         '(^|[^\\p{L}\\p{N}])${RegExp.escape(term)}(?=[^\\p{L}\\p{N}]|\$)',
         unicode: true,
       );
       final found = pattern.allMatches(full).length;
       final inTitle = pattern.hasMatch(heading);
-      if (found > 0 || inTitle)
+      if (found > 0 || inTitle) {
         score +=
             math.min(3, found) +
             (inTitle ? 5 : 0) +
             (term.contains(' ') ? 2 : 1);
+      }
     }
     if (score > 0) ranked.add((entry.value, score));
   }
@@ -258,8 +260,9 @@ class ArticleDraft {
   }) {
     final title = (json['title'] as String).trim();
     final summary = (json['summary'] as String).trim();
-    if (title.isEmpty || summary.isEmpty)
+    if (title.isEmpty || summary.isEmpty) {
       throw const FormatException('The model gave an empty title or summary.');
+    }
     final tags = distinctTags([
       for (final t in json['tags'] as List)
         if (t is String && (allowedTags == null || allowedTags.contains(t))) t,
@@ -323,8 +326,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
 
   Future<void> save(LibraryStore store, String id, ArticleDraft draft) async {
     if (RestoreGate.shut || store.readOnly) throw const RestoreInProgress();
-    if (!(await store.index()).entries.any((e) => e.id == id))
+    if (!(await store.index()).entries.any((e) => e.id == id)) {
       throw StateError('The article is no longer available.');
+    }
     await writeSafely(_file(store, id), jsonEncode(draft.toJson()));
     notifyListeners();
   }
@@ -343,8 +347,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
     notifyListeners();
     try {
       final text = articleMetadataText(layout);
-      if (text.trim().isEmpty)
+      if (text.trim().isEmpty) {
         throw StateError('This article has no text to summarise.');
+      }
       final index = await store.index();
       final labels = articleTagCandidates(
         entry.title,
@@ -389,8 +394,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
           );
           next.add(draft.summary);
         }
-        if (next.length >= summaries.length)
+        if (next.length >= summaries.length) {
           throw StateError('The article is too long to combine its summary.');
+        }
         summaries
           ..clear()
           ..addAll(next);

@@ -52,11 +52,12 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
     try {
       await _model.initialise();
       final draft = await _jobs.read(widget.store, widget.entry.id);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _draft = draft;
           _initialised = true;
         });
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _problem = e.toString());
     }
@@ -157,8 +158,9 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
       for (final tag in chosen) {
         await widget.store.tagBooks({widget.entry.id}, tag);
       }
-      if (rename && title.text.trim().isNotEmpty)
+      if (rename && title.text.trim().isNotEmpty) {
         await widget.store.renameBook(widget.entry.id, title.text);
+      }
       if (mounted) {
         setState(() => _draft = updated);
         showSnack(context, 'Article metadata saved.');
