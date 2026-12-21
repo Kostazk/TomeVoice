@@ -165,8 +165,6 @@ class LocalArticleModel extends ChangeNotifier {
 
 /// One private, short-lived inference process. The API key protects its
 /// loopback endpoint from other apps, and nothing listens on the network.
-/// Lower scheduling priority, two threads and mapped (unrepacked) weights
-/// leave CPU and memory headroom for the reading-aloud engine.
 class LocalArticleSession {
   LocalArticleSession._();
   Process? _process;
@@ -186,11 +184,8 @@ class LocalArticleSession {
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
     final process = await Process.start(
-      '/system/bin/nice',
+      '$native/libtomevoice_llama_server.so',
       [
-        '-n',
-        '10',
-        '$native/libtomevoice_llama_server.so',
         '-m',
         model,
         '--host',
@@ -202,14 +197,15 @@ class LocalArticleSession {
         '-c',
         '4096',
         '-t',
-        '2',
+        '3',
         '-tb',
-        '2',
+        '3',
         '-ngl',
         '0',
         '-np',
         '1',
-        '--no-repack',
+        '--prio',
+        '-1',
         '--poll',
         '0',
         '--cache-ram',

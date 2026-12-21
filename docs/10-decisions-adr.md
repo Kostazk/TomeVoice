@@ -938,7 +938,7 @@ requested for private offline reading and independently of the AI companion.
 The model is Qwen3.5 4B (Apache-2.0), Unsloth Q4_K_M weights from a pinned
 Hugging Face revision, verified before use. The runtime is llama.cpp b13550
 (MIT), from the pinned Android release. It runs in a short-lived, authenticated
-loopback process with two low-priority threads and mapped, unrepacked weights. An article's draft and
+loopback process with three low-priority threads. An article's draft and
 approved tags remain in the local library. Titles and tags are applied by the
 reader, and the model download can be removed. The model stays outside backups.
 This experiment is excluded from Play builds and does not change the mainline
