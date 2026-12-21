@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -17,6 +16,11 @@ const _modelHash =
 const _modelUrl =
     'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/'
     'e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf';
+
+/// Only the path is sent to the verification isolate, never the download
+/// client's sockets or the model controller.
+Future<String> _fileDigest(String path) async =>
+    (await sha256.bind(File(path).openRead()).first).toString();
 
 /// The optional model belongs to the device, outside the backed-up library.
 class LocalArticleModel extends ChangeNotifier {
@@ -111,10 +115,7 @@ class LocalArticleModel extends ChangeNotifier {
       }
       progress = 1;
       notifyListeners();
-      final path = part.path;
-      final digest = await Isolate.run(
-        () async => (await sha256.bind(File(path).openRead()).first).toString(),
-      );
+      final digest = await compute(_fileDigest, part.path);
       if (digest != _modelHash) {
         await part.delete();
         throw StateError(
