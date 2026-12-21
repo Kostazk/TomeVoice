@@ -10,6 +10,10 @@ void main() {
     );
     expect(greek, contains('Foucault'));
     expect(greek, isNot(contains('READ')));
+    expect(
+      articleMetadataPrompt(greek, language: 'Modern Greek'),
+      contains('Modern Greek'),
+    );
     final english = articleTagCandidates(
       'Economic theory',
       'Milton Friedman discusses assumptions in economic theory.',

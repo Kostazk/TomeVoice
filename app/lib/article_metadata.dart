@@ -462,8 +462,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
               .allMatches(draft.title)
               .length >=
           3;
-      if (code == 'el' ? greek && greekTitle : code != 'en' || !greek)
+      if (code == 'el' ? greek && greekTitle : code != 'en' || !greek) {
         return draft;
+      }
       if (_cancelled) throw StateError('Generation cancelled.');
     }
     throw StateError(
