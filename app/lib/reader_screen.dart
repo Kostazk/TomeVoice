@@ -3870,8 +3870,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
               return TextButton.icon(
                 onPressed: done ? null : () => unawaited(_markFinished()),
                 style: TextButton.styleFrom(foregroundColor: color, disabledForegroundColor: color),
-                icon: Icon(done ? Icons.check_circle_rounded : Icons.check_rounded, size: 18),
-                label: Text(done ? 'Finished' : 'Mark as finished'),
+                icon: Icon(done ? Icons.check_circle_rounded : Icons.check_rounded, size: 18, color: color),
+                label: Text(done ? 'Finished' : 'Mark as finished',
+                    style: Skin.ui(size: 14, weight: FontWeight.w500, color: color)),
               );
             },
           ),

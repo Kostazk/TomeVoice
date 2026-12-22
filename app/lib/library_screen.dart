@@ -1744,7 +1744,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             alignment: Alignment.centerLeft,
             child: GestureDetector(
               onLongPress: _secretDoor,
-              child: Text('Library', style: Skin.heading(context, size: 28, weight: FontWeight.w500)),
+              child: Text('Library', style: Skin.heading(context, size: 28)),
             ),
           ),
         ),

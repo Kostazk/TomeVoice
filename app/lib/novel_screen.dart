@@ -187,7 +187,7 @@ class _NovelOpeningState extends State<_NovelOpening> {
                           e.title,
                           maxLines: 4,
                           overflow: TextOverflow.ellipsis,
-                          style: Skin.title(context, size: 24, weight: FontWeight.w500).copyWith(height: 1.12),
+                          style: Skin.title(context, size: 24).copyWith(height: 1.12),
                         ),
                       ),
                     ],
@@ -1318,7 +1318,7 @@ class _NovelScreenState extends State<NovelScreen> {
                         : (widget.name ?? ''),
                 maxLines: 4,
                 overflow: TextOverflow.ellipsis,
-                style: Skin.title(context, size: 24, weight: FontWeight.w500).copyWith(height: 1.12),
+                style: Skin.title(context, size: 24).copyWith(height: 1.12),
               ),
               if (novel?.author != null) ...[
                 const SizedBox(height: Gap.xs),

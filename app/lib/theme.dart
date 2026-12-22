@@ -407,7 +407,7 @@ class Skin {
   /// typeface has one for each size, its thin strokes thinner the larger it
   /// is meant for: by the point size, a title at 30 lost the bar of its A on
   /// a dark ground. This is the cut for small print, whose thin strokes hold.
-  static const titleCut = 9.0;
+  static const titleCut = 11.0;
 
   /// Bodoni Moda: titles, the wordmark, chapter openings.
   static TextStyle title(BuildContext c,
@@ -780,8 +780,8 @@ class Skin {
         titleTextStyle: TextStyle(
           fontFamily: titleFamily,
           fontSize: 24,
-          fontWeight: FontWeight.w500,
-          fontVariations: const [FontVariation('wght', 500), FontVariation('opsz', 24)],
+          fontWeight: FontWeight.w600,
+          fontVariations: const [FontVariation('wght', 600), FontVariation('opsz', titleCut)],
           color: inkColor,
         ),
         contentTextStyle: uiStyle(15, FontWeight.w400, soft),
