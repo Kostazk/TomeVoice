@@ -212,7 +212,7 @@ class _GuideScreenState extends State<GuideScreen> {
               Semantics(
                 header: true,
                 liveRegion: true,
-                child: Text(card.title, style: Skin.title(context, size: 32, weight: FontWeight.w500)),
+                child: Text(card.title, style: Skin.title(context, size: 32)),
               ),
               const SizedBox(height: Gap.m),
               Text(

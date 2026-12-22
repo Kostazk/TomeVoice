@@ -1992,7 +1992,7 @@ class _AboutScreenState extends State<AboutScreen> {
                       const SizedBox(height: Gap.l),
                       Text('TomeVoice',
                           textAlign: TextAlign.center,
-                          style: Skin.heading(context, size: 38, weight: FontWeight.w500)),
+                          style: Skin.heading(context, size: 38)),
                       Text('Any book, read aloud.',
                           textAlign: TextAlign.center,
                           style: Skin.title(context, size: 18, italic: true, weight: FontWeight.w400,

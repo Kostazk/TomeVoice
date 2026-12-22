@@ -2196,7 +2196,7 @@ class ScreenTopBar extends StatelessWidget {
               : RoundButton(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: onBack),
           const SizedBox(width: Gap.m),
           Expanded(
-            child: Text.rich(titleWithDashes(title, Skin.heading(context, size: 26, weight: FontWeight.w500))),
+            child: Text.rich(titleWithDashes(title, Skin.heading(context, size: 26))),
           ),
           ...actions,
         ],
