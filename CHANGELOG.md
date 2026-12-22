@@ -19,7 +19,7 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Chapters in long articles.** Their own headings become chapters. Short articles stay whole.
 
 - **Summaries by themselves.** With the summary model on the phone, a new article gets its summary
-  and tags as it is added. Turn it off in Settings.
+  and tags as it is added, with the screen off too. Turn it off in Settings.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.
 
