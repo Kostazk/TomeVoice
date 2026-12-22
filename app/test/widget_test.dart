@@ -346,9 +346,24 @@ void main() {
       await work(() => find.text('Undo').evaluate().isNotEmpty);
       expect(find.text('Finished'), findsOneWidget);
       expect(await finished(), isTrue);
-      await tester.pump(const Duration(milliseconds: 500));
+      // A look back up the page leaves it finished.
+      await tester.drag(find.byType(ScrollablePositionedList), const Offset(0, 500));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(await finished(), isTrue);
       await tester.tap(find.text('Undo'));
+      for (var i = 0; i < 20 && button.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ScrollablePositionedList), const Offset(0, -900));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await work(() => button.evaluate().isNotEmpty);
+      // The place is written a moment after the page shows it.
+      for (var i = 0; i < 100 && await finished(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       expect(await finished(), isFalse);
       await finish(tester);
     });
