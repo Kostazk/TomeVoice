@@ -149,6 +149,7 @@ void main() {
 
     test('what is said, in plain words', () {
       expect(pickedUpLine([KeepAliveKind.downloads]), 'Chapter downloads go on from where they stopped.');
+      expect(heldLine([KeepAliveKind.summary]), startsWith('The summary paused while TomeVoice was away'));
       expect(pickedUpLine([KeepAliveKind.memory]), 'Memory building goes on from where it stopped.');
       expect(pickedUpLine([KeepAliveKind.downloads, KeepAliveKind.memory]),
           'Chapter downloads and memory building go on from where they stopped.');

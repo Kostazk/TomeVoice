@@ -29,7 +29,8 @@ const keepVoiceDownloadsAlive = true;
 enum KeepAliveKind {
   downloads('Downloading chapters', 'downloading chapters', 'Chapter downloads', 'Downloads'),
   memory('Building a memory', 'building a memory', 'Memory building', 'Memory building'),
-  voice('Downloading a voice', 'downloading a voice', 'The voice download', 'The voice download');
+  voice('Downloading a voice', 'downloading a voice', 'The voice download', 'The voice download'),
+  summary('Summarising an article', 'summarising an article', 'The summary', 'The summary');
 
   const KeepAliveKind(this.title, this.also, this.noun, this.paused);
 
@@ -185,7 +186,7 @@ class _ChannelPlatform implements KeepAlivePlatform {
 
 /// Long jobs the app does itself, in its own Dart on the app's engine
 /// (chapters downloading, a book's memory being built, a natural voice
-/// downloading), kept going with TomeVoice behind other apps, the screen
+/// downloading, an article being summarised), kept going with TomeVoice behind other apps, the screen
 /// off, or swiped from Recents.
 ///
 /// Each job [begin]s as it starts, while the app is in front (as the reader

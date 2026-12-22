@@ -8,6 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'article.dart' show articleLanguage;
 import 'book_search.dart' show foldForSearch;
+import 'keep_alive.dart';
 import 'library_store.dart';
 import 'local_article_model.dart';
 import 'organise.dart' show distinctTags;
@@ -326,6 +327,36 @@ class ArticleMetadataJobs extends ChangeNotifier {
   /// Fewer words than this say it all themselves.
   static const _fewest = 120;
 
+  /// Android's time for work in the background ran out: the one being
+  /// written goes back to waiting until the app is next in front.
+  bool _onHold = false;
+
+  static const _keepKey = 'summary';
+
+  /// The model works for minutes, which Android would freeze as soon as the
+  /// screen went off. The article is not named: the notification may show on
+  /// a locked phone.
+  KeepAliveJob _keepJob(LibraryStore store) => KeepAliveJob(
+        key: _keepKey,
+        kind: KeepAliveKind.summary,
+        text: phase,
+        onStop: cancel,
+        onHold: () {
+          _onHold = true;
+          cancel();
+        },
+        onGoOn: () {
+          _onHold = false;
+          unawaited(resume(store));
+        },
+      );
+
+  @override
+  void notifyListeners() {
+    if (activeId != null) LongJobs.instance.update(_keepKey, text: phase);
+    super.notifyListeners();
+  }
+
   bool isWaiting(String id) => id != activeId && _waiting.containsKey(id);
 
   File _queueFile(LibraryStore store) => File('${store.root.path}/article-queue.json');
@@ -376,6 +407,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
 
   /// The summaries still waiting from before the app was last closed.
   Future<void> resume(LibraryStore store) async {
+    _onHold = false;
     if (!await _modelReady()) return;
     await _readQueue(store);
     await _pump(store);
@@ -385,7 +417,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
     if (_pumping || activeId != null) return;
     _pumping = true;
     try {
-      while (_waiting.isNotEmpty && activeId == null && !store.readOnly && !RestoreGate.shut) {
+      while (_waiting.isNotEmpty && activeId == null && !_onHold && !store.readOnly && !RestoreGate.shut) {
         final id = _waiting.keys.first;
         final begun = _waiting[id]!;
         final entry = (await store.index()).entries.where((e) => e.id == id).firstOrNull;
@@ -401,11 +433,18 @@ class ArticleMetadataJobs extends ChangeNotifier {
         } on Object {
           // Its text could not be read: nothing to summarise.
         }
+        if (_onHold) {
+          // Begun, but not its own fault it did not end.
+          _waiting[id] = begun;
+          await _keepQueue(store);
+          break;
+        }
         _waiting.remove(id);
         await _keepQueue(store);
       }
     } finally {
       _pumping = false;
+      if (activeId == null) LongJobs.instance.end(_keepKey);
       notifyListeners();
     }
   }
@@ -445,6 +484,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
     error = null;
     _cancelled = false;
     phase = 'Loading the local model…';
+    LongJobs.instance.begin(_keepJob(store), hint: !_pumping);
     notifyListeners();
     try {
       final text = articleMetadataText(layout);
@@ -526,6 +566,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
       _session = null;
       activeId = null;
       phase = '';
+      // Among those waiting, it is kept until the last: with the app away,
+      // Android would not let it start again for the next.
+      if (!_pumping) LongJobs.instance.end(_keepKey);
       notifyListeners();
       // Asked for by hand while others waited: they go on now.
       if (!_pumping && _waiting.isNotEmpty) unawaited(_pump(store));
