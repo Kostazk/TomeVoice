@@ -229,6 +229,19 @@ class ArticleBrowserActivity : Activity() {
               const out = document.implementation.createHTMLDocument(document.title);
               out.documentElement.lang = document.documentElement.lang || '';
               if (document.head) out.head.innerHTML = document.head.innerHTML;
+              // The picture over the text is outside what Readability keeps.
+              // Dart takes the page's sharing picture for it; a page that
+              // names none is given the first large one it shows.
+              if (!out.head.querySelector('meta[property="og:image"], meta[name="twitter:image"]')) {
+                const lead = Array.from(images).find(img => img.naturalWidth >= 480 && img.naturalHeight >= 240 &&
+                  /^https?:/.test(img.currentSrc || img.src) && !img.closest('nav, footer, aside'));
+                if (lead) {
+                  const meta = out.createElement('meta');
+                  meta.setAttribute('property', 'og:image');
+                  meta.setAttribute('content', lead.currentSrc || lead.src);
+                  out.head.appendChild(meta);
+                }
+              }
               if (article && article.content) {
                 out.body.innerHTML = '<article>' + article.content + '</article>';
               } else {

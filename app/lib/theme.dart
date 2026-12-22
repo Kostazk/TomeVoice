@@ -403,11 +403,16 @@ class Skin {
   static const titleFamily = 'BodoniModa';
   static const uiFamily = 'Figtree';
 
-  /// Bodoni Moda: titles, the wordmark, chapter openings. Its optical size
-  /// follows the point size, which is what keeps the hairlines readable small.
+  /// The cut of Bodoni Moda every title is set in, whatever its size. The
+  /// typeface has one for each size, its thin strokes thinner the larger it
+  /// is meant for: by the point size, a title at 30 lost the bar of its A on
+  /// a dark ground. This is the cut for small print, whose thin strokes hold.
+  static const titleCut = 9.0;
+
+  /// Bodoni Moda: titles, the wordmark, chapter openings.
   static TextStyle title(BuildContext c,
           {double size = 22, Color? color, FontWeight? weight, bool italic = false}) {
-    final w = weight ?? (size < 24 ? FontWeight.w600 : FontWeight.w500);
+    final w = weight ?? FontWeight.w600;
     return TextStyle(
       fontFamily: titleFamily,
       fontSize: size,
@@ -417,7 +422,7 @@ class Skin {
       fontStyle: italic ? FontStyle.italic : FontStyle.normal,
       fontVariations: [
         FontVariation('wght', w.value.toDouble()),
-        FontVariation('opsz', size.clamp(6, 96).toDouble()),
+        const FontVariation('opsz', titleCut),
       ],
       color: color ?? inkOn(c),
     );

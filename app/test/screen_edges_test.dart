@@ -287,7 +287,7 @@ void main() {
     expect(_platformCalls.any((c) => c.method == 'readerFullScreen' && c.arguments['on'] == false), isTrue);
   });
 
-  testWidgets('full screen uses space beside a corner camera, but keeps room for a camera over the text', (tester) async {
+  testWidgets('full screen scrolls up to the top edge, under a camera too, but pages keep clear of it', (tester) async {
     tester.view.physicalSize = const Size(2200, 2480);
     tester.view.devicePixelRatio = 3;
     tester.view.padding = const FakeViewPadding(top: 102);
@@ -313,7 +313,13 @@ void main() {
     expect(tester.getRect(list).top, 0, reason: 'the corner camera is outside the column');
     camera.value = const Rect.fromLTWH(350, 10, 20, 24);
     await tester.pumpAndSettle();
-    expect(tester.getRect(list).top, closeTo(34, 0.01), reason: 'a camera above the column needs its inset');
+    expect(tester.getRect(list).top, 0, reason: 'lines pass under a camera over the column');
+    ListeningPrefs.memory
+      ..pages = true
+      ..save();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(PagedBook)).top, greaterThanOrEqualTo(33.9),
+        reason: 'a page stands still, so its first line is not put under the camera');
     await finish(tester);
   });
 

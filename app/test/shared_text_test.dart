@@ -230,6 +230,7 @@ void main() {
       final got = await readShared(store, 'Rice\n${site.base}/news?utm_source=share');
       expect(got, isA<SharedBook>().having((b) => b.existing, 'existing', false));
       final e = (got as SharedBook).entry;
+      expect(e.site, 'The Daily Planet');
       expect(e.title, 'Scientists find a quieter way to grow rice');
       expect(e.authors, ['Jane Doe']);
       expect(e.formatLabel, 'HTML');
@@ -382,6 +383,34 @@ void main() {
       final got = await readShared(store, passage) as SharedBook;
       expect(got.entry.title, startsWith('The garden in spring'));
       expect(site.hits, isEmpty);
+    });
+
+    test('copied with a picture keep it, on the page and as the cover', () async {
+      final old = Net.allowPrivateAddresses;
+      Net.allowPrivateAddresses = true;
+      addTearDown(() => Net.allowPrivateAddresses = old);
+      const text = 'The first plan\n\nIt began in the autumn, with more hope in it than bricks, and ended early.';
+      final got = await readShared(store, text, downloadImages: true,
+          html: '<h1>The first plan</h1><img src="${site.base}/garden.png"><p>It began in the autumn, with more hope in it '
+              'than bricks, and ended early.</p>') as SharedBook;
+      expect(got.entry.title, 'The first plan');
+      expect(got.entry.sourcePath, endsWith('.epub'));
+      expect(File(got.entry.cover!).existsSync(), isTrue);
+      expect((await store.loadLayout(got.entry.id)).items.where((i) => i.isImage), hasLength(1));
+      // Pictures not to be fetched: the words as they were copied.
+      final plain = await readShared(store, '$text Again.',
+          html: '<h1>The first plan</h1><img src="${site.base}/garden.png"><p>Again.</p>') as SharedBook;
+      expect(plain.entry.sourcePath, endsWith('.html'));
+    });
+
+    test('under the address of their page know their site, and its address is not read out', () async {
+      final got = await readShared(store, 'Opening words of the piece, some way before its next part begins.\n'
+          '${site.base}/news\nFrom Harvests to Bouillon\n“When a plan fails,” they said, “it is made larger.” ${'More words. ' * 60}') as SharedBook;
+      final said = [for (final u in (await store.loadLayout(got.entry.id)).units) u.text];
+      expect(said.join(' '), isNot(contains('http')));
+      expect(said, contains('From Harvests to Bouillon'));
+      expect(got.entry.site, '127.0.0.1');
+      expect(site.hits, isEmpty, reason: 'pictures not asked for');
     });
 
     test('with nothing in them are refused', () async {

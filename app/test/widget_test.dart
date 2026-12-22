@@ -301,14 +301,55 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(BookCover), findsNWidgets(2));
-      expect(find.text('TXT'), findsWidgets);
-      expect(find.text('MD'), findsWidgets);
-      expect(find.text('ENGLISH'), findsWidgets);
-      expect(find.text('17 M'), findsWidgets, reason: '2,804 words at 165 wpm');
+      for (final fact in ['TXT', 'MD', 'ENGLISH', '17 M']) {
+        expect(find.text(fact), findsNothing, reason: 'a cover has its name, not its facts: $fact');
+      }
       expect(find.text('NEW'), findsNWidgets(2), reason: 'tiles mark unopened books');
       expect(find.byType(BookTile), findsNWidgets(2), reason: 'covers are the default view');
       expect(find.byTooltip('Add books'), findsOneWidget);
       expect(find.byType(ContinueDock), findsNothing, reason: 'nothing has been opened yet');
+      await finish(tester);
+    });
+
+    testWidgets('an article read to its foot by eye is marked finished there, with Undo', (tester) async {
+      phone(tester);
+      late LibraryStore store;
+      late ReadingLayout layout;
+      late String id;
+      await tester.runAsync(() async {
+        store = LibraryStore(_tmp);
+        final f = File('${_tmp.path}/incoming/Long.txt')
+          ..createSync(recursive: true)
+          ..writeAsStringSync([for (var i = 0; i < 60; i++) 'Paragraph $i has a few plain words to read.'].join('\n\n'));
+        id = (await store.importFile(PickedFile(path: f.path, name: 'Long.txt'))).id;
+        layout = await store.loadLayout(id);
+      });
+      Future<void> work(bool Function() until) async {
+        for (var i = 0; i < 200 && !until(); i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+      }
+
+      Future<bool> finished() async => (await tester.runAsync(store.list))!.singleWhere((e) => e.id == id).finished;
+      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: layout, store: store)));
+      await work(() => find.byType(ScrollablePositionedList).evaluate().isNotEmpty);
+      final button = find.text('Mark as finished');
+      expect(button, findsNothing, reason: 'only at the foot');
+      for (var i = 0; i < 40 && button.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ScrollablePositionedList), const Offset(0, -900));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.ensureVisible(button);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(button);
+      await work(() => find.text('Undo').evaluate().isNotEmpty);
+      expect(find.text('Finished'), findsOneWidget);
+      expect(await finished(), isTrue);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Undo'));
+      await work(() => button.evaluate().isNotEmpty);
+      expect(await finished(), isFalse);
       await finish(tester);
     });
 

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:tomevoice_document/tomevoice_document.dart';
+import 'package:tomevoice_document/tomevoice_document.dart' show ReadingLayout;
 
 import 'article_metadata.dart';
 import 'library_store.dart';
@@ -76,144 +76,91 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
     }
   }
 
-  Future<void> _review() async {
+  /// The summary put in the reader's own words; its tags are changed where
+  /// every book's are, above it on the page.
+  Future<void> _edit() async {
     final draft = _draft;
     if (draft == null) return;
-    final title = TextEditingController(text: draft.title);
     final summary = TextEditingController(text: draft.summary);
-    final chosen = draft.tags.toSet();
-    var rename =
-        widget.entry.source == SourceKind.text && !widget.entry.isRenamed;
     try {
-      final result = await showModalBottomSheet<bool>(
+      final saved = await showModalBottomSheet<bool>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
-        builder: (context) => StatefulBuilder(
-          builder: (context, change) => Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              12,
-              20,
-              20 + MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SheetHeader('Review generated metadata'),
-                  TextField(
-                    controller: title,
-                    decoration: const InputDecoration(
-                      labelText: 'Suggested title',
-                    ),
-                  ),
-                  CheckboxListTile(
-                    value: rename,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Use this title in the library'),
-                    onChanged: (v) => change(() => rename = v ?? false),
-                  ),
-                  TextField(
-                    controller: summary,
-                    minLines: 3,
-                    maxLines: 8,
-                    decoration: const InputDecoration(labelText: 'Summary'),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text('Suggested tags'),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final tag in draft.tags)
-                        FilterChip(
-                          label: Text(tag),
-                          selected: chosen.contains(tag),
-                          onSelected: (yes) => change(
-                            () => yes ? chosen.add(tag) : chosen.remove(tag),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Save'),
-                  ),
-                ],
-              ),
+        builder: (context) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            Gap.xl,
+            Gap.m,
+            Gap.xl,
+            Gap.xl + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHeader('Edit summary'),
+                TextField(controller: summary, minLines: 3, maxLines: 10),
+                const SizedBox(height: Gap.l),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Save'),
+                ),
+              ],
             ),
           ),
         ),
       );
-      if (result != true || !mounted) return;
-      final updated = ArticleDraft(
-        title.text.trim().isEmpty ? draft.title : title.text.trim(),
-        summary.text.trim().isEmpty ? draft.summary : summary.text.trim(),
-        draft.tags,
-      );
+      final text = summary.text.trim();
+      if (saved != true || !mounted || text.isEmpty) return;
+      final updated = ArticleDraft(draft.title, text, draft.tags);
       await _jobs.save(widget.store, widget.entry.id, updated);
-      for (final tag in chosen) {
-        await widget.store.tagBooks({widget.entry.id}, tag);
-      }
-      if (rename && title.text.trim().isNotEmpty) {
-        await widget.store.renameBook(widget.entry.id, title.text);
-      }
-      if (mounted) {
-        setState(() => _draft = updated);
-        showSnack(context, 'Article metadata saved.');
-      }
+      if (mounted) setState(() => _draft = updated);
     } on Object catch (e) {
-      if (mounted) showSnack(context, 'Could not save metadata: $e');
+      if (mounted) showSnack(context, 'Could not save the summary: $e');
     } finally {
-      title.dispose();
       summary.dispose();
     }
+  }
+
+  Future<void> _removeModel() async {
+    if (!await confirm(
+      context,
+      title: 'Remove the summary model?',
+      body: 'This frees $localModelSize on the phone. Summaries already written stay; new ones need it downloaded again.',
+      action: 'Remove',
+    )) {
+      return;
+    }
+    await _model.remove();
   }
 
   @override
   Widget build(BuildContext context) {
     final working = _jobs.activeId == widget.entry.id;
     final busy = _jobs.activeId != null;
+    final waiting = _jobs.isWaiting(widget.entry.id);
     final draft = _draft;
     final problem =
         _problem ??
         (_jobs.failedId == widget.entry.id ? _jobs.error : null) ??
         _model.error;
+    final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('Article metadata', note: 'On-device'),
-        if (draft != null) ...[
+        const SectionTitle('Summary'),
+        const SizedBox(height: Gap.s),
+        if (draft != null)
           Text(
             draft.summary,
-            style: Skin.ui(
-              size: 15,
-              weight: FontWeight.w400,
-              color: Skin.inkOn(context),
-            ),
+            style: Skin.ui(size: 15, weight: FontWeight.w400, color: Skin.inkOn(context)).copyWith(height: 1.45),
           ),
-          const SizedBox(height: 10),
-          Text('Suggested title: ${draft.title}'),
-          if (draft.tags.isNotEmpty) Text(draft.tags.join(' · ')),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: working ? null : _review,
-              child: const Text('Review title, summary and tags'),
-            ),
-          ),
-        ],
         if (!_initialised && problem == null) const LinearProgressIndicator(),
         if (problem != null)
-          Text(
-            problem,
-            style: Skin.ui(size: 14, color: Skin.inkFaintOn(context)),
-          ),
+          Text(problem, style: Skin.ui(size: 14, color: Skin.inkFaintOn(context))),
         if (_model.downloading) ...[
-          Text('Downloading Qwen3.5 4B… ${(_model.progress * 100).round()}%'),
+          Text('Downloading the summary model… ${(_model.progress * 100).round()}%'),
           LinearProgressIndicator(value: _model.progress),
           Align(
             alignment: Alignment.centerLeft,
@@ -224,7 +171,8 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
           ),
         ] else if (_initialised && !_model.ready) ...[
           const Text(
-            'Optional 2.74 GB model. Generates metadata locally, using no account or cloud service. Qwen3.5 4B, Apache 2.0.',
+            'Summaries and tags can be written on the phone, with no account or cloud service. '
+            'The model takes $localModelSize (Qwen3.5 4B, Apache 2.0).',
           ),
           Align(
             alignment: Alignment.centerLeft,
@@ -235,48 +183,39 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
           ),
         ] else if (_model.ready) ...[
           if (working) ...[
+            const SizedBox(height: Gap.s),
             const LinearProgressIndicator(),
-            Text(_jobs.phase),
-            const Text(
-              'You can leave this page and continue reading or listening.',
-            ),
+            const SizedBox(height: Gap.s),
+            Text(_jobs.phase, style: faint),
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: _jobs.cancel,
-                child: const Text('Cancel generation'),
-              ),
+              child: TextButton(onPressed: _jobs.cancel, child: const Text('Cancel')),
             ),
-          ] else
+          ] else if (waiting)
+            Text('Waiting for its turn.', style: faint)
+          else
             Wrap(
-              spacing: 8,
+              spacing: Gap.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                FilledButton(
-                  onPressed: busy
-                      ? null
-                      : () => unawaited(
-                          _jobs.generate(
-                            widget.store,
-                            widget.entry,
-                            widget.layout,
-                          ),
-                        ),
-                  child: Text(
-                    draft == null
-                        ? 'Generate summary and tags'
-                        : 'Regenerate metadata',
-                  ),
-                ),
+                if (draft == null)
+                  FilledButton(onPressed: busy ? null : _generate, child: const Text('Summarise'))
+                else ...[
+                  TextButton(onPressed: busy ? null : _generate, child: const Text('Write again')),
+                  TextButton(onPressed: _edit, child: const Text('Edit')),
+                ],
                 TextButton(
-                  onPressed: busy ? null : _model.remove,
-                  child: const Text('Remove model'),
+                  onPressed: busy ? null : _removeModel,
+                  child: const Text('Remove model ($localModelSize)'),
                 ),
               ],
             ),
-          if (busy && !working)
-            const Text('Another article is being processed.'),
+          if (busy && !working && !waiting)
+            Text('Another article is being summarised.', style: faint),
         ],
       ],
     );
   }
+
+  void _generate() => unawaited(_jobs.generate(widget.store, widget.entry, widget.layout));
 }

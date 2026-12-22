@@ -402,7 +402,9 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         ),
       ),
       if (localArticleBuild && l != null && !l.isEmpty &&
-          (e.source == SourceKind.html || e.source == SourceKind.text || e.source == SourceKind.markdown))
+          (e.source == SourceKind.html || e.source == SourceKind.text || e.source == SourceKind.markdown ||
+              // An article kept with its pictures is an EPUB.
+              isArticleBook(l.book)))
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
           sliver: SliverToBoxAdapter(child: ArticleMetadataSection(store: _store, entry: e, layout: l)),
@@ -693,7 +695,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               Text(e.title,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
-                  style: Skin.title(context, size: 25, weight: FontWeight.w500).copyWith(height: 1.12)),
+                  style: Skin.title(context, size: 25).copyWith(height: 1.12)),
               if (e.authorLine.isNotEmpty) ...[
                 const SizedBox(height: Gap.xs),
                 Text(e.authorLine,

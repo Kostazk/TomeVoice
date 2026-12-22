@@ -22,6 +22,7 @@ import 'folders.dart';
 import 'guide.dart';
 import 'import_screen.dart';
 import 'library_store.dart';
+import 'local_article_model.dart' show localArticleBuild;
 import 'listen_sheet.dart';
 import 'journal_questions_screen.dart';
 import 'neural_screen.dart';
@@ -844,6 +845,17 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           value: _prefs.articleImages,
                           onChanged: (mode) => _change(() => _prefs.articleImages = mode),
                         ),
+                        if (localArticleBuild) ...[
+                          const SizedBox(height: Gap.s),
+                          SwitchRow(
+                            title: 'Summarise new articles',
+                            subtitle: 'A summary and tags, written on the phone once its model is downloaded '
+                                '(from any article’s page)',
+                            value: _prefs.articleSummaries,
+                            padding: EdgeInsets.zero,
+                            onChanged: (v) => _change(() => _prefs.articleSummaries = v),
+                          ),
+                        ],
                         const SizedBox(height: Gap.s),
                         _Link(
                           icon: Icons.cookie_outlined,

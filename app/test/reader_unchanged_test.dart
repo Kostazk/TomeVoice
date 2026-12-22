@@ -494,10 +494,10 @@ void main() {
       );
       return PageLook(
         text: Skin.page(context, size: p.textSize, font: p.bookFont, height: p.lineHeight).copyWith(color: ink),
-        heading: Skin.title(context, size: 22 * scale, weight: FontWeight.w500).copyWith(height: 1.2, color: ink),
+        heading: Skin.title(context, size: 22 * scale).copyWith(height: 1.2, color: ink),
         chapterHeading:
-            Skin.title(context, size: 30 * scale, weight: FontWeight.w500).copyWith(height: 1.2, color: inks.heading),
-        title: Skin.title(context, size: 30 * scale, weight: FontWeight.w500).copyWith(color: accent),
+            Skin.title(context, size: 30 * scale).copyWith(height: 1.2, color: inks.heading),
+        title: Skin.title(context, size: 30 * scale).copyWith(color: accent),
         label: Skin.meta(context, size: 11, color: accent).copyWith(fontWeight: FontWeight.w600),
         status: Skin.meta(context, size: 10, color: tone.inkSoft),
         accent: accent,

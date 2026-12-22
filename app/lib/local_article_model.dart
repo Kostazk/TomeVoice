@@ -11,6 +11,9 @@ import 'store_build.dart';
 
 const localArticleBuild = bool.fromEnvironment('TV_LOCAL_AI') && !playBuild;
 const localModelBytes = 2740937888;
+
+/// [localModelBytes] in words: what the model takes on the phone.
+const localModelSize = '2.74 GB';
 const _modelHash =
     '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4';
 const _modelUrl =

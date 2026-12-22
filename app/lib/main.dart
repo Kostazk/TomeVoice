@@ -240,7 +240,7 @@ class SpikeApp extends StatelessWidget {
                   disableAnimations:
                       MediaQuery.of(context).disableAnimations || !(ListeningPrefs.loaded?.animations ?? true)),
               // Every finger, to the tap log (which notes nothing while off).
-              child: TapRecorder(child: child!),
+              child: TapRecorder(child: ScreenWatcher(child: child!)),
             ),
           )),
           home: const _ModeGate(),
@@ -428,4 +428,27 @@ class _BatchScreenState extends State<BatchScreen> {
           ),
         ),
       );
+}
+
+/// Tells the settings which screen the app is on, as a folding phone is
+/// opened and closed (see [ListeningPrefs.useScreen]).
+class ScreenWatcher extends StatelessWidget {
+  const ScreenWatcher({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = MediaQuery.sizeOf(context).shortestSide;
+    final prefs = ListeningPrefs.loaded;
+    // No size yet (the app starting, or behind the lock) says nothing.
+    if (prefs != null && side > 0 && prefs.screen != ScreenKind.of(side)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        final now = MediaQuery.sizeOf(context).shortestSide;
+        if (now > 0 && prefs.useScreen(ScreenKind.of(now))) prefs.save();
+      });
+    }
+    return child;
+  }
 }

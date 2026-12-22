@@ -24,6 +24,7 @@ class Article {
     this.language,
     this.expectedWords,
     this.images = const {},
+    this.icons = const [],
     this.webView = false,
     this.paywall = false,
   });
@@ -35,6 +36,10 @@ class Article {
   final String? language;
   final int? expectedWords;
   final Map<String, Uri> images;
+
+  /// The site's own icons, the best to show large first: what stands on the
+  /// cover of an article with no picture.
+  final List<Uri> icons;
   final bool webView;
   final bool paywall;
 
@@ -142,11 +147,12 @@ Uri? articleImageUrl(HtmlNode img, Uri base) {
     for (final key in ['data-srcset', 'srcset']) {
       final set = node.attr(key);
       if (set == null || set.trim().startsWith('data:')) continue;
-      for (final entry in set.split(',')) {
-        final parts = entry.trim().split(RegExp(r'\s+'));
-        final url = resolve(parts.firstOrNull);
-        if (url == null || parts.length < 2) continue;
-        final descriptor = parts.last;
+      // An address may hold commas of its own ("w_1280,c_limit"), so the
+      // list is read by its descriptors, not cut at every comma.
+      for (final m in _srcsetEntry.allMatches(set)) {
+        final url = resolve(m[1]);
+        if (url == null) continue;
+        final descriptor = m[2]!;
         final width = descriptor.endsWith('w') ? int.tryParse(descriptor.substring(0, descriptor.length - 1)) : null;
         final density = descriptor.endsWith('x') ? double.tryParse(descriptor.substring(0, descriptor.length - 1)) : null;
         if (width != null && width > 2) variants.add((url, width));
@@ -163,6 +169,77 @@ Uri? articleImageUrl(HtmlNode img, Uri base) {
     if (url != null) return url;
   }
   return null;
+}
+
+final _srcsetEntry = RegExp(r'([^\s,]\S*)\s+(\d+(?:\.\d+)?[wx])(?=\s*(?:,|$))');
+
+/// The site's icons, the best to show large first: the home screen's
+/// (180 px and up), then the largest PNG one, then /favicon.ico.
+List<Uri> articleIcons(HtmlNode doc, Uri base) {
+  final found = <(Uri, int)>[];
+  for (final e in doc.elements.where((e) => e.tag == 'link')) {
+    final rel = (e.attr('rel') ?? '').toLowerCase().split(RegExp(r'\s+'));
+    final touch = rel.any((r) => r.startsWith('apple-touch-icon'));
+    if (!touch && !rel.contains('icon')) continue;
+    final href = e.attr('href')?.trim() ?? '';
+    // A drawing (SVG) cannot be shown as a picture here.
+    if (href.isEmpty || href.startsWith('data:') || (e.attr('type') ?? '').contains('svg') ||
+        href.toLowerCase().split('?').first.endsWith('.svg')) {
+      continue;
+    }
+    try {
+      final url = base.resolve(href);
+      if (!const {'http', 'https'}.contains(url.scheme) || url.host.isEmpty) continue;
+      final size = int.tryParse(RegExp(r'^(\d+)x').firstMatch(e.attr('sizes') ?? '')?[1] ?? '') ?? (touch ? 180 : 32);
+      found.add((url, size));
+    } on FormatException {
+      continue;
+    }
+  }
+  found.sort((a, b) => b.$2.compareTo(a.$2));
+  return {for (final f in found) f.$1, base.resolve('/favicon.ico')}.take(4).toList();
+}
+
+/// A picture's file name with what only says its size left out, to tell the
+/// same picture at two sizes ("rice-1024x683.jpg", "rice.jpg?w=1200").
+String _pictureName(Uri url) {
+  final segments = [for (final s in url.pathSegments) if (s.isNotEmpty) s];
+  var name = Uri.decodeFull((segments.lastOrNull ?? '').replaceAll(RegExp('%(?![0-9A-Fa-f]{2})'), '')).toLowerCase();
+  // A picture service carries the picture's whole address as its last part.
+  name = name.split('/').last;
+  return name.replaceFirst(RegExp(r'\.[a-z]{3,4}$'), '').replaceFirst(RegExp(r'[-_](\d+x\d+|\d+w|scaled)$'), '');
+}
+
+/// A sharing picture that is the site's, not the article's.
+final _sitePicture = RegExp(r'(^|[^a-z])(logo|default|placeholder|fallback|icon|avatar|blank)([^a-z]|$)');
+
+/// The page's own picture for the article (what it is shared with), when
+/// the text has none before it gets going: many sites put it over the text,
+/// outside the article, where it was lost. Null when the text opens with a
+/// picture, or has this one further on.
+Uri? _leadPicture(HtmlNode root, _Meta meta, Uri url) {
+  final given = meta.picture;
+  if (given == null) return null;
+  final Uri lead;
+  try {
+    lead = url.resolve(given);
+  } on FormatException {
+    return null;
+  }
+  if (!const {'http', 'https'}.contains(lead.scheme) || lead.host.isEmpty) return null;
+  final name = _pictureName(lead);
+  if (_sitePicture.hasMatch(name) || lead.path.toLowerCase().endsWith('.svg')) return null;
+  var before = 0;
+  for (final n in root.descendants) {
+    if (n.isText) {
+      before += _visible(n.text);
+    } else if (n.tag == 'img') {
+      if (before < 600) return null;
+      final src = Uri.tryParse(n.attr('src') ?? '');
+      if (src != null && name.isNotEmpty && _pictureName(src) == name) return null;
+    }
+  }
+  return lead;
 }
 
 // --------------------------------------------------------------- extraction
@@ -202,6 +279,7 @@ Article extractArticle(String page, {
     }
   }
   final signIn = _signInPage(doc, url);
+  final icons = articleIcons(doc, canonical);
   final pageText = _visibleText(doc);
 
   _prune(doc, (e) => _never.contains(e.tag) ||
@@ -213,6 +291,7 @@ Article extractArticle(String page, {
   final scores = _Scores(doc);
   var root = scores.content(doc);
   _tidy(root, meta, keep: scores.best);
+  dropBareLinks(root);
   var text = _plainText(root);
   var words = countWords(text);
   if (words < _minWords && !signIn.byAddress && !signIn.byPassword &&
@@ -235,7 +314,10 @@ Article extractArticle(String page, {
 
   final language = articleLanguage(text, meta.language);
   final images = <String, Uri>{};
-  final body = _xhtml(root, canonical, images: images);
+  final lead = includeImages ? _leadPicture(root, meta, canonical) : null;
+  if (lead != null) images['images/article-0'] = lead;
+  final body = (lead == null ? '' : '<figure><img src="images/article-0" alt=""/></figure>\n') +
+      _xhtml(root, canonical, images: images);
   return Article(
     title: meta.title,
     byline: meta.byline,
@@ -248,6 +330,7 @@ Article extractArticle(String page, {
     webView: webView,
     paywall: words < 500 && _paywall.hasMatch(pageText),
     images: images,
+    icons: icons,
     html: _document(meta.title, meta.byline, _dateline(meta.site, meta.published), body, language: language),
   );
 }
@@ -506,7 +589,52 @@ class _Scores {
       if (other < mass / 4) break;
       top = up;
     }
-    return top;
+    return _pieces(top);
+  }
+
+  /// [top], or the block that holds it and its like: a long article set out
+  /// in several blocks of one make with adverts between them (the New
+  /// Yorker's), each some levels down in wrappers of its own. Going up a
+  /// level at a time finds nothing beside [top] and stops, and the one block
+  /// with the most text was read alone: an article without its first eight
+  /// paragraphs. Another such block is known by the tags that lead to its
+  /// paragraphs and the names of the block they are in, both the same.
+  HtmlNode _pieces(HtmlNode top) {
+    final own = [for (final p in paragraphs) if (top.contains(p)) p];
+    if (own.isEmpty) return top;
+    final model = own.reduce((a, b) => (stats.text[a] ?? 0) >= (stats.text[b] ?? 0) ? a : b);
+    final holder = model.parent;
+    final names = holder?.attr('class')?.trim() ?? '';
+    // With no name to go by, any two blocks look alike.
+    if (holder == null || names.isEmpty) return top;
+    final alike = [
+      for (final p in paragraphs)
+        if (!top.contains(p) && p.tag == model.tag && p.parent?.tag == holder.tag &&
+            (p.parent?.attr('class')?.trim() ?? '') == names)
+          p,
+    ];
+    if (alike.isEmpty) return top;
+    final mass = own.fold<int>(0, (n, p) => n + (stats.text[p] ?? 0));
+    var found = top;
+    for (var up = top.parent; up != null && up.isElement && up.tag != 'html' && up.tag != 'body'; up = up.parent) {
+      final here = up;
+      final path = _pathBelow(here, model);
+      final more = [
+        for (final p in alike)
+          if (!found.contains(p) && here.contains(p) && _pathBelow(here, p) == path) stats.text[p] ?? 0,
+      ].fold<int>(0, (n, x) => n + x);
+      if (more >= mass / 6) found = here;
+    }
+    return found;
+  }
+
+  /// The tags from [ancestor] down to [node].
+  static String _pathBelow(HtmlNode ancestor, HtmlNode node) {
+    final out = <String>[];
+    for (HtmlNode? n = node; n != null && !identical(n, ancestor); n = n.parent) {
+      out.add(n.tag);
+    }
+    return out.join('<');
   }
 }
 
@@ -746,13 +874,140 @@ bool _hasOwnText(HtmlNode e) {
   return false;
 }
 
+/// An address on its own at the start of a line of text, and what follows.
+final _leadingAddress = RegExp(r'^\s*(https?://[^\s<>"“”]+|www\.[^\s<>"“”]+)(\s+|$)', caseSensitive: false);
+
+/// Whether what follows an address is a line of its own that the address was
+/// only the link of ("https://… From Better Harvests to Bouillon"), not the
+/// rest of a sentence about it ("https://… is down").
+bool _startsAfresh(String rest) {
+  final first = RegExp(r'[\p{L}\p{N}]', unicode: true).firstMatch(rest)?[0];
+  return first == null || first.toLowerCase() != first || RegExp(r'^\s*[“"‘«]').hasMatch(rest);
+}
+
+/// Take out web addresses written out where a link and its words were pulled
+/// apart: a block that is nothing but an address, and an address that opens
+/// a block whose own words start after it. One inside a sentence stays.
+void dropBareLinks(HtmlNode root) {
+  for (final e in root.elements.toList()) {
+    if (!_hasOwnText(e) && !_headingTags.contains(e.tag)) continue;
+    if (!_blockTags.contains(e.tag) || e.elements.any((d) => _blockTags.contains(d.tag))) continue;
+    final m = _leadingAddress.firstMatch(e.textContent);
+    if (m == null || !_startsAfresh(e.textContent.substring(m.end))) continue;
+    if (e.textContent.substring(m.end).trim().isEmpty) {
+      if (!e.elements.any((d) => d.tag == 'img')) e.remove();
+      continue;
+    }
+    // The address goes from the text pieces it is written in.
+    var left = m.end;
+    for (final t in e.descendants.where((n) => n.isText).toList()) {
+      if (left <= 0) break;
+      final n = t.text.length;
+      t.text = n <= left ? '' : t.text.substring(left);
+      left -= n;
+    }
+  }
+}
+
+/// [text], words pasted with no look of their own, with the addresses that
+/// were pulled apart from their links taken out, as [dropBareLinks] does. A
+/// short line one stood over is a heading: it gets a paragraph to itself,
+/// not the start of the next one. Also the address, where they are all one
+/// page: the page the words came from.
+({String text, Uri? source}) withoutBareLinks(String text) {
+  final out = <String>[];
+  final pages = <String, Uri>{};
+  final lines = text.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    final m = _leadingAddress.firstMatch(lines[i]);
+    if (m == null || !_startsAfresh(lines[i].substring(m.end))) {
+      out.add(lines[i]);
+      continue;
+    }
+    final url = Uri.tryParse(m[1]!.startsWith('www.') ? 'https://${m[1]}' : m[1]!);
+    if (url != null && url.host.isNotEmpty) pages['${url.removeFragment()}'] = url.removeFragment();
+    var label = lines[i].substring(m.end).trim();
+    if (label.isEmpty && i + 1 < lines.length && lines[i + 1].trim().isNotEmpty &&
+        !_leadingAddress.hasMatch(lines[i + 1])) {
+      label = lines[++i].trim();
+    }
+    if (label.isEmpty) continue;
+    final heading = label.length <= 100 && !RegExp(r'[.,;:!?…]["”’»]?$').hasMatch(label);
+    if (heading && out.isNotEmpty && out.last.trim().isNotEmpty) out.add('');
+    out.add(label);
+    if (heading) out.add('');
+  }
+  return (text: out.join('\n').trim(), source: pages.length == 1 ? pages.values.single : null);
+}
+
+/// The picture a page is shared with and the site's icons, for words pasted
+/// from it: its text is not read.
+({Uri? picture, List<Uri> icons}) pagePictures(String html, Uri url) {
+  final doc = parseHtml(html);
+  final base = canonicalArticleUrl(doc, url);
+  return (
+    picture: _leadPicture(HtmlNode.element('article'), _Meta.read(doc, url, null), base),
+    icons: articleIcons(doc, base),
+  );
+}
+
+/// Words copied from a page with their look ([html]), called [title], made
+/// ready as an article is: its pictures named to be fetched, addresses
+/// pulled apart from their links gone. [url] is the page they came from,
+/// told by the links within it, when there is one.
+({String html, Map<String, Uri> images, Uri? source, String? language, bool changed}) pastedDocument(String html, String title) {
+  final doc = parseHtml(html);
+  final before = _visibleText(doc);
+  for (final n in doc.descendants.where((n) => n.isText)) {
+    n.text = _cleanInvisible(n.text);
+  }
+  _prune(doc, (e) => _never.contains(e.tag));
+  final pages = <String, int>{};
+  void count(String? address) {
+    final u = Uri.tryParse(address?.trim() ?? '');
+    if (u == null || !const {'http', 'https'}.contains(u.scheme) || u.host.isEmpty) return;
+    final page = '${u.removeFragment()}';
+    pages[page] = (pages[page] ?? 0) + 1;
+  }
+
+  for (final e in doc.elements) {
+    // A link within the page ("…/article#note-1") names the page.
+    if (e.tag == 'a' && (e.attr('href') ?? '').contains('#')) count(e.attr('href'));
+    if (_blockTags.contains(e.tag)) count(_leadingAddress.firstMatch(e.textContent)?[1]);
+  }
+  final named = pages.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final source = named.isEmpty || (named.length > 1 && named[0].value == named[1].value) ? null : Uri.parse(named.first.key);
+  final base = source ?? Uri.parse('https://pasted.invalid/');
+  for (final img in doc.elements.where((n) => n.tag == 'img').toList()) {
+    final src = articleImageUrl(img, base);
+    if (src == null || src.host == 'pasted.invalid') {
+      img.remove();
+    } else {
+      img.attrs['src'] = src.toString();
+    }
+  }
+  dropBareLinks(doc);
+  final images = <String, Uri>{};
+  final body = _xhtml(doc, base, images: images);
+  final language = articleLanguage(_plainText(doc), null);
+  return (
+    html: '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<html xmlns="http://www.w3.org/1999/xhtml"${language == null ? '' : ' lang="$language"'}>'
+        '<head><meta charset="utf-8"/><title>${_escape(title)}</title></head>\n<body>\n$body\n</body></html>\n',
+    images: images,
+    source: source,
+    language: language,
+    changed: _visibleText(doc) != _cleanInvisible(before),
+  );
+}
+
 // ------------------------------------------------------------------ details
 
 /// The page's title, byline, site and date, from its head (Open Graph,
 /// meta tags, schema.org data) and, failing that, its body.
 class _Meta {
   _Meta._(this.title, this.byline, this.site, this.published, this.bylineNodes,
-      this.language, this.wordCount, this.articleBody);
+      this.language, this.wordCount, this.articleBody, this.picture);
 
   final String title;
   final String? byline;
@@ -764,6 +1019,9 @@ class _Meta {
   final String? language;
   final int? wordCount;
   final String? articleBody;
+
+  /// The address of the picture the page is shared with.
+  final String? picture;
 
   static _Meta read(HtmlNode doc, Uri url, String? fallbackTitle) {
     final metas = <String, String>{};
@@ -868,6 +1126,8 @@ class _Meta {
       article['inLanguage'] is String ? article['inLanguage'] as String : htmlLanguage,
       (article['wordCount'] is num ? (article['wordCount'] as num).toInt() : int.tryParse('${article['wordCount'] ?? ''}')),
       article['articleBody'] is String ? article['articleBody'] as String : null,
+      _firstText([metas['og:image:secure_url'], metas['og:image'], metas['og:image:url'], metas['twitter:image'],
+        metas['twitter:image:src'], _ldPicture(article['image'])]),
     );
   }
 }
@@ -974,6 +1234,13 @@ String _ldType(Map<String, Object?> m) {
   final first = t is List ? (t.isEmpty ? null : t.first) : t;
   return first is String ? first.toLowerCase() : '';
 }
+
+String? _ldPicture(Object? v) => switch (v) {
+      String() => v,
+      List() => v.isEmpty ? null : _ldPicture(v.first),
+      Map() => v['url'] is String ? v['url'] as String : null,
+      _ => null,
+    };
 
 String? _ldName(Object? v) {
   if (v is String) return v;

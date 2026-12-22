@@ -62,6 +62,87 @@ void main() {
     expect(spoken(bookOf(article)), isNot(contains('Photograph by')));
   });
 
+  test('an article set out in several like blocks is read from its first one', () {
+    String words(String about, int n) => List.filled(n, 'The story of $about goes on for a good while longer here.').join(' ');
+    String piece(String about, int n) => '<div class="grid"><div class="grid-item"><div class="body"><div class="body-inner">'
+        '<p>${words(about, n)}</p><p>${words('$about again', n)}</p></div></div></div>'
+        '<div class="grid-side"><div class="advert"><p>Buy a better mattress today, only while the stock lasts.</p></div></div></div>';
+    final page = '<html><head><title>Pieces</title></head><body><main><header><h1>Pieces</h1></header><div class="chunks">'
+        '${piece('the beginning', 3)}${piece('the middle', 9)}${piece('the ending', 3)}</div>'
+        '<div class="about"><div><div><div><p>The writer of this page has won prizes for other pages.</p></div></div></div></div>'
+        '</main></body></html>';
+    final a = extractArticle(page, url: Uri.parse('https://example.org/pieces'));
+    expect(a.text, startsWith('The story of the beginning goes on'));
+    expectAll(a.text, ['the middle again', 'the ending again'], ['mattress', 'won prizes']);
+  });
+
+  test('a picture whose addresses hold commas is found, and the one over the text comes first', () {
+    final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
+    String page(String head, String img) => '<html><head><title>Garden</title>$head</head><body><article>'
+        '<p>$body</p><p>$body</p>$img<p>$body</p></article></body></html>';
+    final url = Uri.parse('https://example.org/story');
+    const img = '<img src="https://img.example.org/w_100,c_limit/beds.jpg" srcset="https://img.example.org/w_320,c_limit/beds.jpg 320w, '
+        'https://img.example.org/w_1024,c_limit/beds.jpg 1024w,https://img.example.org/w_2400,c_limit/beds.jpg 2400w">';
+    final plain = extractArticle(page('', img), url: url, includeImages: true);
+    expect(plain.images.values, [Uri.parse('https://img.example.org/w_1024,c_limit/beds.jpg')]);
+
+    final lead = extractArticle(page('<meta property="og:image" content="/lead.jpg">', img), url: url, includeImages: true);
+    expect(lead.images.values.first, Uri.parse('https://example.org/lead.jpg'));
+    expect(lead.images, hasLength(2));
+    expect(lead.html.indexOf('<img'), lessThan(lead.html.indexOf('The garden opens')));
+
+    // The same picture at another size is not shown twice; a logo is no picture.
+    final same = extractArticle(
+        page('<meta property="og:image" content="https://img.example.org/w_1280,c_fill/beds.jpg">', img), url: url, includeImages: true);
+    expect(same.images, hasLength(1));
+    final logo = extractArticle(page('<meta property="og:image" content="/site-logo.png">', ''), url: url, includeImages: true);
+    expect(logo.images, isEmpty);
+    expect(extractArticle(page('<meta property="og:image" content="/lead.jpg">', ''), url: url).images, isEmpty,
+        reason: 'pictures not asked for');
+  });
+
+  test("the site's icons, the largest first, drawings left out", () {
+    final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables.').join(' ');
+    final a = extractArticle(
+      '<html><head><title>Garden</title><link rel="icon" href="/i.svg" type="image/svg+xml"><link rel="icon" sizes="32x32" href="/32.png">'
+      '<link rel="apple-touch-icon" href="/touch.png"></head><body><article><p>$body</p></article></body></html>',
+      url: Uri.parse('https://example.org/story'),
+    );
+    expect([for (final i in a.icons) i.path], ['/touch.png', '/32.png', '/favicon.ico']);
+  });
+
+  group('an address pulled apart from its words', () {
+    const page = 'https://example.com/2026/12/farming';
+
+    test('goes from pasted words, and what it stood over is a heading', () {
+      final got = withoutBareLinks('The end of one part.\n$page\nFrom Harvests to Bouillon\n“When a plan fails,” they said.');
+      expect(got.text, 'The end of one part.\n\nFrom Harvests to Bouillon\n\n“When a plan fails,” they said.');
+      expect(got.source, Uri.parse(page));
+      final line = withoutBareLinks('One.\n\n$page From Harvests to Bouillon\n“When a plan fails,” they said.');
+      expect(line.text, 'One.\n\nFrom Harvests to Bouillon\n\n“When a plan fails,” they said.');
+    });
+
+    test('one inside a sentence stays', () {
+      const text = 'Read more at $page about this.\n$page is where it was printed.';
+      expect(withoutBareLinks(text).text, text);
+      expect(withoutBareLinks(text).source, isNull);
+    });
+
+    test('goes from words pasted with their look, whose pictures are named', () {
+      final got = pastedDocument(
+        '<p>Opening words of the piece.</p><p><a href="$page#part">$page</a> <b>From Harvests to Bouillon</b></p>'
+        '<img src="https://img.example.com/a.jpg"><img src="data:image/png;base64,xx"><p>See $page for all of it.</p>',
+        'Farming',
+      );
+      expect(got.source, Uri.parse(page));
+      expect(got.changed, isTrue);
+      expect(got.images.values, [Uri.parse('https://img.example.com/a.jpg')]);
+      expect(got.html, contains('<b>From Harvests to Bouillon</b>'));
+      expect(RegExp(RegExp.escape(page)).allMatches(got.html), hasLength(1), reason: 'the one in the sentence');
+      expect(pastedDocument('<p>Only words, <i>some</i> slanted.</p>', 'W').changed, isFalse);
+    });
+  });
+
   test('a site name with its own tagline is removed from the headline', () {
     final page = File('test/fixtures/articles/english.html').readAsStringSync()
         .replaceFirst('A garden for the neighbourhood"', 'A garden for the neighbourhood - Journal - Community News"')

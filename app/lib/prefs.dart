@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
@@ -32,6 +33,16 @@ enum PageLayout {
 
   const PageLayout(this.label);
   final String label;
+}
+
+/// A phone's screens, told apart by their narrow side as Android does: a
+/// phone's, or a folding phone's cover (small); a tablet's, or the screen
+/// inside a folding phone (large).
+enum ScreenKind {
+  small,
+  large;
+
+  static ScreenKind of(double shortestSide) => shortestSide < 600 ? small : large;
 }
 
 /// What the reader chose, remembered across books and launches: voice and
@@ -94,6 +105,9 @@ class ListeningPrefs {
     this.checkCharging = false,
     this.downloadPace = 'normal',
     this.articleImages = ArticleImages.wifi,
+    this.articleSummaries = true,
+    this.screen,
+    Map<ScreenKind, Map<String, Object?>>? looks,
     this.checkStartedOnly = false,
     this.novelUpdates = false,
     this.gridView = true,
@@ -141,7 +155,8 @@ class ListeningPrefs {
     List<String>? aiPrompts,
     List<Map<String, Object?>>? catalogues,
     Map<String, String>? catalogueUsers,
-  })  : plainHttpOk = plainHttpOk ?? [],
+  })  : looks = looks ?? {},
+        plainHttpOk = plainHttpOk ?? [],
         aiPrompts = aiPrompts ?? [],
         catalogues = catalogues ?? [],
         catalogueUsers = catalogueUsers ?? {},
@@ -296,6 +311,74 @@ class ListeningPrefs {
 
   String? engineId;
 
+  /// The screen the page settings below are for, on a phone with two (a
+  /// folding one's cover, and the large one inside); null until it is known.
+  ScreenKind? screen;
+
+  /// The page settings of the screen not in use, kept until it is. Empty on
+  /// a phone that has only ever had one screen.
+  final Map<ScreenKind, Map<String, Object?>> looks;
+
+  /// The app is on a [kind] of screen now: its own page settings take the
+  /// place of the other's, which are kept. The first time a phone is known
+  /// to have two, both start from what was set, the small one closer set (a
+  /// cover screen is narrow, and short of lines). Whether anything changed.
+  bool useScreen(ScreenKind kind) {
+    final was = screen;
+    if (was == kind) return false;
+    screen = kind;
+    // The first screen seen: the settings are its own.
+    if (was == null) return false;
+    final now = _look();
+    if (looks.isEmpty) {
+      looks[ScreenKind.large] = now;
+      looks[ScreenKind.small] = {
+        ...now,
+        'textSize': (textSize - 1).clamp(14, 30).toDouble(),
+        'lineHeight': 1.45,
+        'letterSpacing': math.min(0.0, letterSpacing),
+        'margin': 14.0,
+      };
+    } else {
+      looks[was] = now;
+    }
+    final next = looks[kind];
+    if (next != null) _takeLook(next);
+    return true;
+  }
+
+  Map<String, Object?> _look() => {
+        'textSize': textSize,
+        'bookFont': bookFont.name,
+        'lineHeight': lineHeight,
+        'letterSpacing': letterSpacing,
+        'textWeight': textWeight,
+        'margin': margin,
+        'lineWidth': lineWidth.name,
+        'pageLayout': pageLayout.name,
+        'justify': justify,
+        'indent': indent,
+        'pages': pages,
+        'fullScreen': fullScreen,
+      };
+
+  void _takeLook(Map<String, Object?> look) {
+    // Read as the file's own settings are, their limits and all.
+    final p = fromJson(look);
+    textSize = p.textSize;
+    bookFont = p.bookFont;
+    lineHeight = p.lineHeight;
+    letterSpacing = p.letterSpacing;
+    textWeight = p.textWeight;
+    margin = p.margin;
+    lineWidth = p.lineWidth;
+    pageLayout = p.pageLayout;
+    justify = p.justify;
+    indent = p.indent;
+    pages = p.pages;
+    fullScreen = p.fullScreen;
+  }
+
   /// Size of the book's text, in logical pixels.
   double textSize;
 
@@ -446,6 +529,10 @@ class ListeningPrefs {
   /// How quickly web-novel chapters are fetched (see DownloadPace).
   String downloadPace;
   ArticleImages articleImages;
+
+  /// A new article gets its summary and tags by itself, once the model that
+  /// writes them is on the phone.
+  bool articleSummaries;
 
   /// Only the web novels already begun are checked for new chapters.
   bool checkStartedOnly;
@@ -724,6 +811,9 @@ class ListeningPrefs {
         if (checkCharging) 'checkCharging': true,
         if (downloadPace != 'normal') 'downloadPace': downloadPace,
         'articleImages': articleImages.name,
+        if (!articleSummaries) 'articleSummaries': false,
+        if (screen != null) 'screen': screen!.name,
+        if (looks.isNotEmpty) 'looks': {for (final e in looks.entries) e.key.name: e.value},
         if (checkStartedOnly) 'checkStartedOnly': true,
         if (novelUpdates) 'novelUpdates': true,
         'gridView': gridView,
@@ -890,6 +980,13 @@ class ListeningPrefs {
         checkCharging: json['checkCharging'] == true,
         downloadPace: json['downloadPace'] as String? ?? 'normal',
         articleImages: ArticleImages.values.asNameMap()[json['articleImages']] ?? ArticleImages.wifi,
+        articleSummaries: json['articleSummaries'] != false,
+        screen: ScreenKind.values.asNameMap()[json['screen']],
+        looks: {
+          for (final e in (json['looks'] is Map ? json['looks'] as Map : const {}).entries)
+            if (ScreenKind.values.asNameMap()['${e.key}'] case final kind? when e.value is Map)
+              kind: Map<String, Object?>.from(e.value as Map),
+        },
         checkStartedOnly: json['checkStartedOnly'] == true,
         novelUpdates: json['novelUpdates'] == true,
         sort: LibrarySort.values.where((m) => m.name == json['sort']).firstOrNull ??

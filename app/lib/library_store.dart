@@ -2080,12 +2080,14 @@ class LibraryStore {
         // Without one, a copy is known by its title and author.
       }
     }
-    if (series == null && print == null) return;
+    final site = entry.site == null ? siteOf(layout.book) : null;
+    if (series == null && print == null && site == null) return;
     await _change(
       (now) => [
         for (final e in now)
-          if (e.id == entry.id && (series != null || print != null))
+          if (e.id == entry.id && (series != null || print != null || site != null))
             e.copyWith(
+              site: e.site ?? site,
               series: e.series == null ? series : null,
               seriesIndex: e.series == null && series != null ? meta.seriesIndex : null,
               textPrint: e.textPrint ?? print,
@@ -2126,6 +2128,71 @@ class LibraryStore {
               updated = e.withCover(mode, custom ?? e.customCover)
             else
               e,
+        ]);
+    return updated;
+  }
+
+  /// The addresses of the pages the articles on the shelves [on] came from,
+  /// for those with no picture and no site icon yet; and the name of the
+  /// site each is from noted, for those saved before it was.
+  Future<Map<String, Uri>> noteSites(Set<String> on) async {
+    final want = [
+      for (final e in (await index()).entries)
+        if (on.contains(e.category) && (e.site == null || (e.siteIcon == null && e.shownCover == null)))
+          (id: e.id, path: '${bookDir(e.id)}/parsed.json'),
+    ];
+    if (want.isEmpty) return const {};
+    final found = await _runSites(want);
+    if (found.values.any((f) => f.site != null)) {
+      await _change(
+        (entries) => [
+          for (final e in entries)
+            if (e.site == null && found[e.id]?.site != null) e.copyWith(site: found[e.id]!.site) else e,
+        ],
+        quiet: true,
+      );
+    }
+    return {
+      for (final e in (await index()).entries)
+        if (e.siteIcon == null && e.shownCover == null)
+          if (Uri.tryParse(found[e.id]?.url ?? '') case final url? when url.host.isNotEmpty) e.id: url,
+    };
+  }
+
+  /// No icon could be had for article [id]'s site: not asked for again.
+  Future<void> noSiteIcon(String id) => _changeOne(id, (e) => e.copyWith(siteIcon: ''));
+
+  /// [bytes], the picture of the page book [id]'s words came from, as its
+  /// cover, kept as one the reader picks is.
+  Future<LibraryEntry?> keepPicture(String id, Uint8List bytes, String extension) async {
+    final path = await _keepArt(id, 'custom_cover_', bytes, extension);
+    return _changeOne(id, (e) => e.withCover(CoverMode.custom, path));
+  }
+
+  /// [bytes], the icon of the site article [id] is from: it stands on the
+  /// cover made for it, where a book's initial would.
+  Future<LibraryEntry?> keepSiteIcon(String id, Uint8List bytes, String extension) async {
+    final path = await _keepArt(id, 'site_icon_', bytes, extension);
+    return _changeOne(id, (e) => e.copyWith(siteIcon: path));
+  }
+
+  Future<String> _keepArt(String id, String prefix, Uint8List bytes, String extension) async {
+    final dir = Directory('${bookDir(id)}/img');
+    await dir.create(recursive: true);
+    // A new name every time, as in setCover.
+    await for (final old in dir.list()) {
+      if (old is File && old.uri.pathSegments.last.startsWith(prefix)) await old.delete();
+    }
+    final dest = File('${dir.path}/$prefix${DateTime.now().millisecondsSinceEpoch}.$extension');
+    await dest.writeAsBytes(bytes, flush: true);
+    return dest.path;
+  }
+
+  Future<LibraryEntry?> _changeOne(String id, LibraryEntry Function(LibraryEntry e) change) async {
+    LibraryEntry? updated;
+    await _change((entries) => [
+          for (final e in entries)
+            if (e.id == id) updated = change(e) else e,
         ]);
     return updated;
   }
@@ -3491,6 +3558,7 @@ Future<LibraryEntry> _made(_MadeJob job) async {
   final dir = Directory(job.dir)..createSync(recursive: true);
   final dest = File('${dir.path}/source${_ext(job.name)}');
   dest.writeAsBytesSync(job.bytes, flush: true);
+  book = articleChapters(book, article: isArticleBook(book));
   _writeParsed(dir.path, book);
   _writeImages(dir.path, job.bytes, book);
   return LibraryEntry(
@@ -3502,7 +3570,37 @@ Future<LibraryEntry> _made(_MadeJob job) async {
     sourcePath: dest.path,
     addedAt: DateTime.now(),
     language: book.metadata.language,
+    cover: coverFileOf(dir.path, book),
+    site: siteOf(book),
   );
+}
+
+Future<Map<String, ({String? site, String? url})>> _runSites(List<({String id, String path})> want) => Isolate.run(() {
+      final out = <String, ({String? site, String? url})>{};
+      for (final w in want) {
+        try {
+          final raw = jsonDecode(File(w.path).readAsStringSync()) as Map;
+          final book = Book.fromJson(Map<String, Object?>.from(raw['book'] as Map));
+          if (isArticleBook(book)) out[w.id] = (site: siteOf(book), url: book.metadata.identifier);
+        } on Object {
+          // Not kept in a way that says.
+        }
+      }
+      return out;
+    });
+
+/// Whether [book] was read from a web page (see importMade): its identifier
+/// is the page's address. A shop's EPUB can have an address there too, so
+/// one with contents of its own is not taken for one.
+bool isArticleBook(Book book) =>
+    (book.source == SourceKind.html || book.source == SourceKind.epub || book.source == SourceKind.text) &&
+    (book.metadata.identifier?.startsWith('http') ?? false) &&
+    (book.metadata.description?.startsWith('From ') ?? false);
+
+/// The site an article is from ("The New Yorker"); null for any other book.
+String? siteOf(Book book) {
+  final site = isArticleBook(book) ? book.metadata.publisher?.trim() : null;
+  return site == null || site.isEmpty ? null : site;
 }
 
 /// [book] with [d] laid over what its parser found: an article's title,
@@ -3784,6 +3882,13 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
     book = resectioned;
     _writeParsed(dir, book);
   }
+  // A long article from before its headings were its chapters.
+  final parted = articleChapters(book, article: isArticleBook(book));
+  if (!identical(parted, book)) {
+    before ??= book;
+    book = parted;
+    _writeParsed(dir, book, chapters: chapters);
+  }
   // Footnotes and captions shown on the page, not read aloud; footnotes
   // read too when the reader asked for them.
   final layout = ReadingLayout.build(book, displayOnly: true, spoken: _spoken(job.notes));
@@ -3986,6 +4091,8 @@ class LibraryEntry {
     this.pdfColumns = PdfColumns.auto,
     this.ownTitle,
     this.drawnFrom,
+    this.site,
+    this.siteIcon,
   });
 
   final String id;
@@ -4063,6 +4170,14 @@ class LibraryEntry {
   /// pictures (djvu_scan.dart). Null for most.
   final String? drawnFrom;
 
+  /// For an article: the site it is from ("The New Yorker"), shown on its
+  /// tile and its cover.
+  final String? site;
+
+  /// For an article with no picture: its site's icon, on disk, for the
+  /// cover made for it.
+  final String? siteIcon;
+
   /// The reader's own words for the book ("Fantasy", "To lend"): as many
   /// as they like, each once (see organise.dart).
   final List<String> tags;
@@ -4137,6 +4252,8 @@ class LibraryEntry {
         pdfParser: source == SourceKind.pdf && pdfColumns != previous.pdfColumns ? 0 : null,
         // Made again from what OCR read: it came as what it came as.
         drawnFrom: drawnFrom ?? previous.drawnFrom,
+        site: site ?? previous.site,
+        siteIcon: siteIcon ?? previous.siteIcon,
       );
 
   /// This book, made again, keeping the name the reader gave [previous]
@@ -4206,6 +4323,8 @@ class LibraryEntry {
     String? ownTitle,
     bool clearOwnTitle = false,
     String? drawnFrom,
+    String? site,
+    String? siteIcon,
   }) =>
       LibraryEntry(
         id: id,
@@ -4241,6 +4360,8 @@ class LibraryEntry {
         textChapters: textChapters ?? this.textChapters,
         pdfColumns: pdfColumns ?? this.pdfColumns,
         drawnFrom: drawnFrom ?? this.drawnFrom,
+        site: site ?? this.site,
+        siteIcon: siteIcon ?? this.siteIcon,
       );
 
   Map<String, Object?> toJson() => {
@@ -4271,6 +4392,8 @@ class LibraryEntry {
         if (ocrOver) 'ocrOver': true,
         if (scan) 'scan': true,
         if (drawnFrom != null) 'drawnFrom': drawnFrom,
+        if (site != null) 'site': site,
+        if (siteIcon != null) 'siteIcon': siteIcon,
         if (tags.isNotEmpty) 'tags': tags,
         if (series != null) 'series': series,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
@@ -4318,6 +4441,8 @@ class LibraryEntry {
         ocrOver: json['ocrOver'] == true,
         scan: json['scan'] == true,
         drawnFrom: json['drawnFrom'] as String?,
+        site: json['site'] as String?,
+        siteIcon: json['siteIcon'] as String?,
         tags: [
           for (final t in json['tags'] is List ? json['tags'] as List : const [])
             if (t is String && t.trim().isNotEmpty) t,

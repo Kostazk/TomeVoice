@@ -8,7 +8,27 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Find voices more easily.** Voice pickers group voices by their engine, with speakers folded
   away until opened. Natural voice downloads show speed control and the measured generation rate.
 
-- **Article covers.** Longer titles and simpler rows, with room for the article's own words.
+- **Article covers.** Longer titles and simpler rows, with room for the article's own words, the
+  site each article is from, and that site's icon when the article has no picture. Articles sit
+  three across; covers on every shelf leave out the format and language, which are on the book's page.
+
+- **Whole articles.** Articles laid out in several blocks, as the New Yorker does, are read from
+  their first paragraph. The picture over an article comes with it, pasted words keep the pictures
+  copied with them, and web addresses pulled apart from their links are no longer read out.
+
+- **Chapters in long articles.** Their own headings become chapters. Short articles stay whole.
+
+- **Summaries by themselves.** With the summary model on the phone, a new article gets its summary
+  and tags as it is added. Turn it off in Settings.
+
+- **A new article waits on the shelf** rather than opening. Read is a tap away.
+
+- **Settings for each screen.** On a folding phone, the cover and the inside screen keep their own
+  text size, spacing, margins and full screen. The cover starts out closer set.
+
+- **Mark as finished** at the foot of an article.
+
+- **Titles are easier to read,** in a heavier cut whose thin strokes no longer vanish.
 
 - **Clearer Greek highlighting.** Reading Greek uses a font that includes its letters, spaces
   and punctuation together, so the sentence's wash has even edges.

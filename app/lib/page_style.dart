@@ -70,10 +70,10 @@ class PageStyle {
       dark: dark,
       look: PageLook(
         text: body,
-        heading: heading(22 * scale, ink, weight: FontWeight.w500).copyWith(height: 1.2),
+        heading: heading(22 * scale, ink).copyWith(height: 1.2),
         chapterHeading:
-            heading(30 * scale, inks.heading, weight: FontWeight.w500).copyWith(height: 1.2),
-        title: heading(30 * scale, accent, weight: FontWeight.w500),
+            heading(30 * scale, inks.heading).copyWith(height: 1.2),
+        title: heading(30 * scale, accent),
         label: Skin.meta(context, size: 11, color: accent).copyWith(fontWeight: FontWeight.w600),
         status: Skin.meta(context, size: 10, color: tone.inkSoft),
         accent: accent,

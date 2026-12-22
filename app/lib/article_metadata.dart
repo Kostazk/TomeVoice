@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -10,6 +11,7 @@ import 'book_search.dart' show foldForSearch;
 import 'library_store.dart';
 import 'local_article_model.dart';
 import 'organise.dart' show distinctTags;
+import 'prefs.dart';
 import 'safe_file.dart';
 import 'voices.dart' show languageName;
 
@@ -301,7 +303,9 @@ String articleMetadataPrompt(List<String> labels, {String? language}) =>
     'Output JSON only.';
 
 /// One job at a time, independent of the screen that launched it. The model
-/// is released after each job. Drafts are stored with their source book.
+/// is released after each job. Drafts are stored with their source book. A
+/// new article waits its turn in a list kept with the library, so one the
+/// app was closed on is written at the next start.
 class ArticleMetadataJobs extends ChangeNotifier {
   ArticleMetadataJobs._();
   static final instance = ArticleMetadataJobs._();
@@ -311,6 +315,100 @@ class ArticleMetadataJobs extends ChangeNotifier {
   String phase = '';
   bool _cancelled = false;
   LocalArticleSession? _session;
+
+  /// Articles waiting for a summary, by id, with how often each was begun:
+  /// one that never ends (the phone closing the app over it) is let go.
+  final _waiting = <String, int>{};
+  bool _read = false;
+  bool _pumping = false;
+  static const _tries = 3;
+
+  /// Fewer words than this say it all themselves.
+  static const _fewest = 120;
+
+  bool isWaiting(String id) => id != activeId && _waiting.containsKey(id);
+
+  File _queueFile(LibraryStore store) => File('${store.root.path}/article-queue.json');
+
+  Future<void> _readQueue(LibraryStore store) async {
+    if (_read) return;
+    _read = true;
+    try {
+      final raw = jsonDecode(await _queueFile(store).readAsString());
+      for (final e in (raw as Map).entries) {
+        _waiting.putIfAbsent('${e.key}', () => (e.value as num).toInt());
+      }
+    } on Object {
+      // None kept.
+    }
+  }
+
+  Future<void> _keepQueue(LibraryStore store) async {
+    try {
+      await writeSafely(_queueFile(store), jsonEncode(_waiting));
+    } on Object {
+      // Asked for again from the article's page.
+    }
+  }
+
+  Future<bool> _modelReady() async {
+    if (!localArticleBuild) return false;
+    try {
+      await LocalArticleModel.instance.initialise();
+      return LocalArticleModel.instance.ready;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// [entry], just added, gets its summary and tags by itself: when its
+  /// reader leaves that on, the model is on the phone, and the text is long
+  /// enough to want one.
+  Future<void> summariseNew(LibraryStore store, LibraryEntry entry) async {
+    if (!(ListeningPrefs.loaded?.articleSummaries ?? true) || entry.wordCount < _fewest) return;
+    if (!await _modelReady()) return;
+    await _readQueue(store);
+    _waiting.putIfAbsent(entry.id, () => 0);
+    await _keepQueue(store);
+    notifyListeners();
+    await _pump(store);
+  }
+
+  /// The summaries still waiting from before the app was last closed.
+  Future<void> resume(LibraryStore store) async {
+    if (!await _modelReady()) return;
+    await _readQueue(store);
+    await _pump(store);
+  }
+
+  Future<void> _pump(LibraryStore store) async {
+    if (_pumping || activeId != null) return;
+    _pumping = true;
+    try {
+      while (_waiting.isNotEmpty && activeId == null && !store.readOnly && !RestoreGate.shut) {
+        final id = _waiting.keys.first;
+        final begun = _waiting[id]!;
+        final entry = (await store.index()).entries.where((e) => e.id == id).firstOrNull;
+        if (entry == null || begun >= _tries || await read(store, id) != null) {
+          _waiting.remove(id);
+          await _keepQueue(store);
+          continue;
+        }
+        _waiting[id] = begun + 1;
+        await _keepQueue(store);
+        try {
+          await generate(store, entry, await store.loadLayout(id));
+        } on Object {
+          // Its text could not be read: nothing to summarise.
+        }
+        _waiting.remove(id);
+        await _keepQueue(store);
+      }
+    } finally {
+      _pumping = false;
+      notifyListeners();
+    }
+  }
 
   File _file(LibraryStore store, String id) =>
       File('${store.bookDir(id)}/article-metadata.json');
@@ -417,7 +515,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
           ..clear()
           ..addAll(next);
       }
-      if (!_cancelled && draft != null) await save(store, entry.id, draft);
+      if (!_cancelled && draft != null) await _apply(store, entry, draft);
     } on Object catch (e) {
       if (!_cancelled) {
         failedId = entry.id;
@@ -429,8 +527,29 @@ class ArticleMetadataJobs extends ChangeNotifier {
       activeId = null;
       phase = '';
       notifyListeners();
+      // Asked for by hand while others waited: they go on now.
+      if (!_pumping && _waiting.isNotEmpty) unawaited(_pump(store));
     }
   }
+
+  /// [draft] kept, and its tags put on the book: those an earlier summary
+  /// gave it and this one does not are taken off, the reader's own stay.
+  /// Pasted words whose first line was too long to be a name take the
+  /// model's; any other title stays as it came.
+  Future<void> _apply(LibraryStore store, LibraryEntry entry, ArticleDraft draft) async {
+    final before = await read(store, entry.id);
+    await save(store, entry.id, draft);
+    for (final tag in before?.tags ?? const <String>[]) {
+      if (!draft.tags.contains(tag)) await store.tagBooks({entry.id}, tag, on: false);
+    }
+    for (final tag in draft.tags) {
+      await store.tagBooks({entry.id}, tag);
+    }
+    if (cutShort(entry.title) && !entry.isRenamed) await store.renameBook(entry.id, draft.title);
+  }
+
+  /// Whether [title] is the start of a longer first line (see titleOfText).
+  static bool cutShort(String title) => title.endsWith('…');
 
   /// Supply the source language as context, while accepting the model's
   /// English summary of a Greek article when that is clearer.

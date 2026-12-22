@@ -8,6 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'ads/ad_views.dart';
 import 'article.dart' show ArticleProblem;
 import 'article_browser.dart';
+import 'article_metadata.dart' show ArticleMetadataJobs;
 import 'audiobook.dart'
     show AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
 import 'audiobook_player.dart' show AudiobookSession;
@@ -157,6 +158,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   @override
   void dispose() {
     unawaited(_events?.cancel());
+    _tending?.cancel();
     _store.changes.removeListener(_refresh);
     _store.placeChanges.removeListener(_placeSaved);
     ListeningPrefs.revision.removeListener(_onPrefs);
@@ -281,6 +283,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       if (pending.isNotEmpty && _handled.add(pending.first.path)) {
         await _importAll(pending, openAfter: true);
       }
+      _tending = Timer(const Duration(seconds: 6), () => unawaited(_tendArticles()));
       final share = await takePendingShare();
       if (share != null && _handled.add('share:${share.id}')) {
         await _readShared(share.text, subject: share.subject);
@@ -296,6 +299,24 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       );
       _snack('Could not open the library: $e');
     }
+  }
+
+  Timer? _tending;
+
+  /// What articles still want, a while after the shelf shows: summaries the
+  /// app was closed on, and, for those saved before the shelf showed it, the
+  /// site each is from and its icon.
+  Future<void> _tendArticles() async {
+    if (!mounted) return;
+    final shelf = [for (final c in _index?.categories ?? const <Category>[]) if (isArticlesShelf(c)) c.id];
+    final images = _prefs.articleImages;
+    final may = images == ArticleImages.always || (images == ArticleImages.wifi && await articleOnWifi());
+    try {
+      await dressArticles(_store, shelf.toSet(), icons: may);
+    } on Object {
+      // Looked at again at the next start.
+    }
+    if (mounted) await ArticleMetadataJobs.instance.resume(_store);
   }
 
   /// A scan just added, from its snack's Read with OCR (or at once, for
@@ -455,16 +476,19 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     switch (got) {
       case SharedFile(:final file):
         await _importAll([file], openAfter: true);
-      case SharedBook(:final entry, :final read):
-        await _arrive(entry, read: read);
+      case SharedBook(:final entry, :final existing):
+        if (!existing) unawaited(ArticleMetadataJobs.instance.summariseNew(_store, entry));
+        await _arrive(entry, open: existing);
       case SharedCancelled():
         break;
       case null:
     }
   }
 
-  /// [entry], come from a share: the shelf it is on, then its page.
-  Future<void> _arrive(LibraryEntry entry, {bool read = false}) async {
+  /// [entry], come from a share: the shelf it is on. A new one is only said
+  /// to be there, to read when its reader likes; with [open], one the
+  /// library had already, its page.
+  Future<void> _arrive(LibraryEntry entry, {bool open = false}) async {
     final idx = await _store.index();
     if (!mounted) return;
     setState(() {
@@ -476,12 +500,20 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       final page = idx.categories.indexWhere((c) => c.id == shown.categoryIn(idx.categories, idx.defaultCategory));
       if (page >= 0) _goToPage(page);
     }
-    // One on a shut secret shelf asks for the phone's lock first.
-    if (read) {
-      await _resume(shown ?? entry);
-    } else {
-      await _showBook(shown ?? entry);
+    if (!open) {
+      showSnack(
+        context,
+        'Added “${(shown ?? entry).title}”.',
+        long: true,
+        actionLabel: 'Read',
+        onAction: () {
+          if (mounted) unawaited(_resume(shown ?? entry));
+        },
+      );
+      return;
     }
+    // One on a shut secret shelf asks for the phone's lock first.
+    await _showBook(shown ?? entry);
   }
 
   /// The + button: books on this phone, or a link or words to paste.
@@ -1602,10 +1634,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           padding: EdgeInsets.fromLTRB(Gap.page, Gap.xs, Gap.page, padding),
           sliver: SliverGrid(
             // Two covers across a phone, more in landscape or on a tablet.
+            // Articles, which seldom have a cover to look at and come and go
+            // sooner, are smaller: three across.
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: landscape ? 170 : 190,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 14,
+              maxCrossAxisExtent: groupDone ? 132 : (landscape ? 170 : 190),
+              mainAxisSpacing: groupDone ? 10 : 14,
+              crossAxisSpacing: groupDone ? 10 : 14,
               childAspectRatio: 2 / 3,
             ),
             delegate: SliverChildBuilderDelegate(

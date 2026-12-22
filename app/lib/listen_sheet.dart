@@ -1223,6 +1223,15 @@ class ReadingControls extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (prefs.looks.isNotEmpty) ...[
+            Text(
+              prefs.screen == ScreenKind.small
+                  ? 'For the cover screen. The inside screen keeps settings of its own.'
+                  : 'For the inside screen. The cover screen keeps settings of its own.',
+              style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
+            ),
+            const SizedBox(height: Gap.l),
+          ],
           // Layout first: Scroll or Pages was seven sections down, and
           // looked missing.
           const SectionTitle('Layout'),

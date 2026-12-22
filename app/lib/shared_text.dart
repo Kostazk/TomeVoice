@@ -36,11 +36,10 @@ typedef ArticleBrowser = Future<FetchedPage?> Function(Uri url);
 
 /// A book in the library: made now, or [existing] (it came before).
 class SharedBook extends SharedOutcome {
-  const SharedBook(this.entry, {this.existing = false, this.read = false});
+  const SharedBook(this.entry, {this.existing = false});
 
   final LibraryEntry entry;
   final bool existing;
-  final bool read;
 }
 
 /// The book file a link led to, downloaded for the usual import (a PDF's
@@ -123,24 +122,111 @@ Future<SharedOutcome> _read(
   final text = tidyShared(raw);
   if (text.isEmpty) throw const ArticleProblem('There is nothing to read in that.');
   final link = sharedLink(text);
-  return link == null ? _readText(store, text, html: html) : _readLink(store, link, subject: subject, legacy: legacy, preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages);
+  return link == null
+      ? _readText(store, text,
+          html: html, legacy: legacy, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages)
+      : _readLink(store, link, subject: subject, legacy: legacy, preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages);
 }
 
 /// Words as a book named from their first line, on the shelf new books go
 /// to: as a page of [html] when they came with their look, else as plain
 /// text. The same words again are the same book (its id is their hash, as
-/// a file's is).
-Future<SharedOutcome> _readText(LibraryStore store, String text, {String? html}) async {
+/// a file's is). The pictures copied with them come too when they may be
+/// fetched; words with none take the picture of the page they came from,
+/// when a link among them says which it is.
+Future<SharedOutcome> _readText(
+  LibraryStore store,
+  String text, {
+  String? html,
+  required CharsetDecoder legacy,
+  required bool downloadImages,
+  Future<bool> Function()? mayDownloadImages,
+}) async {
   final id = bookIdOf(Uint8List.fromList(utf8.encode(text)));
   final known = await _known(store, id);
   if (known != null) return SharedBook(known, existing: true);
-  final title = titleOfText(text);
+  final words = withoutBareLinks(text);
+  final title = titleOfText(words.text.isEmpty ? text : words.text);
   final page = html == null ? null : pastedPage(html, title);
-  if (page != null) {
-    return SharedBook(await store.importMade(id: id, name: '$title.html', bytes: Uint8List.fromList(utf8.encode(page))));
+  final made = page == null ? null : await _pasted(page, title);
+  final source = made?.source ?? words.source;
+  final fetch = downloadImages && ((made?.images.isNotEmpty ?? false) || source != null) &&
+      (mayDownloadImages == null || await mayDownloadImages());
+  final details = source == null
+      ? null
+      : BookMetadata(title: title, publisher: hostName(source), identifier: '$source', description: 'From ${hostName(source)}\n$source');
+  LibraryEntry entry;
+  var pictured = false;
+  if (page != null && made != null) {
+    // As it was copied, unless there is something to put right or to fetch.
+    final file = made.changed || (fetch && made.images.isNotEmpty)
+        ? await packPage(html: made.html, images: made.images, title: title, identifier: '${source ?? id}',
+            language: made.language, download: fetch)
+        : (extension: 'html', bytes: Uint8List.fromList(utf8.encode(page)));
+    pictured = file.extension == 'epub';
+    entry = await store.importMade(id: id, name: '$title.${file.extension}', bytes: file.bytes, details: details);
+  } else {
+    entry = await store.importMade(
+      id: id,
+      name: '$title.txt',
+      bytes: Uint8List.fromList(utf8.encode(words.text.isEmpty ? text : words.text)),
+      details: details,
+    );
   }
-  return SharedBook(await store.importMade(id: id, name: '$title.txt', bytes: Uint8List.fromList(utf8.encode(text))));
+  if (fetch && !pictured && source != null) {
+    entry = await _dressFromPage(store, entry, source, legacy);
+  }
+  return SharedBook(entry);
 }
+
+Future<({String html, Map<String, Uri> images, Uri? source, String? language, bool changed})> _pasted(
+        String page, String title) =>
+    Isolate.run(() => pastedDocument(page, title));
+
+/// [entry], words pasted from the page at [url], with that page's picture
+/// as its cover, or its site's icon on it. As it was when neither can be had.
+Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri url, CharsetDecoder legacy) async {
+  try {
+    final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
+    if (got is! FetchedPage) return entry;
+    final html = got.html;
+    final at = got.url;
+    final found = await Isolate.run(() => pagePictures(html, at));
+    final picture = found.picture == null ? null : await fetchPicture(found.picture!);
+    if (picture != null) {
+      return await store.keepPicture(entry.id, picture.bytes, picture.extension) ?? entry;
+    }
+    final icon = await fetchSiteIcon(found.icons);
+    return icon == null ? entry : await store.keepSiteIcon(entry.id, icon.bytes, icon.extension) ?? entry;
+  } on Object {
+    return entry;
+  }
+}
+
+/// Articles saved before their site was shown, on the shelves [on]: the site
+/// noted and, with [icons], its icon fetched for those with no picture, a
+/// few at a start.
+Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool icons}) async {
+  if (on.isEmpty) return;
+  final want = await store.noteSites(on);
+  if (!icons) return;
+  final bySite = <String, ArticlePicture?>{};
+  for (final MapEntry(key: id, value: url) in want.entries.take(40)) {
+    if (!bySite.containsKey(url.host)) {
+      if (bySite.length >= 12) continue;
+      bySite[url.host] = await fetchSiteIcon([url.resolve('/apple-touch-icon.png'), url.resolve('/favicon.ico')]);
+    }
+    final icon = bySite[url.host];
+    if (icon == null) {
+      await store.noSiteIcon(id);
+    } else {
+      await store.keepSiteIcon(id, icon.bytes, icon.extension);
+    }
+  }
+}
+
+/// "jacobin.com" for a page on www.jacobin.com.
+String hostName(Uri url) => url.host.startsWith('www.') ? url.host.substring(4) : url.host;
 
 /// [html], as copied from a page or a document, as a page of its own
 /// called [title]; null when it holds no words worth keeping its look for
@@ -221,9 +307,10 @@ Future<SharedOutcome> _readLink(
   if (accepted == null) throw ArticleProblem(problem ?? 'There is no article on that page to read.');
   final url = cleanUrl(accepted.url);
   final title = bookTitle(accepted.title);
-  final file = await articleFile(accepted, download: downloadImages && (mayDownloadImages == null || await mayDownloadImages()));
+  final fetch = downloadImages && (mayDownloadImages == null || await mayDownloadImages());
+  final file = await articleFile(accepted, download: fetch);
   final date = accepted.published;
-  final entry = await store.importMade(
+  var entry = await store.importMade(
     id: articleIdOf(url),
     name: '$title.${file.extension}',
     bytes: file.bytes,
@@ -238,7 +325,12 @@ Future<SharedOutcome> _readLink(
       description: '${accepted.dateline}\n$url',
     ),
   );
-  return SharedBook(entry, read: preview != null);
+  if (fetch && file.extension != 'epub') {
+    // No picture of its own: the site's icon stands on its cover.
+    final icon = await fetchSiteIcon(accepted.icons);
+    if (icon != null) entry = await store.keepSiteIcon(entry.id, icon.bytes, icon.extension) ?? entry;
+  }
+  return SharedBook(entry);
 }
 
 // Top-level, so the closure sent to the isolate holds only these arguments.

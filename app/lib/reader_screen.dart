@@ -1351,9 +1351,13 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   /// The camera on some wide displays sits outside the text column. In
   /// full screen the reading area can use that top strip, while the top
-  /// controls keep the device's safe inset. Keep the inset if the cutout
-  /// crosses the text, or if system bars still take more space than it.
+  /// controls keep the device's safe inset. A camera over the text (a cover
+  /// screen's is in the middle) hides nothing for long in a scroll, whose
+  /// lines pass under it, so the scroll goes to the top there too; a page
+  /// stands still, and keeps clear of it. The inset stays as well if system
+  /// bars still take more space than the camera.
   EdgeInsets _readingInsets(BuildContext context, EdgeInsets safe) {
+    _underCamera = false;
     if (!_prefs.fullScreen || safe.top == 0 || _showPages) return safe;
     final cutouts = MediaQuery.displayFeaturesOf(context)
         .where((f) => f.type == DisplayFeatureType.cutout && f.bounds.top < safe.top)
@@ -1364,10 +1368,15 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final side = _style.look.sideInset(spread ? width / 2 : width);
     final left = safe.left + side;
     final right = safe.left + width - side;
-    return cutouts.any((r) => r.right > left && r.left < right)
-        ? safe
-        : safe.copyWith(top: 0);
+    final over = cutouts.any((r) => r.right > left && r.left < right);
+    if (over && _inPages) return safe;
+    _underCamera = over;
+    return safe.copyWith(top: 0);
   }
+
+  /// The scroll passes under the camera (see [_readingInsets]): the book's
+  /// first line starts below it.
+  bool _underCamera = false;
 
   /// The width the scroll was last laid out at.
   double? _laidWidth;
@@ -3755,7 +3764,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // each bar reaches while shown, following it as it goes.
     final top = underBars ? _topBarHeight.value + chromeTop : 0.0;
     final foot = underBars ? _footBarHeight.value : 0.0;
-    _roomTop = _prefs.fullScreen ? 0 : top;
+    _roomTop = _prefs.fullScreen ? (_underCamera ? chromeTop : 0) : top;
     _roomFoot = foot;
     Widget faded(double t, bool expanded, Widget child) => ShaderMask(
           blendMode: BlendMode.dstIn,
@@ -3827,13 +3836,62 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// One item of the list: a method, not a new closure each build, so the
   /// list's own layout does not count it as changed.
   Widget _itemAt(BuildContext context, int i) {
-    final item = i == _l.items.length ? _more(context) : _item(context, i);
     final last = i == _l.items.length - (widget.onReachedEnd == null ? 1 : 0);
+    final row = i == _l.items.length ? _more(context) : _item(context, i);
+    final item = !last || !_canFinish
+        ? row
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [row, _finishButton(context)]);
     if ((i != 0 || _roomTop == 0) && (!last || _roomFoot == 0)) return item;
     return Padding(
       padding: EdgeInsets.only(top: i == 0 ? _roomTop : 0, bottom: last ? _roomFoot : 0),
       child: item,
     );
+  }
+
+  /// An article read by eye is offered as finished at its foot: a glance at
+  /// the last lines from further up never says it was read.
+  bool get _canFinish {
+    final book = _book;
+    return widget.store != null && widget.onReachedEnd == null && !_scan &&
+        (book.source == SourceKind.html || book.source == SourceKind.text || book.source == SourceKind.markdown ||
+            isArticleBook(book));
+  }
+
+  Widget _finishButton(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: Gap.xl, bottom: Gap.m),
+        child: Center(
+          child: ValueListenableBuilder<int>(
+            valueListenable: _cursor,
+            builder: (context, at, _) {
+              final done = at >= _l.units.length - 1;
+              final color = done ? _style.look.accent : _style.tone.inkSoft;
+              return TextButton.icon(
+                onPressed: done ? null : () => unawaited(_markFinished()),
+                style: TextButton.styleFrom(foregroundColor: color, disabledForegroundColor: color),
+                icon: Icon(done ? Icons.check_circle_rounded : Icons.check_rounded, size: 18),
+                label: Text(done ? 'Finished' : 'Mark as finished'),
+              );
+            },
+          ),
+        ),
+      );
+
+  /// The place moved to the last words, which is what finished means on the
+  /// shelf; Undo goes back to where it was.
+  Future<void> _markFinished() async {
+    final was = _cursor.value;
+    _eyesTimer?.cancel();
+    _eyes = false;
+    Future<void> put(int unit) async {
+      if (!mounted) return;
+      if (_listening) await _player.stop();
+      _cursor.value = unit;
+      await _reader.persist();
+    }
+
+    await put(_l.units.length - 1);
+    if (!mounted) return;
+    showSnack(context, 'Marked as finished.', actionLabel: 'Undo', onAction: () => unawaited(put(was)));
   }
 
   /// Room above the book's first line and below its last for the bars laid

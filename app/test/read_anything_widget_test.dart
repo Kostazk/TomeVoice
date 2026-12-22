@@ -192,6 +192,9 @@ void main() {
   bool bookOpen() =>
       find.byType(BookScreen).evaluate().isNotEmpty && find.byTooltip('Find a chapter').evaluate().isNotEmpty;
 
+  /// On the shelf, with the word that [title] was added; its page not opened.
+  bool added(String title) => find.text('Added “$title”.').evaluate().isNotEmpty;
+
   Future<void> finish(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
@@ -238,8 +241,8 @@ void main() {
     await tester.enterText(pasteField(), 'Changed words\n\n$_clipboard');
     await tester.pump();
     await tester.tap(find.text('Add as book'));
-    await settle(tester, bookOpen);
-    expect(find.byType(BookScreen), findsOneWidget);
+    await settle(tester, () => added('Changed words'));
+    expect(find.byType(BookScreen), findsNothing, reason: 'a new one is not opened by itself');
     final shelf = await books(tester);
     expect(shelf.single.title, 'Changed words');
     expect(shelf.single.sourcePath, endsWith('.txt'));
@@ -288,12 +291,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('with the headings, bold and lists'), findsOneWidget);
     await tester.tap(find.text('Add as book'));
-    await settle(tester, bookOpen);
+    await settle(tester, () => added('Chapter One'));
     var shelf = await books(tester);
     expect(shelf.single.sourcePath, endsWith('.html'), reason: 'made from the HTML it was copied with');
     expect(shelf.single.title, 'Chapter One');
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
 
     _clipboard = 'Second copy\nNothing but a few words here, copied from a page with their look on them.';
     _clipboardHtml = '<p><i>Second copy</i></p><p>Nothing but a few words here, copied from a page with their look on them.</p>';
@@ -304,7 +305,7 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Changed here, so it goes in as plain words.'), findsOneWidget);
     await tester.tap(find.text('Add as book'));
-    await settle(tester, bookOpen);
+    await settle(tester, () => added('Second copy'));
     shelf = await books(tester);
     expect(shelf.where((e) => e.title == 'Second copy').single.sourcePath, endsWith('.txt'));
     await finish(tester);
@@ -542,13 +543,10 @@ void main() {
       'subject': '',
     };
     await _share(share);
-    await settle(tester, bookOpen);
-    expect(find.text('Shared from a notes app'), findsWidgets);
+    await settle(tester, () => added('Shared from a notes app'));
     expect(_pendingShare, isNull, reason: 'the pending copy was taken, so it is not read again later');
 
     // The same share again is not read twice.
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
     await _share(share);
     for (var i = 0; i < 20; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
@@ -568,9 +566,8 @@ void main() {
       'subject': 'Ignored for words',
     };
     await tester.pumpWidget(const SpikeApp());
-    await settle(tester, bookOpen);
-    expect(find.byType(BookScreen), findsOneWidget);
-    expect(find.text('Started with words'), findsWidgets);
+    await settle(tester, () => added('Started with words'));
+    expect(find.byType(BookScreen), findsNothing);
     await finish(tester);
   });
 

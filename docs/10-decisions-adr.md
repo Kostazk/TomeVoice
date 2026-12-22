@@ -941,6 +941,9 @@ Hugging Face revision, verified before use. The runtime is llama.cpp b13550
 loopback process with three low-priority threads. An article's draft and
 approved tags remain in the local library. Titles and tags are applied by the
 reader, and the model download can be removed. The model stays outside backups.
+Since 2026-12-22 a new article is summarised and tagged by itself, in turn, when
+the model is on the phone (a setting turns it off); only a title cut from a long
+first line is replaced.
 This experiment is excluded from Play builds and does not change the mainline
 AI decision.
 

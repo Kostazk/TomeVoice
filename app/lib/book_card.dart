@@ -113,11 +113,12 @@ class BookCover extends StatelessWidget {
           ),
         ),
         alignment: const Alignment(0, -0.35),
-        child: Text(
-          t.isEmpty ? '?' : t.characters.first.toUpperCase(),
-          style: Skin.title(context,
-              size: width * 0.62, weight: FontWeight.w400, color: Skin.nightInk.withValues(alpha: 0.22)),
-        ),
+        child: _siteIcon(context, width * 0.36) ??
+            Text(
+              t.isEmpty ? '?' : t.characters.first.toUpperCase(),
+              style: Skin.title(context,
+                  size: width * 0.62, weight: FontWeight.w400, color: Skin.nightInk.withValues(alpha: 0.22)),
+            ),
       );
     }
     return Container(
@@ -146,12 +147,38 @@ class BookCover extends StatelessWidget {
                   .copyWith(height: 1.1),
             ),
           ),
-          Text(
-            entry.formatLabel,
-            style: Skin.meta(context, color: Skin.nightInk.withValues(alpha: 0.7), size: width * 0.095)
-                .copyWith(height: 1),
+          Row(
+            children: [
+              if (_siteIcon(context, width * 0.17) case final icon?) ...[icon, SizedBox(width: width * 0.05)],
+              Expanded(
+                child: Text(
+                  entry.site ?? entry.formatLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Skin.meta(context, color: Skin.nightInk.withValues(alpha: 0.7), size: width * 0.095)
+                      .copyWith(height: 1),
+                ),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// The icon of the site an article with no picture is from.
+  Widget? _siteIcon(BuildContext context, double size) {
+    final path = entry.siteIcon;
+    if (path == null || path.isEmpty) return null;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.2),
+      child: Image.file(
+        File(path),
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+        errorBuilder: (_, __, ___) => SizedBox(width: size, height: size),
       ),
     );
   }
@@ -441,6 +468,7 @@ class BookRow extends StatelessWidget {
   Widget _body(BuildContext context) {
     final e = entry;
     final away = e.audioAway;
+    final byline = [if (e.authorLine.isNotEmpty) e.authorLine, if (e.site != null) e.site!].join(' · ');
     final facts = [
       e.formatLabel,
       if (e.language != null) languageName(e.language!),
@@ -495,10 +523,10 @@ class BookRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: Skin.title(context, size: 17.5).copyWith(height: 1.18),
                           ),
-                          if (e.authorLine.isNotEmpty) ...[
+                          if (byline.isNotEmpty) ...[
                             const SizedBox(height: 2),
                             Text(
-                              e.authorLine,
+                              byline,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Skin.label(context, size: 13.5),
@@ -565,8 +593,9 @@ class BookRow extends StatelessWidget {
 }
 
 /// One book in the cover grid: the cover fills the tile, and what the list
-/// spells out (title, author, format, length, progress) sits on a dark
-/// translucent band across its foot, the way novel readers show a shelf.
+/// spells out (title, author, progress) sits on a dark translucent band
+/// across its foot, the way novel readers show a shelf. An article's has the
+/// site it is from. Format, language and length are on the book's page.
 class BookTile extends StatelessWidget {
   const BookTile({
     super.key,
@@ -589,11 +618,6 @@ class BookTile extends StatelessWidget {
 
   Widget _body(BuildContext context) {
     final e = entry;
-    final tags = [
-      e.formatLabel,
-      if (e.language != null) languageName(e.language!),
-      if (e.wordCount > 0) listenLength(e.wordCount, speed: speedOf(e)),
-    ];
     const white = Colors.white;
     final radius = BorderRadius.circular(Radii.row - 4);
     return Semantics(
@@ -607,6 +631,7 @@ class BookTile extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, c) {
             final w = c.maxWidth;
+            final small = w < 145;
             return AnimatedContainer(
               duration: Motion.of(context, Motion.quick),
               curve: Motion.out,
@@ -654,16 +679,29 @@ class BookTile extends StatelessWidget {
                         ),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 34, 10, 10),
+                        padding: small ? const EdgeInsets.fromLTRB(8, 24, 8, 8) : const EdgeInsets.fromLTRB(10, 34, 10, 10),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (e.site != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 2),
+                                child: Text(
+                                  e.site!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Skin.ui(
+                                      size: small ? 10.5 : 11.5,
+                                      weight: FontWeight.w600,
+                                      color: Skin.accentSoftOf(context)),
+                                ),
+                              ),
                             Text(
                               e.title,
-                              maxLines: articleView ? 5 : 2,
+                              maxLines: articleView || e.site != null ? 5 : 2,
                               overflow: TextOverflow.ellipsis,
-                              style: Skin.title(context, size: 15.5, color: white).copyWith(height: 1.15),
+                              style: Skin.title(context, size: small ? 13 : 15.5, color: white).copyWith(height: 1.15),
                             ),
                             if (e.authorLine.isNotEmpty)
                               Text(
@@ -671,16 +709,8 @@ class BookTile extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Skin.ui(
-                                    size: 12, weight: FontWeight.w500, color: white.withValues(alpha: 0.75)),
+                                    size: small ? 11 : 12, weight: FontWeight.w500, color: white.withValues(alpha: 0.75)),
                               ),
-                            if (!articleView) ...[
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 4,
-                                runSpacing: 4,
-                                children: [for (final t in tags) _GlassTag(t)],
-                              ),
-                            ],
                             if (e.audioAway) ...[
                               const SizedBox(height: 6),
                               Text(
@@ -760,25 +790,6 @@ class _StatusBadge extends StatelessWidget {
       child: Text(label, style: Skin.meta(context, size: 10, color: loud ? Skin.onAccentOf(context) : Colors.white)),
     );
   }
-}
-
-/// A tag on a tile's band: white on a faint glass pill.
-class _GlassTag extends StatelessWidget {
-  const _GlassTag(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(Radii.pill),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-        ),
-        child: Text(label.toUpperCase(),
-            style: Skin.meta(context, size: 9.5, color: Colors.white.withValues(alpha: 0.9))),
-      );
 }
 
 class _SelectableCover extends StatelessWidget {

@@ -582,6 +582,13 @@ installed web-novel source opens the novel's page there instead of an article
 its id the hash of its words, so the same words again open the same book. Shared links
 and words are taken one at a time.
 
+An article in several blocks of one make is gathered whole (`_Scores._pieces`). The page's
+sharing picture leads it when the text has none near its start, and the site's icon is kept
+for the cover of one with no picture (`article_images.dart`). Pasted words bring the pictures
+copied with them. An article of 1,200 words or more has its own headings as chapters
+(`articleChapters` in the documents package); one saved before is cut as it is opened, its
+place carried across.
+
 **Shared files.** Open with and Share land on `OpenActivity`; `MainActivity.kt` copies
 each file in and tells Dart of them together (the `openFiles` event, and `pendingOpen` for
 a share that started the app). Since 2.11.0 pictures can be shared too, one (`SEND`) or

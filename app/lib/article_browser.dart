@@ -72,7 +72,7 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
         TextButton(onPressed: () => Navigator.pop(context, ArticleAction.browser), child: const Text('Open in Browser Extractor')),
         FilledButton(
           onPressed: article == null ? null : () => Navigator.pop(context, ArticleAction.save),
-          child: const Text('Save & Read'),
+          child: const Text('Save'),
         ),
       ],
     ),
