@@ -242,6 +242,15 @@ class ArticleBrowserActivity : Activity() {
                   out.head.appendChild(meta);
                 }
               }
+              // So is the line saying who wrote it. Dart takes this one last,
+              // after any author the page's own head names.
+              const byline = article && article.byline ? article.byline.trim() : '';
+              if (byline && byline.length <= 200 && !out.head.querySelector('meta[name="byl"]')) {
+                const meta = out.createElement('meta');
+                meta.setAttribute('name', 'byl');
+                meta.setAttribute('content', byline);
+                out.head.appendChild(meta);
+              }
               if (article && article.content) {
                 out.body.innerHTML = '<article>' + article.content + '</article>';
               } else {

@@ -146,9 +146,10 @@ Future<SharedOutcome> _readText(
   final known = await _known(store, id);
   if (known != null) return SharedBook(known, existing: true);
   final words = withoutBareLinks(text);
-  final title = titleOfText(words.text.isEmpty ? text : words.text);
+  var title = titleOfText(words.text.isEmpty ? text : words.text);
   final page = html == null ? null : pastedPage(html, title);
   final made = page == null ? null : await _pasted(page, title);
+  if (made != null) title = bookTitle(made.title);
   final source = made?.source ?? words.source;
   final fetch = downloadImages && ((made?.images.isNotEmpty ?? false) || source != null) &&
       (mayDownloadImages == null || await mayDownloadImages());
@@ -179,7 +180,7 @@ Future<SharedOutcome> _readText(
   return SharedBook(entry);
 }
 
-Future<({String html, Map<String, Uri> images, Uri? source, String? language, bool changed})> _pasted(
+Future<({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed})> _pasted(
         String page, String title) =>
     Isolate.run(() => pastedDocument(page, title));
 

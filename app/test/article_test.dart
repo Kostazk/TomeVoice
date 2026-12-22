@@ -141,6 +141,22 @@ void main() {
       expect(RegExp(RegExp.escape(page)).allMatches(got.html), hasLength(1), reason: 'the one in the sentence');
       expect(pastedDocument('<p>Only words, <i>some</i> slanted.</p>', 'W').changed, isFalse);
     });
+
+    test('a page pasted whole starts at its headline', () {
+      final words = List.filled(40, 'Some words of it.').join(' ');
+      const top = '<a href="#main">Skip to content</a><header><img src="https://example.com/logo.png"><p>Menu</p></header>';
+      final got = pastedDocument(
+          '$top<main><h1>Two Tales</h1><img src="https://example.com/lead.jpg"><p>$words</p></main>', 'Skip to content');
+      expect(got.title, 'Two Tales');
+      expect(got.images.values, [Uri.parse('https://example.com/lead.jpg')]);
+      expect(got.html, isNot(contains('Skip to content')));
+      expect(got.changed, isTrue);
+      // A sentence over the headline is part of what was copied.
+      final kept = pastedDocument('<p>My own note about why this is worth reading.</p><h1>Two Tales</h1><p>$words</p>', 'My note');
+      expect(kept.title, 'My note');
+      expect(kept.html, contains('My own note'));
+      expect(pastedDocument('<p>Notes</p><h1>Two Tales</h1><p>Short.</p>', 'Notes').title, 'Notes');
+    });
   });
 
   test('a site name with its own tagline is removed from the headline', () {
