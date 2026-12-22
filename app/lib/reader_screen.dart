@@ -1677,6 +1677,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void _placeFromEyes() {
     _eyes = false;
     if (!mounted || _looking || _l.isEmpty) return;
+    // Marked as finished: a look back up the page does not take that away.
+    if (_marked && _cursor.value == _l.units.length - 1) return;
     final u = _unitAtEyes();
     if (u != null) _reader.moveQuietly(u);
   }
@@ -3876,6 +3878,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         ),
       );
 
+  /// Finished by the button at the foot, not only by getting there.
+  bool _marked = false;
+
   /// The place moved to the last words, which is what finished means on the
   /// shelf; Undo goes back to where it was.
   Future<void> _markFinished() async {
@@ -3889,9 +3894,13 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       await _reader.persist();
     }
 
+    _marked = true;
     await put(_l.units.length - 1);
     if (!mounted) return;
-    showSnack(context, 'Marked as finished.', actionLabel: 'Undo', onAction: () => unawaited(put(was)));
+    showSnack(context, 'Marked as finished.', actionLabel: 'Undo', onAction: () {
+      _marked = false;
+      unawaited(put(was));
+    });
   }
 
   /// Room above the book's first line and below its last for the bars laid
