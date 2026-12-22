@@ -15,6 +15,7 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Whole articles.** Articles laid out in several blocks, as the New Yorker does, are read from
   their first paragraph. The picture over an article comes with it, pasted words keep the pictures
   copied with them, and web addresses pulled apart from their links are no longer read out.
+  A page pasted whole starts at its headline, not its menu. The browser finds the author too.
 
 - **Chapters in long articles.** Their own headings become chapters. Short articles stay whole.
 

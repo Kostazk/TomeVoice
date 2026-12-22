@@ -951,11 +951,44 @@ void dropBareLinks(HtmlNode root) {
   );
 }
 
+/// Take off what a page copied whole has over its headline: "Skip to
+/// content", the site's logo, its menu. Gives the headline, or null, with
+/// nothing taken off, when there is none, when a sentence stands over it, or
+/// when little follows it.
+String? _fromHeadline(HtmlNode doc) {
+  final h1 = doc.elements.where((e) => e.tag == 'h1' && _clean(e.textContent).isNotEmpty).firstOrNull;
+  if (h1 == null) return null;
+  final over = <HtmlNode>[];
+  var after = 0;
+  for (var n = h1; n.parent != null; n = n.parent!) {
+    final beside = n.parent!.children;
+    final at = beside.indexOf(n);
+    over.addAll(beside.take(at).where((s) => !s.isElement || s.tag != 'head'));
+    for (final s in beside.skip(at + 1)) {
+      after += countWords(_plainText(s));
+    }
+  }
+  var words = 0;
+  for (final n in over) {
+    for (final line in _plainText(n).split('\n')) {
+      final count = countWords(line);
+      if (count >= 6 && RegExp(r'[.!?;…]["”’»)]*\s*$').hasMatch(line)) return null;
+      words += count;
+    }
+  }
+  if (words > 60 || after < 120) return null;
+  for (final n in over) {
+    n.remove();
+  }
+  return _clean(h1.textContent);
+}
+
 /// Words copied from a page with their look ([html]), called [title], made
 /// ready as an article is: its pictures named to be fetched, addresses
 /// pulled apart from their links gone. [url] is the page they came from,
-/// told by the links within it, when there is one.
-({String html, Map<String, Uri> images, Uri? source, String? language, bool changed}) pastedDocument(String html, String title) {
+/// told by the links within it, when there is one. A whole page copied
+/// starts at its headline, which is its title.
+({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed}) pastedDocument(String html, String title) {
   final doc = parseHtml(html);
   final before = _visibleText(doc);
   for (final n in doc.descendants.where((n) => n.isText)) {
@@ -977,6 +1010,8 @@ void dropBareLinks(HtmlNode root) {
   }
   final named = pages.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   final source = named.isEmpty || (named.length > 1 && named[0].value == named[1].value) ? null : Uri.parse(named.first.key);
+  final headline = _fromHeadline(doc);
+  if (headline != null) title = headline;
   final base = source ?? Uri.parse('https://pasted.invalid/');
   for (final img in doc.elements.where((n) => n.tag == 'img').toList()) {
     final src = articleImageUrl(img, base);
@@ -994,6 +1029,7 @@ void dropBareLinks(HtmlNode root) {
     html: '<?xml version="1.0" encoding="utf-8"?>\n'
         '<html xmlns="http://www.w3.org/1999/xhtml"${language == null ? '' : ' lang="$language"'}>'
         '<head><meta charset="utf-8"/><title>${_escape(title)}</title></head>\n<body>\n$body\n</body></html>\n',
+    title: title,
     images: images,
     source: source,
     language: language,
