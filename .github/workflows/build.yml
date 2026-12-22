@@ -151,8 +151,8 @@ jobs:
       # risky build never touches the reader's books. Signed with the same key,
       # so each test build installs over the last. Empty for every other run,
       # which builds the real app.
-      TV_APP_ID: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'app.tomevoice.test' || '' }}
-      TV_APP_LABEL: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'TomeVoice Test' || '' }}
+      TV_APP_ID: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'app.tomevoice.followup' || '' }}
+      TV_APP_LABEL: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'TomeVoice Follow-up' || '' }}
       # variant=play builds the Google Play app bundle: no built-in source
       # list or starter web novels, no book sources, no self-updater, no
       # battery exemption request, no voices on your own key, only open voices
