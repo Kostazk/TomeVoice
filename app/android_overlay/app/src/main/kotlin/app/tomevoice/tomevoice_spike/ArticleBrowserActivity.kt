@@ -242,9 +242,13 @@ class ArticleBrowserActivity : Activity() {
                   out.head.appendChild(meta);
                 }
               }
-              // So is the line saying who wrote it. Dart takes this one last,
-              // after any author the page's own head names.
-              const byline = article && article.byline ? article.byline.trim() : '';
+              // So is the line saying who wrote it, which Readability often
+              // misses: then the page's own author link. Dart takes this one
+              // last, after any author the page's head names.
+              const byline = (article && article.byline || Array.from(document.querySelectorAll(
+                '[rel~="author"], [itemprop~="author"] [itemprop~="name"], [itemprop~="author"], .byline, .author'))
+                .filter(e => !e.closest('aside, footer, nav, [class*="comment"]'))
+                .map(e => e.textContent.trim()).find(t => t && t.length <= 100) || '').trim();
               if (byline && byline.length <= 200 && !out.head.querySelector('meta[name="byl"]')) {
                 const meta = out.createElement('meta');
                 meta.setAttribute('name', 'byl');

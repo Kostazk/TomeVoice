@@ -1113,6 +1113,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     if (!ok) return;
     for (final id in {..._selected}) {
       await _store.remove(id);
+      PaintingBinding.instance.imageCache.clear();
     }
     if (!mounted) return;
     _clearSelection();
