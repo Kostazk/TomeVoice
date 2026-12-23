@@ -144,6 +144,45 @@ void main() {
       }
     });
 
+    test('without what the site asks of its readers between the paragraphs', () {
+      const asks = [
+        '<p>Get our flagship newsletter with all the headlines you need to start the day. <a href="/n">Sign up here</a>.</p>',
+        '<p>If you enjoyed this article, please consider subscribing. Our journalism depends on your support.</p>',
+        '<p>Thank you for reading Chartbook. It takes work, kept up by paying supporters.</p>',
+        '<div>Get your news from a source not owned by oligarchs. <a href="/n">Sign up for the free Planet Daily</a>.</div>',
+        '<div class="box"><h2>Join our civilised publication.</h2><p>Challenge the consensus.</p><div>Subscribe Now</div></div>',
+        '<div><a href="/g">Add as Preferred Source</a> <span>Click to tell Google to put us first.</span></div>',
+        '<div>Ανακαλύψτε περισσότερα άρθρα στα αποτελέσματα αναζήτησης</div>',
+        '<div>Προσθήκη του efsyn.gr στην Google</div>',
+        '<p>Ακολουθήστε το Reader στα Google News για να είστε πάντα ενημερωμένοι για τα νέα.</p>',
+        '<a href="/g"><span>Κάντε TO BHMA προτιμώμενη πηγή</span></a>',
+      ];
+      for (final ask in asks) {
+        final a = read('<article>${para('One')}${para('Two')}$ask${para('Three')}${para('Four')}</article>');
+        whole(a, ['One', 'Two', 'Three', 'Four']);
+        expect(
+            a.text,
+            isNot(matches(RegExp('newsletter|subscrib|Chartbook|oligarchs|civilised|consensus|Google|Ανακαλύψτε|BHMA',
+                caseSensitive: false))),
+            reason: ask);
+      }
+    });
+
+    test('and with sentences that only speak of such things', () {
+      const says = [
+        '<p>If you liked the first book, the second is the better one, and it asks more of you.</p>',
+        '<p>Follow the river on foot and you reach the mill by noon.</p>',
+        '<p>Thank you for reading this far, she wrote to him, and I am sorry for the length of it.</p>',
+        '<p>Get the newsletter out by Friday, the editor told them, or there will be no paper at all.</p>',
+        '<p>Sign in</p>',
+        '<p>Ακολουθήστε το μονοπάτι ως το ποτάμι και θα βρείτε τον παλιό μύλο.</p>',
+      ];
+      for (final said in says) {
+        final a = read('<article>${para('One')}${para('Two')}$said${para('Three')}${para('Four')}</article>');
+        expect(a.text, contains(said.substring(3, said.length - 4)));
+      }
+    });
+
     test('and not what readers wrote under it, longer than it', () {
       final a = read('<div id="page"><div class="post">${para('One')}${para('Two')}</div>'
           '<div class="comments"><div class="thread">${[for (var i = 0; i < 12; i++) para('Reader $i')].join()}</div></div></div>');

@@ -990,6 +990,50 @@ final _boilerplate = RegExp(
   caseSensitive: false,
 );
 
+/// A whole short block asking for something, in the site's own voice: to
+/// sign up, to pay, to follow it, to be put first in Google. Each is held to
+/// how such a line begins and to what it asks for, as an article may well be
+/// about newsletters or donations.
+final _plugs = [
+  r'(get|receive|join|sign up (for|to)|subscribe to) (our|the|your) .{0,60}\bnewsletters?'
+      r'( (and|for|with|to|in|from|by|delivered|here|today|now)\b.*|[.,!:].*)?',
+  r'(?=.*\b(newsletters?|daily|weekly|briefing|inbox)\b).{0,140}[.!?] (sign up|subscribe)( (here|now|today)| (for|to) (our|the) .{0,50})',
+  r'if you( have|’ve|\x27ve)? (enjoy(ed)?|like[ds]?|love[ds]?|value) (this|our|what|reading) .{0,80}\b(subscrib|donat|support|becom)ing\b.*',
+  r'(thanks|thank you) for reading\b(?=.*\b(subscri(be|bers?|ptions?)|supporters)\b).*',
+  r'we welcome your (comments|letters|thoughts)\b.*',
+  r'(sign|log) in or (subscribe|register|sign up|create)\b.{0,60}',
+  r'follow .{2,50} on (google news|facebook|twitter|x|instagram|bluesky|threads|linkedin|whatsapp|youtube|tiktok)\b.{0,60}',
+  r'(add|make|choose|set) .{2,60}\bpreferred source\b.*',
+  // Greek: follow, add to Google, sign up, read all the news.
+  r'(x )?ακολουθήστε .{0,60}(google news|facebook|instagram|twitter|viber|tiktok|youtube|linkedin)(?!\p{L}).*',
+  r'(προσθέστε|προσθήκη|κάντε|επιλέξτε|ορίστε) .{0,80}(προτιμώμενη πηγή|προτεινόμενη πηγή|στην? google(?!\p{L})).*',
+  r'ανακαλύψτε περισσότερα άρθρα στα αποτελέσματα αναζήτησης',
+  r'(εγγραφείτε|γραφτείτε|κάντε εγγραφή) .{0,60}newsletter.*',
+  r'(διαβάστε|δείτε) όλες τις (τελευταίες )?ειδήσεις.{0,140}',
+].map((p) => RegExp('^(?:$p)[.:!…]*\$', caseSensitive: false, unicode: true)).toList();
+
+/// A button that takes the reader to an account or a till.
+final _ask = RegExp(
+  r'^(subscribe|sign up|donate|support us|become a (member|subscriber|supporter)|join us|εγγραφή|γίνε συνδρομητής)'
+  r'( (now|today|here))?[.!]?$',
+  caseSensitive: false,
+);
+
+/// Whether [e] is a block of the site's own asking (see [_plugs]): one
+/// paragraph's worth, as a wrapper is judged by what is in it.
+bool _isPlug(HtmlNode e, int len) {
+  if (len >= 600 || e.elements.where((d) => !identical(d, e) && _textBlocks.contains(d.tag)).length > 1) return false;
+  final raw = _clean(e.textContent);
+  return _plugs.any((p) => p.hasMatch(raw));
+}
+
+/// Whether [e] is a small box made for a button that asks ([_ask]).
+bool _isAskBox(HtmlNode e, int len) =>
+    len < 300 &&
+    (e.tag == 'div' || e.tag == 'section' || e.tag == 'aside') &&
+    countWords(e.textContent) <= 40 &&
+    e.elements.any((d) => !identical(d, e) && _ask.hasMatch(_clean(d.textContent)));
+
 /// Words in a class or id that mark a line of who and when.
 const _creditWords = {
   'byline', 'author', 'authors', 'dateline', 'date', 'time', 'timestamp', 'published', 'updated', 'pubdate',
@@ -1034,6 +1078,12 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
   // From the innermost blocks out, so each is judged by what is left in it.
   final stats = _Stats(root);
   final byline = meta.byline == null ? null : _norm(meta.byline!);
+  // But a box with a button to subscribe goes whole, before the button does.
+  for (final e in root.elements.toList()) {
+    if (identical(e, root) || kept(e) || !root.contains(e) || !_isAskBox(e, stats.text[e] ?? 0)) continue;
+    stats.subtract(e);
+    e.remove();
+  }
   for (final e in root.elements.toList().reversed) {
     if (kept(e) || !_drop(e, stats, byline)) continue;
     stats.subtract(e);
@@ -1137,6 +1187,12 @@ bool _drop(HtmlNode e, _Stats stats, String? byline) {
   // Preserve the short wrappers that hold an illustration.
   if (e.tag == 'img' || (len < 25 && e.elements.any((n) => n.tag == 'img'))) return false;
   if (len == 0) return e.tag != 'br' && e.tag != 'hr';
+  // A link of the site's own asking, loose between the paragraphs. In a box
+  // that asks as a whole, the box goes, with what explains the link.
+  final box = e.parent;
+  if (e.tag == 'a' && box != null && !_textBlocks.contains(box.tag) && _blockTags.contains(box.tag) && _isPlug(e, len)) {
+    return !_isPlug(box, stats.text[box] ?? 0);
+  }
   // Words inside a sentence stay ("On <span class="date">3 March</span>,
   // the…"): only whole blocks go.
   if (_headingTags.contains(e.tag) || !_blockTags.contains(e.tag)) return false;
@@ -1148,6 +1204,7 @@ bool _drop(HtmlNode e, _Stats stats, String? byline) {
     if (len < 120 && (_isByline(raw) || (byline != null && _norm(raw) == byline))) return true;
     if (len < 120 && _nameWords(e).any(_creditWords.contains) && !_holdsProse(e)) return true;
   }
+  if (_isPlug(e, len)) return true;
   if (stats.linkDensity(e) > 0.5 && _linkBlocks.contains(e.tag) && !(e.tag == 'p' && _saysMore(e))) return true;
   if (e.tag == 'figure' && !e.elements.any((d) => d.tag == 'figcaption' || d.tag == 'img')) return true;
   // A table of data (an infobox) is not read; one laid out to hold the

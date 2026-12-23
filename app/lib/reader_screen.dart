@@ -416,6 +416,7 @@ class ReaderScreen extends StatefulWidget {
     this.store,
     this.initialCursor = ReadingCursor.zero,
     this.lookAt,
+    this.goThere = false,
     this.toThePlace,
     this.autoplay = false,
     this.bookDir,
@@ -470,6 +471,10 @@ class ReaderScreen extends StatefulWidget {
   /// book opens showing it, and the place ([initialCursor]) and the voice
   /// stay where they are (see ReaderController.lookUnit).
   final ReadingCursor? lookAt;
+
+  /// The place, and the voice with it, move to [lookAt] (a chapter picked on
+  /// an article's page), with a way back to where they were.
+  final bool goThere;
 
   /// Open the page again at the place, when it is not among this page's
   /// chapters (a web novel's window round what was picked); see
@@ -785,6 +790,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_player.play(_cursor.value));
       });
+    } else if (widget.goThere && !widget.autoplay && _reader.lookUnit >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_goToPicked());
+      });
     } else if (widget.autoplay && _reader.lookUnit >= 0) {
       // Asked to read what was picked (Play on a chapter): as Read from here.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -801,6 +810,24 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         }
       });
     }
+  }
+
+  /// To what was picked before this opened (see [ReaderScreen.goThere]).
+  Future<void> _goToPicked() async {
+    // Read by eye, the place is there already (see ReaderController): where
+    // it was is what this opened with, unless its voice was reading on.
+    final was = _listening
+        ? _cursor.value
+        : _l.unitForCursor(widget.initialCursor, saved: widget.initialCursor != ReadingCursor.zero);
+    final to = _reader.lookUnit;
+    Future<void> move(int unit) async {
+      await _reader.goTo(unit);
+      await _reader.persist();
+    }
+
+    await move(to);
+    if (!mounted || was <= 0 || was == to) return;
+    showSnack(context, 'Reading from here.', actionLabel: 'Go back', onAction: () => unawaited(move(was)));
   }
 
   // ------------------------------------------- what the reading asks of it

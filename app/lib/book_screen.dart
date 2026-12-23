@@ -244,12 +244,13 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   /// Set while a book is being opened: a second tap does nothing.
   bool _opening = false;
 
-  Future<void> _read({required bool play, int? chapter, int? unit}) async {
+  /// With [go], the place moves to what was picked, not only the page.
+  Future<void> _read({required bool play, int? chapter, int? unit, bool go = false}) async {
     final l = _layout;
     if (l == null || _opening) return;
     _opening = true;
     try {
-      await _open(l, play: play, chapter: chapter, unit: unit);
+      await _open(l, play: play, chapter: chapter, unit: unit, go: go);
     } finally {
       _opening = false;
     }
@@ -265,7 +266,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     unawaited(_open(l, play: false, at: at));
   }
 
-  Future<void> _open(ReadingLayout l, {required bool play, int? chapter, int? unit, ReadingCursor? at}) async {
+  Future<void> _open(ReadingLayout l,
+      {required bool play, int? chapter, int? unit, ReadingCursor? at, bool go = false}) async {
     // A comic: its pages, in its own reader, at its page.
     if (_entry.source == SourceKind.comic) {
       await openComic(context, _store, _entry, autoplay: play);
@@ -274,7 +276,9 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     }
     final cursor = await _store.cursorFor(_entry.id);
     // A chapter or a sentence picked is looked at; the place stays (see
-    // ReaderScreen.lookAt). Play on it reads from there.
+    // ReaderScreen.lookAt). Play on it reads from there. An article's
+    // chapter is gone to: it is short, and picked to be read. A finished one
+    // stays finished.
     final look = at ??
         (l.isEmpty
             ? null
@@ -298,6 +302,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 store: _store,
                 initialCursor: cursor,
                 lookAt: look,
+                goThere: look != null && !_entry.finished && (go || (chapter != null && isArticleBook(l.book))),
                 autoplay: play,
                 bookDir: _store.bookDir(_entry.id),
                 sourcePath: _entry.sourcePath,
@@ -439,7 +444,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
           sliver: SliverToBoxAdapter(
-            child: ArticleHeadingsSection(headings: headings, onPick: (unit) => _read(play: false, unit: unit)),
+            child: ArticleHeadingsSection(
+                headings: headings, onPick: (unit) => _read(play: false, unit: unit, go: true)),
           ),
         ),
       SliverPadding(

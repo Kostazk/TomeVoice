@@ -369,24 +369,38 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('a topic narrows every page, and Books leaves the articles out', (tester) async {
-      await pumpShelf(tester, library(), byProgress: true);
+    testWidgets('topics on Finished alone, each narrowing it, and Books leaves the articles out', (tester) async {
+      final read = [
+        ...library(),
+        book('Read On AI', shelf: 'articles', tags: ['AI', 'Politics'], progress: 1),
+        book('A Novel Read', progress: 1),
+      ];
+      await pumpShelf(tester, read, byProgress: true);
+      for (final page in ['Started', 'To read']) {
+        await goTo(tester, page);
+        expect(find.textContaining('Politics '), findsNothing, reason: page);
+        expect(find.textContaining('Books '), findsNothing, reason: page);
+      }
+      await goTo(tester, 'Finished');
+      expect(shelf(tester), unorderedEquals(['Read Through', 'Read On AI', 'A Novel Read']));
+      expect(find.text('Politics 2'), findsOneWidget);
       await tester.tap(find.text('AI 1'));
       await tester.pumpAndSettle();
-      expect(shelf(tester), ['Begun']);
-      expect(find.text('Show all'), findsNothing, reason: 'the topic shows as chosen, not a second time below');
-      await goTo(tester, 'To read');
-      expect(shelf(tester), ['Waiting Two']);
-      await goTo(tester, 'Finished');
-      expect(shelf(tester), isEmpty);
-      await tester.tap(find.text('AI 0'));
-      await tester.pumpAndSettle();
-      expect(shelf(tester), ['Read Through'], reason: 'let go of on a page with none of it');
-      expect(find.textContaining('Books '), findsNothing, reason: 'no books here');
+      expect(shelf(tester), ['Read On AI']);
+      expect(find.text('Politics 2'), findsOneWidget, reason: 'the others are still there to pick');
+
       await goTo(tester, 'Started');
+      expect(shelf(tester), unorderedEquals(['Begun', 'A Novel Begun']), reason: 'only Finished is narrowed');
+      expect(find.descendant(of: pill('Started'), matching: find.text('2')), findsOneWidget);
+
+      await goTo(tester, 'Finished');
+      expect(shelf(tester), ['Read On AI'], reason: 'as it was left');
       await tester.tap(find.text('Books 1'));
       await tester.pumpAndSettle();
-      expect(shelf(tester), ['A Novel Begun']);
+      expect(shelf(tester), ['A Novel Read']);
+      await tester.tap(find.text('Books 1'));
+      await tester.pumpAndSettle();
+      expect(shelf(tester), hasLength(3));
       await finish(tester);
     });
 

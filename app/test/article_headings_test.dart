@@ -130,4 +130,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });
+
+  testWidgets('one picked is where the article then is, listened to or not, with a way back', (tester) async {
+    tester.view.physicalSize = const Size(1080, 6000);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    Future<void> until(Future<bool> Function() ready) async {
+      for (var i = 0; i < 200; i++) {
+        final done = await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          return ready();
+        });
+        await tester.pump(const Duration(milliseconds: 50));
+        if (done!) return;
+      }
+      fail('never came');
+    }
+
+    late LibraryStore store;
+    late LibraryEntry entry;
+    late ReadingLayout l;
+    await tester.runAsync(() async {
+      (store, entry) = await article(
+          [for (var p = 0; p < 12; p++) '${para(p)}${p == 8 ? '<h2>Water</h2>' : ''}'].join());
+      l = await store.loadLayout(entry.id);
+      await store.saveCursor(entry.id, cursorOf(l.units[4]), 0.1);
+      await store.markListened(entry.id);
+    });
+    final water = articleHeadings(l).single.unit;
+    Future<int> place() async => l.unitForCursor(await store.cursorFor(entry.id), saved: true);
+    await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: entry)));
+    await until(() async => find.text('Water').evaluate().isNotEmpty);
+    await tester.tap(find.text('Water'));
+    await until(() async => await place() == water);
+    await until(() async => find.text('Go back').evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Go back'));
+    await until(() async => await place() == 4);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
 }

@@ -6,8 +6,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 ## Unreleased
 
 - **A library by where you are.** It opens on what you have started, with To read and Finished
-  either side, instead of shelves you sort things onto. The tags are topics beneath: tap one to see
-  only that, with Books as one of them when there are any. Books can be marked as finished from the
+  either side, instead of shelves you sort things onto. What is finished has its tags as topics
+  above it: tap one to see only that, with Books as one of them when there are any. Books can be marked as finished from the
   library, and sorted by the shortest first. Your own shelves are still there, in Settings under
   Library.
 
@@ -38,14 +38,14 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   at when you are back. It can be turned off there too.
 
 - **An article's headings on its page**, between its summary and its journal: tap one to read from
-  there.
+  there. The article's place moves with you, with a way back to where you were.
 
 - **Fewer articles missed or cut short.** Tried on 1,050 web pages whose text is known, the reader
   no longer throws out articles for the names some sites give their blocks (Elementor's "widget",
   "content-sidebar", "newsletter-post"), and reads pages that send parts late, separate paragraphs
   with line breaks, or are split into many blocks. A page shared is now read three times, by
   TomeVoice, by the reader Firefox uses and by Defuddle, and the reading the others bear out is
-  kept, all on the phone.
+  kept, all on the phone. Lines asking you to sign up, subscribe or follow the site are left out.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.
 
