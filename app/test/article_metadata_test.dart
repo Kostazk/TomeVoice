@@ -51,6 +51,13 @@ void main() {
     expect((tags['items'] as Map)['enum'], ['Economics']);
   });
 
+  test('the model is given the title an article came with', () {
+    expect(articleMetadataBody('Text.', language: 'English', title: 'Bill Gates’s\n African Miracle'),
+        'Article language: English\nOriginal title: Bill Gates’s African Miracle\n\nArticle body:\nText.');
+    expect(articleMetadataBody('Text.', title: ' '), 'Text.');
+    expect(articleMetadataPrompt(const []), contains('original title'));
+  });
+
   test('an article takes the suggested title, never over a name of the reader’s', () {
     LibraryEntry entry(String title, {String? own}) => LibraryEntry(
           id: 'a',

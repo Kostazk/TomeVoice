@@ -303,10 +303,23 @@ String articleMetadataPrompt(List<String> labels, {String? language}) =>
     'the author’s thesis, the view criticised and the reason or conceptual distinction. For a review distinguish the '
     'reviewer and author reviewed. Preserve important conditions, uncertainties, dates and numbers; distinguish plans, '
     'pending approvals and proposals from completed events. Do not invent a conclusion or claim beyond the supplied text. For an incomplete '
-    'excerpt summarise its context only. Use a specific, informative title of at most twelve words, with no full stop, and a summary of 2–3 short sentences. Select up to three '
+    'excerpt summarise its context only. Write a summary of 2–3 short sentences, and a specific, informative title of at most twelve words with no full stop. '
+    'The title says what the whole article is about, not one detail of it. When an original title is given, keep the people, works, '
+    'places, events and subject it names, and make clear what it leaves unsaid; do not make it more sensational. Select up to three '
     'of the allowed reusable topical labels that describe the main subject; ignore incidental names and venues. '
     'Use English catalogue labels across languages. Use no tags if none fits. Allowed labels: ${labels.join('; ')}. '
     'Output JSON only.';
+
+/// What the model reads for the prompt: [text], with the language it is in
+/// and the [title] it came with, whose names a new title is to keep.
+String articleMetadataBody(String text, {String? language, String? title}) {
+  final own = title?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+  final head = [
+    if (language != null) 'Article language: $language',
+    if (own.isNotEmpty) 'Original title: ${own.length > 200 ? own.substring(0, 200) : own}',
+  ];
+  return head.isEmpty ? text : '${head.join('\n')}\n\nArticle body:\n$text';
+}
 
 /// One job at a time, independent of the screen that launched it. The model
 /// is released after each job. Drafts are stored with their source book. A
@@ -514,6 +527,8 @@ class ArticleMetadataJobs extends ChangeNotifier {
           : code == null
           ? null
           : languageName(code);
+      // Its own, not one suggested before or given by its reader.
+      final title = entry.ownTitle ?? entry.title;
       final prompt = articleMetadataPrompt(labels, language: language);
       final schema = articleMetadataSchema(labels);
       final parts = await _split(session, text);
@@ -532,6 +547,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
           schema,
           labels,
           language,
+          title,
         );
         summaries.add(draft.summary);
       }
@@ -550,6 +566,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
             schema,
             labels,
             language,
+            title,
           );
           next.add(draft.summary);
         }
@@ -631,12 +648,10 @@ class ArticleMetadataJobs extends ChangeNotifier {
     Map<String, Object?> schema,
     List<String> labels,
     String? language,
+    String title,
   ) async {
-    final body = language == null
-        ? text
-        : 'Article language: $language\n\nArticle body:\n$text';
     return ArticleDraft.fromJson(
-      await session.complete(prompt, body, schema),
+      await session.complete(prompt, articleMetadataBody(text, language: language, title: title), schema),
       allowedTags: labels,
     );
   }
