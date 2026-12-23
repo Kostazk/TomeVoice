@@ -9,8 +9,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   away until opened. Natural voice downloads show speed control and the measured generation rate.
 
 - **Article covers.** Longer titles and simpler rows, with room for the article's own words, the
-  site each article is from, and that site's icon when the article has no picture. Articles sit
-  three across; covers on every shelf leave out the format and language, which are on the book's page.
+  site each article is from, and that site's icon when the article has no picture. Article
+  tiles are smaller; covers on every shelf leave out the format and language, which are on the book's page.
 
 - **Whole articles.** Articles laid out in several blocks, as the New Yorker does, are read from
   their first paragraph. The picture over an article comes with it, pasted words keep the pictures
@@ -20,7 +20,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Chapters in long articles.** Their own headings become chapters. Short articles stay whole.
 
 - **Summaries by themselves.** With the summary model on the phone, a new article gets its summary
-  and tags as it is added, with the screen off too. Turn it off in Settings.
+  and tags as it is added. Some phones pause it with the screen off until TomeVoice is allowed in
+  Settings, under Keep reading with the screen off. Summaries can be turned off there too.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.
 
@@ -28,6 +29,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   text size, spacing, margins and full screen. The cover starts out closer set.
 
 - **Mark as finished** at the foot of an article.
+
+- **A link shared while TomeVoice is open** no longer closes it when its icon is due to change
+  with the theme.
 
 - **Titles are easier to read,** in a heavier cut whose thin strokes no longer vanish.
 

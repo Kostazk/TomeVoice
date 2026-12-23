@@ -546,6 +546,8 @@ then passes. A permission dialog opens inside TomeVoice's task without any start
 own, so `somethingElseOnTop()` asks whether the task's top activity belongs to another
 package, and the switch waits then too. Before, changing the theme and then picking a
 file or answering a permission closed the task and left the reader on the home screen.
+Something shared to TomeVoice while it is in front pauses it for `OpenActivity`'s instant,
+in another task: `takingAShare()` looks for that, and the switch waits there as well.
 
 **Steady 60 Hz** (2.9.2, Settings > Appearance, off by default; `DisplayRate.kt`). On a
 120 Hz phone Android picks 120 while something moves and less at rest. Steady asks for

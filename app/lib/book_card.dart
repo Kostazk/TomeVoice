@@ -25,6 +25,7 @@ class BookCover extends StatelessWidget {
     this.shadow = true,
     this.titled = true,
     this.framed = true,
+    this.siteIcon = true,
     this.decodeWidth,
     this.corners,
   });
@@ -44,6 +45,10 @@ class BookCover extends StatelessWidget {
   /// Whether a cover made from the title shows the title. Tiles print the
   /// title on their own band, so theirs shows only an initial.
   final bool titled;
+
+  /// Whether an article with no picture shows its site's icon. A tile puts
+  /// the icon clear of its words itself (see _TileLayout).
+  final bool siteIcon;
 
   /// Its corners when they are not its own: a tile's, which it fills.
   final BorderRadius? corners;
@@ -113,7 +118,7 @@ class BookCover extends StatelessWidget {
           ),
         ),
         alignment: const Alignment(0, -0.35),
-        child: _siteIcon(context, width * 0.36) ??
+        child: SiteIcon.of(entry, siteIcon ? width * 0.36 : 0) ??
             Text(
               t.isEmpty ? '?' : t.characters.first.toUpperCase(),
               style: Skin.title(context,
@@ -149,7 +154,7 @@ class BookCover extends StatelessWidget {
           ),
           Row(
             children: [
-              if (_siteIcon(context, width * 0.17) case final icon?) ...[icon, SizedBox(width: width * 0.05)],
+              if (SiteIcon.of(entry, width * 0.17) case final icon?) ...[icon, SizedBox(width: width * 0.05)],
               Expanded(
                 child: Text(
                   entry.site ?? entry.formatLabel,
@@ -165,23 +170,73 @@ class BookCover extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// The icon of the site an article with no picture is from.
-  Widget? _siteIcon(BuildContext context, double size) {
+/// The icon of the site an article with no picture is from.
+class SiteIcon extends StatelessWidget {
+  const SiteIcon(this.path, {super.key, required this.size});
+
+  final String path;
+  final double size;
+
+  /// [entry]'s, or null when it has none; nothing to see at a [size] of 0.
+  static Widget? of(LibraryEntry entry, double size) {
     final path = entry.siteIcon;
     if (path == null || path.isEmpty) return null;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.2),
-      child: Image.file(
-        File(path),
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
-        errorBuilder: (_, __, ___) => SizedBox(width: size, height: size),
-      ),
-    );
+    return size <= 0 ? const SizedBox.shrink() : SiteIcon(path, size: size);
   }
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.2),
+        child: Image.file(
+          File(path),
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+          cacheWidth: math.max(1, (size * MediaQuery.devicePixelRatioOf(context)).round()),
+          errorBuilder: (_, __, ___) => SizedBox(width: size, height: size),
+        ),
+      );
+}
+
+/// A tile's words at its foot, and its site's icon in what they leave free:
+/// in the middle when there is room under the badge, else small in the
+/// corner across from it. The words grow with the title, so the icon cannot
+/// have a place of its own.
+class _TileLayout extends MultiChildLayoutDelegate {
+  _TileLayout({required this.clear, required this.inset});
+
+  /// How far down the band its first line starts.
+  final double clear;
+
+  /// How far in from the tile's edge the badge stands.
+  final double inset;
+
+  static const _badge = 20.0;
+  static const _gap = 4.0;
+
+  @override
+  void performLayout(Size size) {
+    final band = layoutChild('band', BoxConstraints.tightFor(width: size.width));
+    positionChild('band', Offset(0, size.height - band.height));
+    if (!hasChild('icon')) return;
+    final words = size.height - band.height + clear - _gap;
+    final under = inset + _badge + _gap;
+    final big = size.width * 0.36;
+    if (words - under >= big) {
+      layoutChild('icon', BoxConstraints.tight(Size.square(big)));
+      final top = ((size.height - big) * 0.325).clamp(under, words - big);
+      positionChild('icon', Offset((size.width - big) / 2, top));
+    } else {
+      final small = math.min(size.width * 0.24, math.max(0.0, words - inset));
+      layoutChild('icon', BoxConstraints.tight(Size.square(small)));
+      positionChild('icon', Offset(size.width - inset - small, inset));
+    }
+  }
+
+  @override
+  bool shouldRelayout(_TileLayout old) => old.clear != clear || old.inset != inset;
 }
 
 /// A cover's picture, drawn as a rounded rectangle filled with it: rounded
@@ -632,6 +687,8 @@ class BookTile extends StatelessWidget {
           builder: (context, c) {
             final w = c.maxWidth;
             final small = w < 145;
+            // Inside a scene's frame, not over it.
+            final inset = Skin.sceneOf(context) == null ? 7.0 : 7 + (w * 0.06).clamp(2.5, 9.0);
             return AnimatedContainer(
               duration: Motion.of(context, Motion.quick),
               curve: Motion.out,
@@ -656,78 +713,85 @@ class BookTile extends StatelessWidget {
                     entry: e,
                     titled: false,
                     child: BookCover(
-                        entry: e, width: w, shadow: false, titled: false, framed: false, corners: radius),
+                        entry: e, width: w, shadow: false, titled: false, framed: false, siteIcon: false, corners: radius),
                   ),
                   // The band: clear at the top, dark enough at the foot for
                   // white text on any cover.
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.only(bottomLeft: radius.bottomLeft, bottomRight: radius.bottomRight),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0),
-                            Colors.black.withValues(alpha: 0.62),
-                            Colors.black.withValues(alpha: 0.86),
-                          ],
-                          stops: const [0, 0.38, 1],
-                        ),
-                      ),
-                      child: Padding(
-                        padding: small ? const EdgeInsets.fromLTRB(8, 24, 8, 8) : const EdgeInsets.fromLTRB(10, 34, 10, 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (e.site != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 2),
-                                child: Text(
-                                  e.site!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Skin.ui(
-                                      size: small ? 10.5 : 11.5,
-                                      weight: FontWeight.w600,
-                                      color: Skin.accentSoftOf(context)),
-                                ),
+                  Positioned.fill(
+                    child: CustomMultiChildLayout(
+                      delegate: _TileLayout(clear: small ? 24 : 34, inset: inset),
+                      children: [
+                        LayoutId(
+                          id: 'band',
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.only(bottomLeft: radius.bottomLeft, bottomRight: radius.bottomRight),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0),
+                                  Colors.black.withValues(alpha: 0.62),
+                                  Colors.black.withValues(alpha: 0.86),
+                                ],
+                                stops: const [0, 0.38, 1],
                               ),
-                            Text(
-                              e.title,
-                              maxLines: articleView || e.site != null ? 5 : 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Skin.title(context, size: small ? 13 : 15.5, color: white).copyWith(height: 1.15),
                             ),
-                            if (e.authorLine.isNotEmpty)
-                              Text(
-                                e.authorLine,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Skin.ui(
-                                    size: small ? 11 : 12, weight: FontWeight.w500, color: white.withValues(alpha: 0.75)),
+                            child: Padding(
+                              padding: small ? const EdgeInsets.fromLTRB(8, 24, 8, 8) : const EdgeInsets.fromLTRB(10, 34, 10, 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (e.site != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 2),
+                                      child: Text(
+                                        e.site!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Skin.ui(
+                                            size: small ? 10.5 : 11.5,
+                                            weight: FontWeight.w600,
+                                            color: Skin.accentSoftOf(context)),
+                                      ),
+                                    ),
+                                  Text(
+                                    e.title,
+                                    maxLines: articleView || e.site != null ? 5 : 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Skin.title(context, size: small ? 13 : 15.5, color: white).copyWith(height: 1.15),
+                                  ),
+                                  if (e.authorLine.isNotEmpty)
+                                    Text(
+                                      e.authorLine,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Skin.ui(
+                                          size: small ? 11 : 12, weight: FontWeight.w500, color: white.withValues(alpha: 0.75)),
+                                    ),
+                                  if (e.audioAway) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      audioFilesAwayText,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Skin.ui(size: 11.5, weight: FontWeight.w600, color: white),
+                                    ),
+                                  ],
+                                  if (e.progress > 0 && !e.finished) ...[
+                                    const SizedBox(height: 7),
+                                    Progress(e.progress,
+                                        height: 3, track: white.withValues(alpha: 0.22), color: Skin.accentSoftOf(context)),
+                                  ],
+                                ],
                               ),
-                            if (e.audioAway) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                audioFilesAwayText,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Skin.ui(size: 11.5, weight: FontWeight.w600, color: white),
-                              ),
-                            ],
-                            if (e.progress > 0 && !e.finished) ...[
-                              const SizedBox(height: 7),
-                              Progress(e.progress,
-                                  height: 3, track: white.withValues(alpha: 0.22), color: Skin.accentSoftOf(context)),
-                            ],
-                          ],
+                            ),
+                          ),
                         ),
-                      ),
+                        if (e.shownCover == null)
+                          if (SiteIcon.of(e, w * 0.36) case final icon?) LayoutId(id: 'icon', child: icon),
+                      ],
                     ),
                   ),
                   // A scene theme's frame round the whole tile.
@@ -739,12 +803,7 @@ class BookTile extends StatelessWidget {
                         child: CustomPaint(painter: CoverFramePainter(scene, radius.topLeft.x, within: radius)),
                       ),
                     ),
-                  // Inside a scene's frame, not over it.
-                  Positioned(
-                    left: Skin.sceneOf(context) == null ? 7 : 7 + (w * 0.06).clamp(2.5, 9.0),
-                    top: Skin.sceneOf(context) == null ? 7 : 7 + (w * 0.06).clamp(2.5, 9.0),
-                    child: _StatusBadge(entry: e),
-                  ),
+                  Positioned(left: inset, top: inset, child: _StatusBadge(entry: e)),
                   Positioned.fill(
                     child: _Chosen(
                       selected: selected,

@@ -1826,8 +1826,10 @@ class MainActivity : FlutterActivity() {
         // A permission dialog is started by Android's own (final)
         // requestPermissions, which can't be marked above: it, or anything
         // else of another app's opened inside this task, is on top of the
-        // task now, and switching would close it with the task.
-        if (somethingElseOnTop()) return
+        // task now, and switching would close it with the task. Nor is
+        // something shared to TomeVoice while it is in front the reader
+        // leaving: it was closed just as the link reached it.
+        if (somethingElseOnTop() || takingAShare()) return
         LauncherIcon.apply(applicationContext)
     }
 
@@ -1842,6 +1844,14 @@ class MainActivity : FlutterActivity() {
             }
             ?.taskInfo?.topActivity
         top != null && top.packageName != packageName
+    } catch (_: Exception) {
+        false
+    }
+
+    /** OpenActivity is up for its instant, in a task of its own, to hand on what was opened or shared. */
+    private fun takingAShare(): Boolean = try {
+        getSystemService(android.app.ActivityManager::class.java)?.appTasks.orEmpty()
+            .any { it.taskInfo?.topActivity?.className == OpenActivity::class.java.name }
     } catch (_: Exception) {
         false
     }
