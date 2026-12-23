@@ -58,7 +58,21 @@ Future<ReadingLayout> readPdfAgain(LibraryStore store, String id, PdfColumns col
 Future<ReadingLayout> readOwnWords(LibraryStore store, String id) =>
     _quietly(store, id, () => store.useOwnWords(id));
 
-Future<ReadingLayout> _quietly(LibraryStore store, String id, Future<ReadingLayout> Function() again) async {
+/// Article [id] cut into chapters by the names waiting for its parts, if
+/// any do (see LibraryStore.nameArticleParts), the voice stopped and started
+/// as above.
+Future<void> takeArticleParts(LibraryStore store, String id) async {
+  if (!store.articlePartsWait(id)) return;
+  try {
+    await _quietly(store, id, () async {
+      await store.nameArticleParts(id);
+    });
+  } on Object {
+    // It opens in one piece, as before, and they are tried again next time.
+  }
+}
+
+Future<T> _quietly<T>(LibraryStore store, String id, Future<T> Function() again) async {
   final bg = BackgroundReading.current.value;
   final mine = bg != null && bg.bookId == id;
   final playing = mine && bg.playing;

@@ -13,6 +13,7 @@ import 'library_store.dart';
 import 'local_article_model.dart';
 import 'organise.dart' show distinctTags;
 import 'prefs.dart';
+import 'relayout.dart' show takeArticleParts;
 import 'safe_file.dart';
 import 'title_names.dart';
 import 'voices.dart' show languageName;
@@ -250,7 +251,11 @@ String articleMetadataText(ReadingLayout layout) => [
 ].join('\n\n');
 
 class ArticleDraft {
-  const ArticleDraft(this.title, this.summary, this.tags, {this.titled = false});
+  const ArticleDraft(this.title, this.summary, this.tags, {this.titled = false, this.headings = const []});
+
+  /// One for each part of the text the model was asked to head. Not kept
+  /// here, but as the article's chapters (LibraryStore.keepArticleParts).
+  final List<String> headings;
   final String title;
   final String summary;
   final List<String> tags;
@@ -278,11 +283,18 @@ class ArticleDraft {
       for (final t in json['tags'] as List)
         if (t is String && (allowedTags == null || allowedTags.contains(t))) t,
     ]).take(3).toList();
-    return ArticleDraft(title, summary, tags, titled: json['titled'] == true);
+    return ArticleDraft(
+      title,
+      summary,
+      tags,
+      titled: json['titled'] == true,
+      headings: [for (final h in json['headings'] as List? ?? const []) if (h is String) h],
+    );
   }
 }
 
-Map<String, Object?> articleMetadataSchema(List<String> labels) => {
+/// What the model is to answer: with [parts], a heading for each as well.
+Map<String, Object?> articleMetadataSchema(List<String> labels, {int parts = 0}) => {
   'type': 'object',
   'properties': {
     'title': {'type': 'string'},
@@ -293,8 +305,15 @@ Map<String, Object?> articleMetadataSchema(List<String> labels) => {
       'maxItems': labels.isEmpty ? 0 : 3,
       'items': {'type': 'string', if (labels.isNotEmpty) 'enum': labels},
     },
+    if (parts > 0)
+      'headings': {
+        'type': 'array',
+        'minItems': parts,
+        'maxItems': parts,
+        'items': {'type': 'string', 'maxLength': 70},
+      },
   },
-  'required': ['title', 'summary', 'tags'],
+  'required': ['title', 'summary', 'tags', if (parts > 0) 'headings'],
   'additionalProperties': false,
 };
 
@@ -320,6 +339,31 @@ String articleMetadataBody(String text, {String? language, String? title}) {
     if (own.isNotEmpty) 'Original title: ${own.length > 200 ? own.substring(0, 200) : own}',
   ];
   return head.isEmpty ? text : '${head.join('\n')}\n\nArticle body:\n$text';
+}
+
+/// Added to the prompt when the text is marked in parts, [first] to [last],
+/// [earlier] being the headings of those before them: read once, for the
+/// summary and the headings both, as the reading is what takes the time.
+String articleHeadingsPrompt(int first, int last, List<String> earlier) =>
+    'The article body is marked with [Part $first] to [Part $last]. In headings, give each of these '
+    '${last - first + 1} parts, in order, its own heading of two to seven words: plain and specific, about what sets '
+    'that part apart from the others, with no full stop. No two headings may be alike. '
+    '${earlier.isEmpty ? '' : 'Earlier parts were headed: ${earlier.skip(earlier.length > 12 ? earlier.length - 12 : 0).join('; ')}. '}'
+    'Output JSON only.';
+
+/// [parts] called by [headings], one each. A part whose heading is empty,
+/// or says the same as one before it, stays called by its first words.
+List<ArticlePart> headedParts(List<ArticlePart> parts, List<String> headings) {
+  if (parts.length != headings.length) return const [];
+  final used = <String>{};
+  return [
+    for (var i = 0; i < parts.length; i++)
+      () {
+        final h = headings[i].replaceAll(RegExp(r'\s+'), ' ').trim().replaceFirst(RegExp(r'\.$'), '');
+        final said = h.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+        return said.isEmpty || !used.add(said) ? parts[i] : parts[i].called(h);
+      }(),
+  ];
 }
 
 /// One job at a time, independent of the screen that launched it. The model
@@ -532,24 +576,34 @@ class ArticleMetadataJobs extends ChangeNotifier {
       final title = entry.ownTitle ?? entry.title;
       final prompt = articleMetadataPrompt(labels, language: language);
       final schema = articleMetadataSchema(labels);
-      final parts = await _split(session, text);
+      // A long one with no headings gets a heading for each part of it.
+      final parts = store.hasArticleParts(entry.id)
+          ? const <ArticlePart>[]
+          : articleParts(layout.book, article: isArticleBook(layout.book));
+      final marked = parts.isEmpty ? null : await _readings(session, articlePartTexts(layout.book, parts));
+      final readings = marked ?? [for (final t in await _split(session, text)) (text: t, first: 0, last: 0)];
+      final headings = <String>[];
       final summaries = <String>[];
       ArticleDraft? draft;
-      for (var i = 0; i < parts.length; i++) {
+      for (var i = 0; i < readings.length; i++) {
         if (_cancelled) return;
-        phase = parts.length == 1
+        final now = readings[i];
+        final heads = now.first == 0 ? 0 : now.last - now.first + 1;
+        phase = readings.length == 1
             ? 'Writing the summary and tags…'
-            : 'Reading part ${i + 1} of ${parts.length}…';
+            : 'Reading part ${i + 1} of ${readings.length}…';
         notifyListeners();
         draft = await _complete(
           session,
-          prompt,
-          parts[i],
-          schema,
+          heads == 0 ? prompt : '$prompt ${articleHeadingsPrompt(now.first, now.last, headings)}',
+          now.text,
+          heads == 0 ? schema : articleMetadataSchema(labels, parts: heads),
           labels,
           language,
           title,
+          most: heads == 0 ? 384 : 512,
         );
+        headings.addAll(draft.headings);
         summaries.add(draft.summary);
       }
       while (summaries.length > 1) {
@@ -582,6 +636,11 @@ class ArticleMetadataJobs extends ChangeNotifier {
         // One that lost the names in the article's own is no better than it.
         await _apply(store, entry,
             keepsNames(title, draft.title, text) ? draft : ArticleDraft(title, draft.summary, draft.tags));
+        final headed = headedParts(parts, headings);
+        if (headed.isNotEmpty) {
+          await store.keepArticleParts(entry.id, headed);
+          await takeArticleParts(store, entry.id);
+        }
       }
     } on Object catch (e) {
       if (!_cancelled) {
@@ -653,12 +712,34 @@ class ArticleMetadataJobs extends ChangeNotifier {
     Map<String, Object?> schema,
     List<String> labels,
     String? language,
-    String title,
-  ) async {
+    String title, {
+    int most = 384,
+  }) async {
     return ArticleDraft.fromJson(
-      await session.complete(prompt, articleMetadataBody(text, language: language, title: title), schema),
+      await session.complete(prompt, articleMetadataBody(text, language: language, title: title), schema, most: most),
       allowedTags: labels,
     );
+  }
+
+  /// [parts] of an article, marked with their numbers, as many together as
+  /// one reading takes; null when one alone is too long for it.
+  Future<List<({String text, int first, int last})>?> _readings(LocalArticleSession session, List<String> parts) async {
+    final out = <({String text, int first, int last})>[];
+    var held = 0;
+    for (var i = 0; i < parts.length; i++) {
+      if (_cancelled) return null;
+      final text = '[Part ${i + 1}]\n${parts[i]}';
+      final size = await session.tokens(text) + 2;
+      if (size > 2600) return null;
+      if (out.isEmpty || held + size > 2600) {
+        out.add((text: text, first: i + 1, last: i + 1));
+        held = size;
+      } else {
+        out.last = (text: '${out.last.text}\n\n$text', first: out.last.first, last: i + 1);
+        held += size;
+      }
+    }
+    return out;
   }
 
   /// Real token counts avoid silently truncating longer Greek articles.

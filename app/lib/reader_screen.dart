@@ -60,7 +60,7 @@ import 'reader_player_bar.dart';
 import 'reader_sheets.dart';
 import 'reader_text.dart';
 import 'reading_rules.dart';
-import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain;
+import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain, takeArticleParts;
 import 'rules_screen.dart';
 import 'scroll_swipe.dart';
 import 'comic_reader.dart' show openComic;
@@ -191,6 +191,8 @@ class _BookLoaderState extends State<BookLoader> {
       widget.layout == null ? _loadAt(widget.at) : _given(widget.layout!, widget.lookAt);
 
   Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _given(ReadingLayout layout, ReadingCursor? look) async {
+    // Made again since the page before this one loaded it.
+    if (widget.store.isOutdated(_entry.id, layout)) return _loadAt(null);
     final cursor = await widget.store.cursorFor(_entry.id);
     // What the reader reads beside the book (its marks, rules, journal):
     // attached a moment after the shelf shows (see LibraryStore.attached).
@@ -201,6 +203,7 @@ class _BookLoaderState extends State<BookLoader> {
   // The place is read after the layout: loading may re-parse the book and
   // carry the saved place over to the new structure first.
   Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _loadAt(Mark? at) async {
+    await takeArticleParts(widget.store, _entry.id);
     final layout = await widget.store.loadLayout(_entry.id);
     final cursor = await widget.store.cursorFor(_entry.id);
     await widget.store.attached;
@@ -735,6 +738,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       lookAt: widget.lookAt,
       playInstead: isScanPagesBook(widget.layout.book) ? _askOcr : null,
     );
+    widget.store?.readerOpened(_book.id);
     widget.layouts?.addListener(_onLayouts);
     widget.link?._keep = _keepPlace;
     _watched = _voiceElsewhere;
@@ -1207,6 +1211,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    widget.store?.readerClosed(_book.id);
     // The next reader on the same page may have taken the link already.
     final link = widget.link;
     if (link != null && link._keep == _keepPlace) link._keep = null;
