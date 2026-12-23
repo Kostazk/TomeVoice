@@ -254,5 +254,5 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
     );
   }
 
-  void _generate() => unawaited(_jobs.generate(widget.store, widget.entry, widget.layout, byHand: true));
+  void _generate() => unawaited(_jobs.summarise(widget.store, widget.entry));
 }

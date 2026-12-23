@@ -37,13 +37,9 @@ Future<FetchedPage?> openArticleBrowser(Uri url) async {
 Future<bool> clearArticleLogins() async =>
     (await _channel.invokeMapMethod<String, Object?>('articleBrowser', {'clear': true}))?['cleared'] == true;
 
-/// Enough to see how an article goes; a long list pushes Save off the screen.
-const _headingsShown = 8;
-
 Future<ArticleAction> showArticlePreview(BuildContext context, Article? article, String? problem, Uri url) async {
   final estimated = article == null ? 0 : (article.words / 165).ceil();
   final short = article == null || article.suspicious;
-  final headings = article?.headings ?? const <String>[];
   return await showDialog<ArticleAction>(
     context: context,
     builder: (context) => AlertDialog(
@@ -59,20 +55,6 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
             const SizedBox(height: 12),
             Text('${article.webView ? 'WebView' : 'Fast HTTP'} · ${article.words} words · about $estimated min'),
             if (article.language != null) Text('Language: ${article.language}'),
-            if (headings.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text('In this article', style: Theme.of(context).textTheme.titleSmall),
-              for (final h in headings.take(_headingsShown))
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(h, maxLines: 2, overflow: TextOverflow.ellipsis),
-                ),
-              if (headings.length > _headingsShown)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text('and ${headings.length - _headingsShown} more', style: Theme.of(context).textTheme.bodySmall),
-                ),
-            ],
           ] else Text(url.host),
           if (short || problem != null) ...[
             const SizedBox(height: 16),

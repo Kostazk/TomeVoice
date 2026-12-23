@@ -196,9 +196,57 @@ class LocalArticleModel extends ChangeNotifier {
   }
 }
 
+/// The model went before it had answered, or never came up: the phone slept
+/// over it, or closed it for its memory. Not the article's doing, which can
+/// be read again (see ArticleMetadataJobs).
+class LocalModelGone implements Exception {
+  const LocalModelGone([this.message = 'The phone stopped the model before it had finished. Try again with TomeVoice open.']);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// [work], given up after [limit] of the app being awake. A clock runs on
+/// while the phone keeps the app frozen, and would end, as it wakes, work
+/// that was only paused; a chain of short waits counts one of them for all
+/// of a sleep.
+Future<T> withinAwake<T>(Future<T> work, Duration limit, {Duration step = const Duration(seconds: 5)}) {
+  final done = Completer<T>();
+  var left = (limit.inMicroseconds / step.inMicroseconds).ceil();
+  late Timer timer;
+  void tick() {
+    if (--left > 0) {
+      timer = Timer(step, tick);
+    } else if (!done.isCompleted) {
+      done.completeError(TimeoutException('No answer in time', limit));
+    }
+  }
+
+  timer = Timer(step, tick);
+  work.then(
+    (value) {
+      timer.cancel();
+      if (!done.isCompleted) done.complete(value);
+    },
+    onError: (Object e, StackTrace s) {
+      timer.cancel();
+      if (!done.isCompleted) done.completeError(e, s);
+    },
+  );
+  return done.future;
+}
+
+/// What the article jobs ask: a model on the phone, or a test's own.
+abstract interface class ArticleModelSession {
+  Future<int> tokens(String text);
+  Future<Map<String, dynamic>> complete(String system, String body, Map<String, Object?> schema, {int most});
+  Future<void> close();
+}
+
 /// One private, short-lived inference process. The API key protects its
 /// loopback endpoint from other apps, and nothing listens on the network.
-class LocalArticleSession {
+class LocalArticleSession implements ArticleModelSession {
   LocalArticleSession._();
   Process? _process;
   final _client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
@@ -264,8 +312,10 @@ class LocalArticleSession {
         _exited = true;
       }),
     );
-    final until = DateTime.now().add(const Duration(minutes: 3));
-    while (DateTime.now().isBefore(until) && !_exited) {
+    // Counted awake, as in [withinAwake].
+    var waited = Duration.zero;
+    while (waited < const Duration(minutes: 3) && !_exited) {
+      final turn = Stopwatch()..start();
       try {
         final req = await _client.getUrl(_endpoint.resolve('/health'));
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_key');
@@ -277,37 +327,47 @@ class LocalArticleSession {
         // The server is still loading its weights.
       }
       await Future<void>.delayed(const Duration(milliseconds: 650));
+      waited += turn.elapsed < const Duration(seconds: 6) ? turn.elapsed : const Duration(seconds: 6);
     }
-    throw StateError(
-      'The local model could not start. Close other large apps and try again.',
-    );
+    throw const LocalModelGone('The local model could not start. Close other large apps and try again.');
   }
 
   Future<Map<String, dynamic>> _post(
     String route,
     Map<String, Object?> data,
   ) async {
-    if (_exited) throw StateError('The local model stopped.');
-    final request = await _client.postUrl(_endpoint.resolve(route));
-    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_key');
-    request.headers.contentType = ContentType.json;
-    request.write(jsonEncode(data));
-    final response = await request.close().timeout(const Duration(minutes: 10));
-    final text = await response
-        .transform(utf8.decoder)
-        .join()
-        .timeout(const Duration(minutes: 10));
-    if (response.statusCode != HttpStatus.ok) {
-      throw StateError('Local inference failed (HTTP ${response.statusCode}).');
+    if (_exited) throw const LocalModelGone();
+    final (int, String) answer;
+    try {
+      answer = await withinAwake(_send(route, data), const Duration(minutes: 10));
+    } on IOException {
+      throw const LocalModelGone();
+    } on TimeoutException {
+      throw const LocalModelGone();
+    }
+    final (status, text) = answer;
+    if (status != HttpStatus.ok) {
+      throw StateError('Local inference failed (HTTP $status).');
     }
     return Map<String, dynamic>.from(jsonDecode(text) as Map);
   }
 
+  Future<(int, String)> _send(String route, Map<String, Object?> data) async {
+    final request = await _client.postUrl(_endpoint.resolve(route));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_key');
+    request.headers.contentType = ContentType.json;
+    request.write(jsonEncode(data));
+    final response = await request.close();
+    return (response.statusCode, await response.transform(utf8.decoder).join());
+  }
+
+  @override
   Future<int> tokens(String text) async {
     final response = await _post('/tokenize', {'content': text});
     return (response['tokens'] as List).length;
   }
 
+  @override
   Future<Map<String, dynamic>> complete(
     String system,
     String body,
@@ -338,6 +398,7 @@ class LocalArticleSession {
     );
   }
 
+  @override
   Future<void> close() async {
     _client.close(force: true);
     final process = _process;

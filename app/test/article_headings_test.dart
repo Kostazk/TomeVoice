@@ -1,0 +1,134 @@
+// An article's page lists its headings between its summary and its journal,
+// in place of the chapters at its foot; one opens the article there.
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_document/tomevoice_document.dart';
+import 'package:tomevoice_spike/article_headings.dart';
+import 'package:tomevoice_spike/book_screen.dart';
+import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/speech_service.dart';
+
+const _channel = MethodChannel('tomevoice/tts');
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+
+  setUp(() {
+    ListeningPrefs.reset();
+    SpeechService.resetQueue();
+    tmp = Directory.systemTemp.createTempSync('tv_headings');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (call) async {
+      return switch (call.method) {
+        'listEngines' => [
+            {'name': 'com.google.android.tts', 'label': 'Google TTS'},
+          ],
+        'listVoices' => const [],
+        'outputDir' => tmp.path,
+        _ => null,
+      };
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null);
+    try {
+      tmp.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Best effort.
+    }
+  });
+
+  String para(int n) => '<p>${[for (var s = 0; s < 3; s++) 'Paragraph $n sentence $s has words.'].join(' ')}</p>';
+
+  Future<(LibraryStore, LibraryEntry)> article(String body) async {
+    final store = LibraryStore(tmp);
+    final entry = await store.importMade(
+      id: '0123456789abcdef',
+      name: 'Rice.html',
+      bytes: Uint8List.fromList(utf8.encode('<html><body><h1>On rice</h1>$body</body></html>')),
+      details: const BookMetadata(
+        title: 'On rice',
+        identifier: 'https://site.test/rice',
+        publisher: 'Site',
+        description: 'From Site',
+      ),
+    );
+    await store.attached;
+    return (store, entry);
+  }
+
+  test('a short article’s own headings, its title aside', () async {
+    final (store, entry) = await article('${para(1)}<h2>The first field</h2>${para(2)}<h3>Water</h3>${para(3)}');
+    final l = await store.loadLayout(entry.id);
+    expect(l.chapters, hasLength(1));
+    final headings = articleHeadings(l);
+    expect([for (final h in headings) h.text], ['The first field', 'Water']);
+    expect([for (final h in headings) l.units[h.unit].text], ['The first field', 'Water']);
+    expect(articleHeadings(l, titles: ['Water']), hasLength(1));
+  });
+
+  test('the names written for the parts of one with none', () async {
+    final long = [for (var p = 0; p < 200; p++) para(p)].join();
+    final (store, entry) = await article(long);
+    expect(articleHeadings(await store.loadLayout(entry.id)), isEmpty);
+    final book = (await store.loadLayout(entry.id)).book;
+    final parts = articleParts(book, article: true);
+    final names = [for (var i = 0; i < parts.length; i++) 'Name $i'];
+    await store.keepArticleParts(entry.id, [for (var i = 0; i < parts.length; i++) parts[i].called(names[i])]);
+    await store.nameArticleParts(entry.id);
+    final named = await store.loadLayout(entry.id);
+    expect([for (final h in articleHeadings(named)) h.text], names);
+  });
+
+  testWidgets('a long list opens out, and each says where it is', (tester) async {
+    int? picked;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: ArticleHeadingsSection(
+            headings: [for (var i = 0; i < 12; i++) (text: 'Heading $i', unit: i * 10)],
+            onPick: (unit) => picked = unit,
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('Heading 7'), findsOneWidget);
+    expect(find.text('Heading 8'), findsNothing);
+    await tester.ensureVisible(find.text('Show all 12'));
+    await tester.tap(find.text('Show all 12'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Show all'), findsNothing);
+    await tester.ensureVisible(find.text('Heading 11'));
+    await tester.tap(find.text('Heading 11'));
+    expect(picked, 110);
+  });
+
+  testWidgets('on the article’s page, over its journal', (tester) async {
+    tester.view.physicalSize = const Size(1080, 6000);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    late LibraryStore store;
+    late LibraryEntry entry;
+    await tester.runAsync(() async =>
+        (store, entry) = await article('${para(1)}<h2>The first field</h2>${para(2)}<h3>Water</h3>${para(3)}'));
+    await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: entry)));
+    for (var i = 0; i < 100 && find.text('In this article').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('In this article'), findsOneWidget);
+    expect(find.text('Water'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Water')).dy, lessThan(tester.getTopLeft(find.text('Journal')).dy));
+    expect(find.text('Chapters'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes, decodeEntities;
+import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes;
 
 import 'html_tree.dart';
 import 'sources/net.dart' show Net, friendlyError;
@@ -69,18 +69,6 @@ class Article {
   final String text;
 
   int get words => countWords(text);
-
-  /// The article's own headings, in order: its title, said again, is none.
-  List<String> get headings {
-    String squeeze(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
-    final own = squeeze(title).toLowerCase();
-    return [
-      for (final m in RegExp(r'<h([1-6])\b[^>]*>([\s\S]*?)</h\1>', caseSensitive: false).allMatches(html))
-        if (squeeze(decodeEntities(m[2]!.replaceAll(RegExp(r'<[^>]*>'), ' '))) case final h
-            when h.isNotEmpty && h.toLowerCase() != own)
-          h,
-    ];
-  }
 
   /// "From The Guardian · 3 March 2026", and the address below it: what the
   /// book's page shows of where the article came from.

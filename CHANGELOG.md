@@ -34,9 +34,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   seconds. Long articles also get a summary from the larger one, with a title that says more shown
   under their own. Pasted text, which has only its first line, is called by the suggested title,
   unless you named it. Some phones pause this with the screen off until TomeVoice is allowed in
-  Settings, under Keep reading with the screen off. It can be turned off there too.
+  Settings, under Keep reading with the screen off; the summary then goes on from the part it was
+  at when you are back. It can be turned off there too.
 
-- **An article's headings in its preview**, before it is saved.
+- **An article's headings on its page**, between its summary and its journal: tap one to read from
+  there.
 
 - **Fewer articles missed or cut short.** Tried on 1,050 web pages whose text is known, the reader
   no longer throws out articles for the names some sites give their blocks (Elementor's "widget",
