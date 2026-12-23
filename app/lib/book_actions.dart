@@ -127,6 +127,9 @@ Future<bool> removeBook(BuildContext context, LibraryStore store, LibraryEntry e
   final keepMemory = keepable && !choice;
   if (keepMemory) await MemoryService.instance.letGo(entry.id);
   await store.remove(entry.id, keepMemory: keepMemory, memoryChapters: chapters);
+  // Added again, it has the same folder: its old cover must not show from
+  // memory in place of the new one.
+  PaintingBinding.instance.imageCache.clear();
   return true;
 }
 
