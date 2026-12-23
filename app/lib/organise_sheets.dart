@@ -108,29 +108,39 @@ Widget _pills(List<Widget> pills) => Padding(
 /// The View menu's Filter: narrow the shelf to books in a state, of a
 /// format or language, with a tag or in a series. Each choice applies at
 /// once ([onChanged]), so the shelf behind is seen to follow; [onEditTags]
-/// opens the tags to rename or remove.
+/// opens the tags to rename or remove. Without [progress] it leaves out how
+/// far a book is, where the library's pages are that.
 Future<void> showShelfFilter(
   BuildContext context, {
   required List<LibraryEntry> books,
   required ShelfFilter filter,
   required ValueChanged<ShelfFilter> onChanged,
   required VoidCallback onEditTags,
+  bool progress = true,
 }) =>
     showModalBottomSheet<void>(
       context: context,
       sheetAnimationStyle: sheetMotion(context),
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (_) => _FilterSheet(books: books, filter: filter, onChanged: onChanged, onEditTags: onEditTags),
+      builder: (_) => _FilterSheet(
+          books: books, filter: filter, onChanged: onChanged, onEditTags: onEditTags, progress: progress),
     );
 
 class _FilterSheet extends StatefulWidget {
-  const _FilterSheet({required this.books, required this.filter, required this.onChanged, required this.onEditTags});
+  const _FilterSheet({
+    required this.books,
+    required this.filter,
+    required this.onChanged,
+    required this.onEditTags,
+    required this.progress,
+  });
 
   final List<LibraryEntry> books;
   final ShelfFilter filter;
   final ValueChanged<ShelfFilter> onChanged;
   final VoidCallback onEditTags;
+  final bool progress;
 
   @override
   State<_FilterSheet> createState() => _FilterSheetState();
@@ -172,16 +182,18 @@ class _FilterSheetState extends State<_FilterSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _section(context, 'Progress'),
-                  _pills([
-                    for (final s in ReadState.values)
-                      ChoicePill(
-                        s.label,
-                        count: count((e) => ReadState.of(e) == s),
-                        selected: f.states.contains(s),
-                        onTap: () => _set(_filter.copyWith(states: toggled(_filter.states, s))),
-                      ),
-                  ]),
+                  if (widget.progress) ...[
+                    _section(context, 'Progress'),
+                    _pills([
+                      for (final s in ReadState.values)
+                        ChoicePill(
+                          s.label,
+                          count: count((e) => ReadState.of(e) == s),
+                          selected: f.states.contains(s),
+                          onTap: () => _set(_filter.copyWith(states: toggled(_filter.states, s))),
+                        ),
+                    ]),
+                  ],
                   if (formats.length > 1) ...[
                     _section(context, 'Format'),
                     _pills([

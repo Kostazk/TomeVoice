@@ -264,7 +264,7 @@ void main() {
       );
     });
     await tester.pumpWidget(const SpikeApp());
-    await settle(tester, () => find.text('Articles').evaluate().isNotEmpty);
+    await settle(tester, () => find.text('To read').evaluate().isNotEmpty);
     await openPaste(tester);
     expect(field(tester), _clipboard, reason: 'a copied link is put in at once, to put right');
     expect(find.text('Open'), findsOneWidget, reason: 'a link opens, it is not made a book of words');
@@ -585,8 +585,7 @@ void main() {
       );
     });
     await tester.pumpWidget(const SpikeApp());
-    // Its shelf, made for it.
-    await settle(tester, () => find.text('Articles').evaluate().isNotEmpty);
+    await settle(tester, () => find.text('To read').evaluate().isNotEmpty);
     await _share({
       'id': 'again',
       'text': 'https://www.news.example/a/?utm_source=share',

@@ -927,6 +927,21 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           padding: EdgeInsets.zero,
                           onChanged: (v) => _change(() => _prefs.novelUpdates = v),
                         ),
+                        const SizedBox(height: Gap.xl),
+                        const SectionTitle('Arrange by'),
+                        const SizedBox(height: Gap.m),
+                        ChoiceRow<bool>(
+                          options: const [(true, 'Progress'), (false, 'Your shelves')],
+                          value: _prefs.byProgress,
+                          onChanged: (v) => _change(() => _prefs.byProgress = v),
+                        ),
+                        const SizedBox(height: Gap.s),
+                        Text(
+                          _prefs.byProgress
+                              ? 'To read, Started and Finished, with topics from the tags.'
+                              : 'The categories below, which you move books between.',
+                          style: Skin.label(context, size: 13, color: Skin.inkFaintOn(context)),
+                        ),
                         const SizedBox(height: Gap.l),
                         _Link(
                           icon: Icons.folder_copy_outlined,
@@ -939,7 +954,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                             await _loadIndex();
                           },
                         ),
-                        if (idx != null && idx.categories.length > 1) ...[
+                        if (!_prefs.byProgress && idx != null && idx.categories.length > 1) ...[
                           const SizedBox(height: Gap.l),
                           const SectionTitle('New books go to'),
                           const SizedBox(height: Gap.m),

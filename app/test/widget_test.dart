@@ -371,7 +371,7 @@ void main() {
     for (final grid in [true, false]) {
       testWidgets('Articles groups done entries below unfinished ones in ${grid ? 'covers' : 'rows'}', (tester) async {
         phone(tester);
-        File('${_tmp.path}/prefs.json').writeAsStringSync('{"gridView": $grid}');
+        File('${_tmp.path}/prefs.json').writeAsStringSync('{"gridView": $grid, "byProgress": false}');
         late LibraryEntry unfinished;
         late LibraryEntry done;
         await tester.runAsync(() async {
@@ -1980,6 +1980,9 @@ void main() {
   });
 
   group('categories', () {
+    // The reader's own shelves, not the library by progress.
+    setUp(() => File('${_tmp.path}/prefs.json').writeAsStringSync('{"byProgress": false}'));
+
     test('a library starts with Reading and Later; books can move between them', () async {
       final store = LibraryStore(_tmp);
       final f = File('${_tmp.path}/incoming/a.txt')
@@ -2027,6 +2030,30 @@ void main() {
       await tester.fling(find.byType(PageView).first, const Offset(-500, 0), 1500);
       await tester.pumpAndSettle();
       expect(find.text('beta'), findsOneWidget, reason: 'Later holds the moved book');
+      await finish(tester);
+    });
+
+    testWidgets('by progress, books chosen are marked as finished, and put back', (tester) async {
+      File('${_tmp.path}/prefs.json').writeAsStringSync('{}');
+      final made = await pumpShelf(tester, openFirst: true);
+      expect(find.byType(BookTile), findsOneWidget, reason: 'the one begun, on Started');
+      await tester.longPress(find.byType(BookTile));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Move to…'), findsNothing);
+      await tester.tap(find.byTooltip('Mark as finished'));
+      await settleIo(tester, until: () => find.text('Undo').evaluate().isNotEmpty);
+      expect(find.byType(BookTile), findsNothing);
+      Future<LibraryEntry> first() async {
+        late LibraryEntry e;
+        await tester.runAsync(() async =>
+            e = (await LibraryStore(_tmp).index()).entries.firstWhere((e) => e.id == made.first.id));
+        return e;
+      }
+
+      expect((await first()).finished, isTrue);
+      await tester.tap(find.text('Undo'));
+      await settleIo(tester, until: () => find.byType(BookTile).evaluate().isNotEmpty);
+      expect((await first()).progress, 0.3, reason: 'its place is back too');
       await finish(tester);
     });
 

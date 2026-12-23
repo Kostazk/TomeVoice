@@ -116,6 +116,25 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// past the app's closing; what no book shown has any more (a secret
   /// shelf shut) is dropped where it is used (ShelfFilter.within).
   ShelfFilter _filter = const ShelfFilter();
+
+  /// Only the books, of a library of articles (the Books topic).
+  bool _onlyBooks = false;
+
+  /// How the library was last laid out, to see when that is changed.
+  bool? _laidByProgress;
+
+  /// The library's pages: To read, Started and Finished, or the shelves.
+  List<ShelfPage> _pagesOf(LibraryIndex idx) => shelfPages(idx, byProgress: _prefs.byProgress);
+
+  /// The page [id] is on, or -1.
+  int _pageOf(String id, LibraryIndex idx) => _pagesOf(idx).indexWhere((p) => p.booksIn(idx).any((e) => e.id == id));
+
+  /// Whether [e] is an article: from a web page, or on the Articles shelf,
+  /// where pasted words go.
+  bool _isArticle(LibraryEntry e) =>
+      e.site != null ||
+      (_index?.categories.any((c) => isArticlesShelf(c) && c.id == e.category) ?? false);
+
   final _searchController = TextEditingController();
 
   /// When each shelf (category, in list or covers) first showed: its books
@@ -172,7 +191,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   }
 
   void _onPrefs() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final idx = _index;
+    if (idx == null || _laidByProgress == null || _laidByProgress == _prefs.byProgress) return;
+    // Other pages now: to the one the library opens on.
+    _page = firstPage(_pagesOf(idx), idx);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _pager?.positions.length == 1) _pager!.jumpToPage(_page);
+    });
   }
 
   /// A reader saved its place. The reader covers the shelf while it reads,
@@ -187,7 +214,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     setState(() {
       _noteArrivals(idx);
       _index = idx;
-      _page = _page.clamp(0, idx.categories.length - 1);
+      _page = _page.clamp(0, _pagesOf(idx).length - 1);
     });
   }
 
@@ -271,10 +298,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     try {
       final idx = await _store.index();
       if (!mounted) return;
-      final start = idx.categories.indexWhere((c) => c.id == idx.defaultCategory);
       setState(() {
         _index = idx;
-        _page = start < 0 ? 0 : start;
+        _page = firstPage(_pagesOf(idx), idx);
       });
       // Only if a change showed the shelves before this: then the pager
       // was made on the first shelf.
@@ -507,7 +533,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     });
     final shown = idx.entries.where((e) => e.id == entry.id).firstOrNull;
     if (shown != null) {
-      final page = idx.categories.indexWhere((c) => c.id == shown.categoryIn(idx.categories, idx.defaultCategory));
+      final page = _pageOf(shown.id, idx);
       if (page >= 0) _goToPage(page);
     }
     if (!open) {
@@ -905,8 +931,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     });
     // Show the shelf the new books went to.
     if (imported.isNotEmpty) {
-      final cat = imported.last.categoryIn(idx.categories, idx.defaultCategory);
-      final page = idx.categories.indexWhere((c) => c.id == cat);
+      final page = _pageOf(imported.last.id, idx);
       if (page >= 0) _goToPage(page);
     }
     // A new book that looks like one already here (another file or format
@@ -996,7 +1021,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // pill and the books showed.
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
-    final i = _index?.categories.indexWhere((c) => c.secret) ?? -1;
+    final idx = _index;
+    final i = idx == null ? -1 : _pagesOf(idx).indexWhere((p) => p.secret);
     if (i >= 0) _goToPage(i);
   }
 
@@ -1093,6 +1119,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   void _clearSelection() => setState(_selected.clear);
 
+  /// Whether moving a book to another shelf is seen here: not by progress,
+  /// but for a secret shelf that is open.
+  bool get _movable => !_prefs.byProgress || (_index?.categories.any((c) => c.secret) ?? false);
+
   Future<void> _moveSelected() async {
     final n = _selected.length;
     final target = await pickCategory(context, _store, title: 'Move $n ${n == 1 ? 'book' : 'books'} to');
@@ -1102,6 +1132,48 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     final name = _index?.categories.where((c) => c.id == target).firstOrNull?.name ?? 'the category';
     _clearSelection();
     _snack('Moved to $name.');
+  }
+
+  /// The books chosen that can be marked from the shelf (see
+  /// LibraryStore.markFinished): not the one being read aloud, whose place
+  /// its reading would write again.
+  List<LibraryEntry> get _markable {
+    final live = BackgroundReading.current.value?.bookId;
+    return [
+      for (final e in _index?.entries ?? const <LibraryEntry>[])
+        if (_selected.contains(e.id) && !e.isAudiobook && !e.isWeb && e.id != live) e,
+    ];
+  }
+
+  /// [books] finished, or back to be read when [to] is false, with Undo.
+  Future<void> _mark(List<LibraryEntry> books, {required bool to}) async {
+    if (!await _attached() || !mounted) return;
+    final Map<String, (ReadingCursor, double)> was;
+    try {
+      was = await _store.markFinished({for (final e in books) e.id}, to: to);
+    } on Object catch (e) {
+      _snack('Could not mark it: $e');
+      return;
+    }
+    if (!mounted) return;
+    _clearSelection();
+    await _refresh();
+    if (!mounted || was.isEmpty) return;
+    final n = was.length;
+    showSnack(
+      context,
+      switch ((to, n)) {
+        (true, 1) => 'Marked as finished.',
+        (true, _) => '$n marked as finished.',
+        (false, 1) => 'Back in To read.',
+        (false, _) => '$n back in To read.',
+      },
+      actionLabel: 'Undo',
+      onAction: () async {
+        await _store.putPlaces(was);
+        if (mounted) await _refresh();
+      },
+    );
   }
 
   Future<void> _tagSelected() async {
@@ -1176,11 +1248,18 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 label: 'Book details and chapters',
                 onTap: () => Navigator.pop(ctx, 'details'),
               ),
-              SheetAction(
-                icon: Icons.drive_file_move_outline,
-                label: 'Move to…',
-                onTap: () => Navigator.pop(ctx, 'move'),
-              ),
+              if (_prefs.byProgress && !e.isAudiobook && !e.isWeb && BackgroundReading.current.value?.bookId != e.id)
+                SheetAction(
+                  icon: e.finished ? Icons.undo_rounded : Icons.check_rounded,
+                  label: e.finished ? 'Back to To read' : 'Mark as finished',
+                  onTap: () => Navigator.pop(ctx, 'mark'),
+                ),
+              if (_movable)
+                SheetAction(
+                  icon: Icons.drive_file_move_outline,
+                  label: 'Move to…',
+                  onTap: () => Navigator.pop(ctx, 'move'),
+                ),
               SheetAction(
                 icon: Icons.sell_outlined,
                 label: 'Tags and series…',
@@ -1229,6 +1308,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await changeCover(context, _store, e);
       case 'rename':
         await renameBook(context, _store, e);
+      case 'mark':
+        await _mark([e], to: !e.finished);
       case 'move':
         await moveBook(context, _store, e);
       case 'organise':
@@ -1275,13 +1356,22 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     await showDuplicates(context, _store, still);
   }
 
+  /// What the pages are narrowed to, of [books]: by progress, never by how
+  /// far a book is as well.
+  ShelfFilter _shownFilter(List<LibraryEntry> books) {
+    final f = _filter.within(books);
+    return _prefs.byProgress && f.states.isNotEmpty ? f.copyWith(states: const {}) : f;
+  }
+
   Future<void> _openFilter() async {
     final idx = _index;
     if (idx == null) return;
     await showShelfFilter(
       context,
       books: idx.entries,
-      filter: _filter.within(idx.entries),
+      filter: _shownFilter(idx.entries),
+      // The pages are the progress already.
+      progress: !_prefs.byProgress,
       onChanged: (f) {
         if (mounted) setState(() => _filter = f);
       },
@@ -1313,7 +1403,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     final q = _query.trim().toLowerCase();
     final searching = _searching && q.isNotEmpty;
     final entries = idx?.entries ?? const <LibraryEntry>[];
-    final categories = idx?.categories ?? Category.defaults;
+    final byProgress = _laidByProgress = _prefs.byProgress;
+    final pages = idx == null ? const <ShelfPage>[] : _pagesOf(idx);
     // The book reading on in the background comes first, finished or not
     // (a web novel near its newest chapter counts as finished): it is the
     // one the dock's button pauses.
@@ -1322,16 +1413,20 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       for (final e in entries)
         if (e.id == live) e,
       for (final e in entries)
-        if (e.openedAt != null && !e.finished && e.id != live) e,
+        if (e.openedAt != null && !e.finished && e.id != live && (!byProgress || e.progress > 0)) e,
     ].take(6).toList();
     final showDock = reading.isNotEmpty && !_selecting && !searching;
     // Only what the books shown still have: a tag or series of a shut
     // secret shelf's books is neither applied nor named.
-    final filter = _filter.within(entries);
+    final filter = _shownFilter(entries);
+    final onlyBooks = byProgress && _onlyBooks && entries.any((e) => !_isArticle(e));
+    bool shows(LibraryEntry e) => filter.matches(e) && (!onlyBooks || !_isArticle(e));
+    // By progress, the topics chosen are seen in their own row.
+    final beside = byProgress ? filter.copyWith(tags: const {}) : filter;
 
     // A new sort, view or filter fades the books round, rather than
     // swapping them under the finger.
-    final arrangement = (_prefs.sort, _prefs.gridView, filter);
+    final arrangement = (_prefs.sort, _prefs.gridView, filter, onlyBooks, byProgress);
     final String mode;
     Widget body;
     if (idx == null) {
@@ -1379,26 +1474,52 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             child: ValueListenableBuilder<int>(
               valueListenable: _shownShelf,
               builder: (context, shown, _) => _CategoryTabs(
-                index: idx,
-                filter: filter,
+                shelves: [for (final p in pages) (p, p.booksIn(idx).where(shows).length)],
                 current: shown,
                 pages: _pages,
                 onPick: _goToPage,
-                onManage: _manageCategories,
+                onManage: byProgress ? null : _manageCategories,
               ),
             ),
           ),
+          if (byProgress && entries.any((e) => e.tags.isNotEmpty))
+            ValueListenableBuilder<int>(
+              valueListenable: _shownShelf,
+              builder: (context, shown, _) {
+                final here = [
+                  for (final e in pages[shown.clamp(0, pages.length - 1)].booksIn(idx))
+                    if (beside.matches(e)) e,
+                ];
+                final books = here.where((e) => !_isArticle(e)).length;
+                return _TopicRow(
+                  topics: topicsIn(here, chosen: filter.tags, all: entries),
+                  chosen: filter.tags,
+                  // A topic of its own among articles, not in a library of
+                  // nothing else.
+                  books: onlyBooks || (books > 0 && entries.any(_isArticle)) ? books : null,
+                  onlyBooks: onlyBooks,
+                  onPick: (key) => setState(() {
+                    _onlyBooks = false;
+                    _filter = filter.copyWith(tags: filter.tags.contains(key) ? toggled(filter.tags, key) : {key});
+                  }),
+                  onBooks: () => setState(() {
+                    _onlyBooks = !onlyBooks;
+                    _filter = filter.copyWith(tags: const {});
+                  }),
+                );
+              },
+            ),
           _unfold(
             context,
-            filter.isEmpty
+            beside.isEmpty
                 ? null
                 : Padding(
                     key: const ValueKey('filter'),
                     padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.s, Gap.s),
                     child: ActiveFilter(
-                      filter: filter,
+                      filter: beside,
                       books: entries,
-                      onChanged: (f) => setState(() => _filter = f),
+                      onChanged: (f) => setState(() => _filter = byProgress ? f.copyWith(tags: filter.tags) : f),
                     ),
                   ),
           ),
@@ -1412,16 +1533,19 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 // search), which an unkeyed pager forgets.
                 key: const PageStorageKey('shelves'),
                 controller: _pages,
-                itemCount: categories.length,
+                itemCount: pages.length,
                 onPageChanged: (p) => _page = p,
                 itemBuilder: (context, p) {
-                  final c = categories[p];
-                  final books = _sorted(idx.inCategory(c.id).where(filter.matches));
+                  final c = pages[p];
+                  final books = _sorted(c.booksIn(idx).where(shows));
                   final since = _introduced.putIfAbsent('${c.id}/${_prefs.gridView}', DateTime.now);
-                  return books.isEmpty
-                      ? _emptyCategory(context, c.name, filtered: !filter.isEmpty)
-                      : _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl,
-                          since: since, groupDone: isArticlesShelf(c));
+                  if (books.isEmpty) return _emptyPage(context, c, filtered: !filter.isEmpty || onlyBooks);
+                  final articles = c.shelf != null && isArticlesShelf(c.shelf!);
+                  return _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl,
+                      since: since,
+                      groupDone: articles,
+                      // Mostly articles: tiles of their size.
+                      small: articles || (c.stage != null && books.where(_isArticle).length * 2 >= books.length));
                 },
               ),
             ),
@@ -1438,7 +1562,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // With the secret shelves open, Back on one of them goes to the shelf
     // new books go to first, and only then leaves the app. Which shelf is
     // on screen is asked when Back comes, not when this was built.
-    final secretOpen = SecretShelf.open.value && categories.any((c) => c.secret);
+    final secretOpen = SecretShelf.open.value && pages.any((p) => p.secret);
     // Messages float above the Continue dock, not on top of it; at the foot
     // while it is away (choosing books, searching).
     return SnackFloor(
@@ -1453,9 +1577,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           _closeSearch();
         } else if (secretOpen) {
           final shown = _shownPage;
-          if (shown < categories.length && categories[shown].secret) {
-            final home = categories.indexWhere((c) => c.id == idx!.defaultCategory);
-            _goToPage(home < 0 ? 0 : home);
+          if (shown < pages.length && pages[shown].secret) {
+            _goToPage(firstPage(pages, idx!));
           } else {
             unawaited(SystemNavigator.pop());
           }
@@ -1618,6 +1741,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     required double bottomPad,
     DateTime? since,
     bool groupDone = false,
+    bool small = false,
   }) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final narrow = MediaQuery.sizeOf(context).width < 600;
@@ -1650,10 +1774,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             // sooner, are smaller: three across a phone, where they are a
             // little taller to make up for it, and four on a wide screen.
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: groupDone ? (narrow ? 132 : 168) : (landscape ? 170 : 190),
-              mainAxisSpacing: groupDone ? 10 : 14,
-              crossAxisSpacing: groupDone ? 10 : 14,
-              childAspectRatio: groupDone && narrow ? 0.6 : 2 / 3,
+              maxCrossAxisExtent: small ? (narrow ? 132 : 168) : (landscape ? 170 : 190),
+              mainAxisSpacing: small ? 10 : 14,
+              crossAxisSpacing: small ? 10 : 14,
+              childAspectRatio: small && narrow ? 0.6 : 2 / 3,
             ),
             delegate: SliverChildBuilderDelegate(
               childCount: items.length,
@@ -1665,7 +1789,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   e,
                   BookTile(
                     entry: e,
-                    articleView: groupDone,
+                    articleView: groupDone || (_prefs.byProgress && _isArticle(e)),
                     selected: _selected.contains(e.id),
                     onOpen: () => _selecting ? _toggle(e) : _showBook(e),
                     onLongPress: () => _toggle(e),
@@ -1689,7 +1813,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               e,
               BookRow(
                 entry: e,
-                articleView: groupDone,
+                articleView: groupDone || (_prefs.byProgress && _isArticle(e)),
                 selecting: _selecting,
                 selected: _selected.contains(e.id),
                 onOpen: () => _selecting ? _toggle(e) : _showBook(e),
@@ -1832,14 +1956,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       // Ticked while the shelves are narrowed, lined up with the views'.
       CheckedPopupMenuItem<Object>(
         value: _filterItem,
-        checked: !_filter.within(_index?.entries ?? const []).isEmpty,
+        checked: !_shownFilter(_index?.entries ?? const []).isEmpty,
         child: Row(
           children: [
             const Icon(Icons.filter_list_rounded, size: 20),
             const SizedBox(width: Gap.m),
             Flexible(
               child: Text(
-                switch (_filter.within(_index?.entries ?? const []).count) {
+                switch (_shownFilter(_index?.entries ?? const []).count) {
                   0 => 'Filter…',
                   final n => 'Filter… ($n)',
                 },
@@ -1879,7 +2003,21 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       Expanded(child: Text('${_selected.length} selected', style: Skin.title(context, size: 22))),
       RoundButton(icon: Icons.sell_outlined, tooltip: 'Tag', onTap: _tagSelected),
       const SizedBox(width: Gap.s),
-      RoundButton(icon: Icons.drive_file_move_outline, tooltip: 'Move to…', onTap: _moveSelected),
+      if (_movable)
+        RoundButton(icon: Icons.drive_file_move_outline, tooltip: 'Move to…', onTap: _moveSelected)
+      else if (_markable case final books when books.isNotEmpty)
+        if (books.any((e) => !e.finished))
+          RoundButton(
+            icon: Icons.check_rounded,
+            tooltip: 'Mark as finished',
+            onTap: () => unawaited(_mark(books, to: true)),
+          )
+        else
+          RoundButton(
+            icon: Icons.undo_rounded,
+            tooltip: 'Back to To read',
+            onTap: () => unawaited(_mark(books, to: false)),
+          ),
       const SizedBox(width: Gap.s),
       RoundButton(icon: Icons.delete_outline_rounded, tooltip: 'Remove', onTap: _removeSelected),
     ],
@@ -1936,19 +2074,38 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     ],
   );
 
-  Widget _emptyCategory(BuildContext context, String name, {bool filtered = false}) => ListView(
+  Widget _emptyPage(BuildContext context, ShelfPage page, {bool filtered = false}) => ListView(
     padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xxl, Gap.page, 0),
     children: [
-      Text(filtered ? 'Nothing on $name to show' : 'Nothing in $name yet',
+      Text(
+          filtered
+              ? 'Nothing on ${page.name} to show'
+              : switch (page.stage) {
+                  ReadState.unread => 'Nothing to read',
+                  ReadState.reading => 'Nothing started',
+                  ReadState.finished => 'Nothing finished yet',
+                  null => 'Nothing in ${page.name} yet',
+                },
           textAlign: TextAlign.center, style: Skin.title(context, size: 20)),
       const SizedBox(height: Gap.s),
       if (filtered)
         Center(
-          child: TextButton(onPressed: () => setState(() => _filter = const ShelfFilter()), child: const Text('Show all')),
+          child: TextButton(
+            onPressed: () => setState(() {
+              _filter = const ShelfFilter();
+              _onlyBooks = false;
+            }),
+            child: const Text('Show all'),
+          ),
         )
       else
         Text(
-          'Long-press a book on another shelf, then tap Move.',
+          switch (page.stage) {
+            ReadState.unread => 'Share an article to TomeVoice, or tap + to add one.',
+            ReadState.reading => 'What you begin moves here, until you finish it.',
+            ReadState.finished => 'What you read to the end, or mark as finished, moves here.',
+            null => 'Long-press a book on another shelf, then tap Move.',
+          },
           textAlign: TextAlign.center,
           style: Skin.label(context, size: 14, color: Skin.inkFaintOn(context)),
         ),
@@ -1993,25 +2150,24 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 /// row scrolls to keep the chosen pill in view.
 class _CategoryTabs extends StatefulWidget {
   const _CategoryTabs({
-    required this.index,
-    required this.filter,
+    required this.shelves,
     required this.current,
     required this.pages,
     required this.onPick,
     required this.onManage,
   });
 
-  final LibraryIndex index;
-
-  /// What the shelves are narrowed to: each pill counts what it shows.
-  final ShelfFilter filter;
+  /// The library's pages, each with how many books it shows.
+  final List<(ShelfPage, int)> shelves;
   final int current;
 
   /// The shelves' pager: where it stands between two pages is how far the
   /// amber has passed from one pill to the next.
   final PageController pages;
   final ValueChanged<int> onPick;
-  final VoidCallback onManage;
+
+  /// To the shelves' own page; null when these are not shelves.
+  final VoidCallback? onManage;
 
   @override
   State<_CategoryTabs> createState() => _CategoryTabsState();
@@ -2046,9 +2202,9 @@ class _CategoryTabsState extends State<_CategoryTabs> {
   /// otherwise left out of sight. At once the first time.
   void _reveal({bool first = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final cats = widget.index.categories;
-      if (!mounted || widget.current >= cats.length) return;
-      final pill = _pills[cats[widget.current].id]?.currentContext;
+      final shelves = widget.shelves;
+      if (!mounted || widget.current >= shelves.length) return;
+      final pill = _pills[shelves[widget.current].$1.id]?.currentContext;
       if (pill == null) return;
       unawaited(Scrollable.ensureVisible(
         pill,
@@ -2070,7 +2226,7 @@ class _CategoryTabsState extends State<_CategoryTabs> {
 
   @override
   Widget build(BuildContext context) {
-    final index = widget.index;
+    final shelves = widget.shelves;
     // Room above and below the 40 dp pills, for their shadows and rims (in
     // a 40 dp row, glass pills looked squeezed into a box).
     return SizedBox(
@@ -2095,12 +2251,12 @@ class _CategoryTabsState extends State<_CategoryTabs> {
                   clipBehavior: Clip.none,
                   child: Row(
                     children: [
-                      for (var i = 0; i < index.categories.length; i++) ...[
+                      for (var i = 0; i < shelves.length; i++) ...[
                         _tab(
                           context,
                           i,
-                          index.categories[i],
-                          index.inCategory(index.categories[i].id).where(widget.filter.matches).length,
+                          shelves[i].$1,
+                          shelves[i].$2,
                           (1 - (at - i).abs()).clamp(0.0, 1.0),
                         ),
                         const SizedBox(width: Gap.s),
@@ -2112,24 +2268,25 @@ class _CategoryTabsState extends State<_CategoryTabs> {
               },
             ),
           ),
-          if (index.categories.any((c) => c.secret))
+          if (shelves.any((s) => s.$1.secret))
             IconButton(
               tooltip: 'Lock the secret shelf',
               onPressed: SecretShelf.lock,
               icon: Icon(Icons.lock_rounded, size: 20, color: Skin.inkSoftOn(context)),
             ),
-          IconButton(
-            tooltip: 'Edit categories',
-            onPressed: widget.onManage,
-            icon: Icon(Icons.edit_note_rounded, size: 24, color: Skin.inkSoftOn(context)),
-          ),
+          if (widget.onManage != null)
+            IconButton(
+              tooltip: 'Edit categories',
+              onPressed: widget.onManage,
+              icon: Icon(Icons.edit_note_rounded, size: 24, color: Skin.inkSoftOn(context)),
+            ),
         ],
       ),
     );
   }
 
   /// Pill [i]; [t] is how much it is the current one, from 0 to 1.
-  Widget _tab(BuildContext context, int i, Category c, int count, double t) {
+  Widget _tab(BuildContext context, int i, ShelfPage c, int count, double t) {
     final selected = i == widget.current;
     // Liquid glass: the pill is glass, clear for a shelf and the accent's
     // for the chosen one (scene_glass.dart).
@@ -2199,6 +2356,83 @@ class _CategoryTabsState extends State<_CategoryTabs> {
           ),
         ),
       )),
+    );
+  }
+}
+
+/// The topics of the page shown (its articles' tags), under its name: one
+/// picked narrows every page to it, and picked again lets go.
+class _TopicRow extends StatelessWidget {
+  const _TopicRow({
+    required this.topics,
+    required this.chosen,
+    required this.books,
+    required this.onlyBooks,
+    required this.onPick,
+    required this.onBooks,
+  });
+
+  final List<({String name, int count})> topics;
+
+  /// The tag keys chosen.
+  final Set<String> chosen;
+
+  /// How many here are books, not articles; null for no such topic.
+  final int? books;
+  final bool onlyBooks;
+  final ValueChanged<String> onPick;
+  final VoidCallback onBooks;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget topic(String name, int count, bool on, VoidCallback onTap) => Semantics(
+          selected: on,
+          button: true,
+          // Taller to touch than it looks.
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: Center(
+              child: AnimatedContainer(
+                duration: Motion.of(context, Motion.quick),
+                curve: Motion.out,
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(
+                  color: on ? Skin.accentOf(context).withValues(alpha: 0.18) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  border: Border.all(color: on ? Skin.accentOf(context) : Skin.outlineOn(context)),
+                ),
+                child: Text(
+                  '$name $count',
+                  style: Skin.ui(
+                    size: 13,
+                    weight: on ? FontWeight.w700 : FontWeight.w500,
+                    color: on ? Skin.inkOn(context) : Skin.inkSoftOn(context),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ),
+        );
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+        children: [
+          for (final t in topics) ...[
+            topic(t.name, t.count, chosen.contains(tagKey(t.name)), () => onPick(tagKey(t.name))),
+            const SizedBox(width: 6),
+          ],
+          if (books case final n?) topic('Books', n, onlyBooks, onBooks),
+        ],
+      ),
     );
   }
 }

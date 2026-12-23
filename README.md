@@ -346,9 +346,9 @@ Not there yet: see [Not built yet](#not-built-yet).
 
 ### Your library
 
-- **A shelf you can organise.** Cover tiles with format, length and progress on each; your
-  own categories (Reading, Later, or any you make), swiped between; the books you are in
-  the middle of waiting at the bottom with a play button.
+- **A library by where you are.** To read, Started and Finished, swiped between, with your
+  tags beneath as topics to narrow them to; or your own categories (Reading, Later, or any
+  you make). What you are in the middle of waits at the bottom with a play button.
 - **Tags and series.** Sort by author or series (a series found in the book itself, or in
   the words several of your books' titles share), filter by progress, format, language,
   tag or series, and find copies of a book you already have.

@@ -85,16 +85,19 @@ void main() {
         if (tags.isNotEmpty) 'tags': tags,
       };
 
-  /// [books] on the shelves, as the app finds them, in the list view.
-  Future<void> pumpShelf(WidgetTester tester, List<Map<String, Object?>> books, {bool secret = false}) async {
+  /// [books] on the shelves, as the app finds them, in the list view: on
+  /// the reader's own shelves, or [byProgress].
+  Future<void> pumpShelf(WidgetTester tester, List<Map<String, Object?>> books,
+      {bool secret = false, bool byProgress = false}) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
-    File('${tmp.path}/prefs.json').writeAsStringSync('{"gridView": false}');
+    File('${tmp.path}/prefs.json').writeAsStringSync('{"gridView": false${byProgress ? '' : ', "byProgress": false'}}');
     File('${tmp.path}/library.json').writeAsStringSync(jsonEncode({
       'categories': [
         {'id': 'reading', 'name': 'Reading'},
         {'id': 'later', 'name': 'Later'},
+        if (byProgress) {'id': 'articles', 'name': 'Articles'},
         if (secret) {'id': 'hidden', 'name': 'Hidden', 'secret': true},
       ],
       'defaultCategory': 'reading',
@@ -323,5 +326,79 @@ void main() {
     await tester.runAsync(() async => listed = await store.list());
     expect(listed.firstWhere((e) => e.title == 'Emma').tags, ['Classic']);
     await finish(tester);
+  });
+
+  group('by progress', () {
+    List<Map<String, Object?>> library() => [
+          book('Waiting One', shelf: 'articles', tags: ['Politics']),
+          book('Waiting Two', shelf: 'articles', tags: ['Politics', 'AI']),
+          book('Begun', shelf: 'articles', tags: ['AI'], progress: 0.4),
+          book('A Novel Begun', progress: 0.2),
+          book('Read Through', shelf: 'articles', tags: ['Politics'], progress: 1),
+        ];
+    Finder pill(String name) => find.ancestor(of: find.text(name), matching: find.byType(Row)).first;
+    Future<void> goTo(WidgetTester tester, String name) async {
+      await tester.tap(pill(name));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('opens on Started, with To read and Finished either side', (tester) async {
+      await pumpShelf(tester, library(), byProgress: true);
+      expect(shelf(tester), unorderedEquals(['Begun', 'A Novel Begun']));
+      for (final (name, count) in [('To read', '2'), ('Started', '2'), ('Finished', '1')]) {
+        expect(find.descendant(of: pill(name), matching: find.text(count)), findsOneWidget, reason: name);
+      }
+      for (final gone in ['Reading', 'Later', 'Articles']) {
+        expect(find.text(gone), findsNothing);
+      }
+      expect(find.byTooltip('Edit categories'), findsNothing);
+      await goTo(tester, 'To read');
+      expect(shelf(tester), ['Waiting Two', 'Waiting One'], reason: 'the newest first');
+      await goTo(tester, 'Finished');
+      expect(shelf(tester), ['Read Through']);
+      await finish(tester);
+    });
+
+    testWidgets('opens on To read while nothing is started', (tester) async {
+      await pumpShelf(tester, [book('Waiting', shelf: 'articles'), book('Read', shelf: 'articles', progress: 1)],
+          byProgress: true);
+      expect(shelf(tester), ['Waiting']);
+      await finish(tester);
+    });
+
+    testWidgets('a topic narrows every page, and Books leaves the articles out', (tester) async {
+      await pumpShelf(tester, library(), byProgress: true);
+      await tester.tap(find.text('AI 1'));
+      await tester.pumpAndSettle();
+      expect(shelf(tester), ['Begun']);
+      expect(find.text('Show all'), findsNothing, reason: 'the topic shows as chosen, not a second time below');
+      await goTo(tester, 'To read');
+      expect(shelf(tester), ['Waiting Two']);
+      await goTo(tester, 'Finished');
+      expect(shelf(tester), isEmpty);
+      await tester.tap(find.text('AI 0'));
+      await tester.pumpAndSettle();
+      expect(shelf(tester), ['Read Through'], reason: 'let go of on a page with none of it');
+      expect(find.textContaining('Books '), findsNothing, reason: 'no books here');
+      await goTo(tester, 'Started');
+      await tester.tap(find.text('Books 1'));
+      await tester.pumpAndSettle();
+      expect(shelf(tester), ['A Novel Begun']);
+      await finish(tester);
+    });
+
+    testWidgets('a secret shelf has its own page while open, and is counted nowhere else', (tester) async {
+      final books = [...library(), book('Hushed', shelf: 'hidden', progress: 0.5)];
+      await pumpShelf(tester, books, secret: true, byProgress: true);
+      expect(find.text('Hidden'), findsNothing);
+      expect(shelf(tester), isNot(contains('Hushed')));
+      LibraryStore.secretOpen.value = true;
+      await io(tester, until: () => find.text('Hidden').evaluate().isNotEmpty);
+      expect(shelf(tester), isNot(contains('Hushed')));
+      expect(find.descendant(of: pill('Started'), matching: find.text('2')), findsOneWidget);
+      await goTo(tester, 'Hidden');
+      expect(shelf(tester), ['Hushed']);
+      await finish(tester);
+    });
   });
 }

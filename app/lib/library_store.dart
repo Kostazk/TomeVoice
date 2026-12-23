@@ -2389,6 +2389,29 @@ class LibraryStore {
     }
   }
 
+  /// Books [ids] finished, or with [to] false back at their first words,
+  /// without opening them. Gives each one's place as it was, for
+  /// [putPlaces]. Only what has text here: an audiobook and a web novel
+  /// keep their place otherwise, and are passed over.
+  Future<Map<String, (ReadingCursor, double)>> markFinished(Set<String> ids, {bool to = true}) async {
+    final was = <String, (ReadingCursor, double)>{};
+    for (final e in (await index()).entries) {
+      if (!ids.contains(e.id) || e.isAudiobook || e.isWeb || e.finished == to) continue;
+      final layout = await loadLayout(e.id);
+      if (layout.units.isEmpty) continue;
+      was[e.id] = (e.cursor, e.progress);
+      await saveCursor(e.id, cursorOf(to ? layout.units.last : layout.units.first), to ? 1 : 0);
+    }
+    return was;
+  }
+
+  /// Places given by [markFinished], put back.
+  Future<void> putPlaces(Map<String, (ReadingCursor, double)> places) async {
+    for (final MapEntry(key: id, value: (cursor, progress)) in places.entries) {
+      await saveCursor(id, cursor, progress);
+    }
+  }
+
   // ---------------------------------------------------------------- places
 
   /// How long after a place is written into library.json the places saved
