@@ -338,6 +338,9 @@ void main() {
         ];
     Finder pill(String name) => find.ancestor(of: find.text(name), matching: find.byType(Row)).first;
     Future<void> goTo(WidgetTester tester, String name) async {
+      // The tests' font is wide: the last pill can be past the edge.
+      await tester.ensureVisible(pill(name));
+      await tester.pumpAndSettle();
       await tester.tap(pill(name));
       await tester.pumpAndSettle();
     }
