@@ -76,6 +76,97 @@ void main() {
     expectAll(a.text, ['the middle again', 'the ending again'], ['mattress', 'won prizes']);
   });
 
+  // Each of these lost some or all of an article on a real site.
+  group('an article laid out in its own way is read whole:', () {
+    final url = Uri.parse('https://example.org/story');
+    String para(String name) =>
+        '<p>$name begins here. ${List.filled(4, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ')}</p>';
+    Article read(String body, {String head = '', bool pictures = false}) => extractArticle(
+        '<html><head><title>Garden</title>$head</head><body>$body</body></html>', url: url, includeImages: pictures);
+    void whole(Article a, List<String> names) {
+      for (final n in names) {
+        expect(a.text, contains('$n begins here'));
+      }
+    }
+
+    test('named for the adverts put in it', () {
+      final a = read('<aside>${para('Other')}</aside><div class="content-body inline-promos" itemprop="articleBody">'
+          '${para('One')}${para('Two')}${para('Three')}</div><div class="bio"><p>Jo Roe teaches gardening at a college.</p></div>');
+      whole(a, ['One', 'Two', 'Three']);
+      expect(a.text, isNot(contains('Other')));
+    });
+
+    test('in numbered blocks', () {
+      String block(int i, String s) => '<div><div class="part html_$i">$s</div></div>';
+      whole(read('<div id="all">${block(0, para('One'))}${block(1, para('Two') + para('Three'))}${block(2, para('Four'))}</div>'),
+          ['One', 'Two', 'Three', 'Four']);
+    });
+
+    test('with each paragraph in a bare box of its own', () {
+      String box(String s) => '<div class="text-block"><div class="left"></div><div class="centre"><div>$s</div></div></div>';
+      final names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+      whole(read('<div id="all">${names.map((n) => box(para(n))).join()}</div>'), names);
+    });
+
+    test('with a paragraph that is mostly links, and the heading over it', () {
+      final a = read('<article>${para('One')}<h2>Why sell it?</h2>'
+          '<p>Last week I found <a href="/a">the page of a consultant who had once worked for the firm in question</a>, who has since '
+          '<a href="/b">left it for another that few people have heard of</a>.</p>'
+          '<h2>What next?</h2>${para('Two')}<p>Read more: <a href="/c">Another story altogether from this site</a></p></article>');
+      expect(a.text, contains('Last week I found'));
+      expect(a.html, contains('Why sell it?'));
+      expect(a.text, isNot(contains('Another story')));
+    });
+
+    test('with a picture whose address is badly written', () {
+      final a = read('<article>${para('One')}${para('Two')}${para('Three')}<img src="/caf%E9%.jpg">${para('Four')}</article>',
+          head: '<meta property="og:image" content="/caf%E9-large.jpg">', pictures: true);
+      whole(a, ['One', 'Four']);
+      expect(a.images, isNotEmpty);
+    });
+
+    test('with lines in bold for headings', () {
+      final a = read('<article>${para('One')}<p><strong>The first year</strong></p>${para('Two')}'
+          '<p><b>What came after?</b></p>${para('Three')}<p><strong>This is a whole sentence in bold.</strong></p>${para('Four')}</article>');
+      expect(RegExp('<h2[^>]*>').allMatches(a.html), hasLength(2));
+      expect(a.html, matches(RegExp('<h2[^>]*>The first year</h2>')));
+      // One alone may be anything.
+      expect(read('<article>${para('One')}<p><b>A notice</b></p>${para('Two')}</article>').html, isNot(contains('<h2')));
+    });
+  });
+
+  test('other pictures of the page stand by for the first', () {
+    final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
+    final url = Uri.parse('https://example.org/story');
+    Article read(String head, String over) => extractArticle(
+        '<html><head><title>Garden</title>$head</head><body><nav><img src="/menu.jpg" width="900"></nav>$over'
+        '<a href="/other"><img src="/teaser.jpg" width="900"></a><article><p>$body</p><p>$body</p></article></body></html>',
+        url: url, includeImages: true);
+    const hero = '<div class="top"><img src="/hero.jpg" width="1200"></div>';
+    final shared = read('<meta property="og:image" content="/a.jpg"><meta name="twitter:image" content="/b.jpg">', hero);
+    expect(shared.images.values, [Uri.parse('https://example.org/a.jpg')]);
+    expect(shared.spare.map((u) => u.path), ['/b.jpg', '/hero.jpg']);
+    // None to be shared with, or only the site's logo: the large one it shows.
+    expect(read('', hero).images.values.single.path, '/hero.jpg');
+    expect(read('<meta property="og:image" content="/site-logo.png">', hero).images.values.single.path, '/hero.jpg');
+    expect(read('', '').images, isEmpty, reason: 'the menu’s, and another article’s');
+  });
+
+  test('a second reading is taken only where the first missed much', () {
+    Article of(int words) => extractArticle(
+        pageWithArticle('<html lang="en"><head><title>Garden</title></head><body></body></html>', '<p>${List.filled(words, 'garden').join(' ')}.</p>'),
+        url: Uri.parse('https://example.org/story'));
+    final short = of(300), little = of(380), full = of(900);
+    expect(full.title, 'Garden');
+    expect(full.language, 'en');
+    expect(fullerArticle(short, full), same(full));
+    expect(fullerArticle(short, little), same(short));
+    expect(fullerArticle(full, short), same(full));
+    expect(fullerArticle(short, null), same(short));
+    expect(fullerArticle(null, full), same(full));
+    expect(fullerArticle(null, of(60)), isNull);
+  });
+
   test('a picture whose addresses hold commas is found, and the one over the text comes first', () {
     final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
     String page(String head, String img) => '<html><head><title>Garden</title>$head</head><body><article>'

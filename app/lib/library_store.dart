@@ -2133,12 +2133,13 @@ class LibraryStore {
   }
 
   /// The addresses of the pages the articles on the shelves [on] came from,
-  /// for those with no picture and no site icon yet; and the name of the
+  /// for those with no picture, other than [except]; and the name of the
   /// site each is from noted, for those saved before it was.
-  Future<Map<String, Uri>> noteSites(Set<String> on) async {
+  Future<Map<String, Uri>> noteSites(Set<String> on, {Set<String> except = const {}}) async {
+    bool bare(LibraryEntry e) => e.shownCover == null && e.coverMode == CoverMode.auto && !except.contains(e.id);
     final want = [
       for (final e in (await index()).entries)
-        if (on.contains(e.category) && (e.site == null || (e.siteIcon == null && e.shownCover == null)))
+        if (on.contains(e.category) && (e.site == null || bare(e)))
           (id: e.id, path: '${bookDir(e.id)}/parsed.json'),
     ];
     if (want.isEmpty) return const {};
@@ -2154,13 +2155,10 @@ class LibraryStore {
     }
     return {
       for (final e in (await index()).entries)
-        if (e.siteIcon == null && e.shownCover == null)
+        if (bare(e))
           if (Uri.tryParse(found[e.id]?.url ?? '') case final url? when url.host.isNotEmpty) e.id: url,
     };
   }
-
-  /// No icon could be had for article [id]'s site: not asked for again.
-  Future<void> noSiteIcon(String id) => _changeOne(id, (e) => e.copyWith(siteIcon: ''));
 
   /// [bytes], the picture of the page book [id]'s words came from, as its
   /// cover, kept as one the reader picks is.

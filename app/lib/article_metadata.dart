@@ -249,15 +249,20 @@ String articleMetadataText(ReadingLayout layout) => [
 ].join('\n\n');
 
 class ArticleDraft {
-  const ArticleDraft(this.title, this.summary, this.tags);
+  const ArticleDraft(this.title, this.summary, this.tags, {this.titled = false});
   final String title;
   final String summary;
   final List<String> tags;
+
+  /// Whether [title] was given to the article: not again, once its reader
+  /// has called it something else, or gone back to its own.
+  final bool titled;
 
   Map<String, Object?> toJson() => {
     'title': title,
     'summary': summary,
     'tags': tags,
+    if (titled) 'titled': true,
   };
   static ArticleDraft fromJson(
     Map<String, dynamic> json, {
@@ -272,7 +277,7 @@ class ArticleDraft {
       for (final t in json['tags'] as List)
         if (t is String && (allowedTags == null || allowedTags.contains(t))) t,
     ]).take(3).toList();
-    return ArticleDraft(title, summary, tags);
+    return ArticleDraft(title, summary, tags, titled: json['titled'] == true);
   }
 }
 
@@ -298,7 +303,7 @@ String articleMetadataPrompt(List<String> labels, {String? language}) =>
     'the author’s thesis, the view criticised and the reason or conceptual distinction. For a review distinguish the '
     'reviewer and author reviewed. Preserve important conditions, uncertainties, dates and numbers; distinguish plans, '
     'pending approvals and proposals from completed events. Do not invent a conclusion or claim beyond the supplied text. For an incomplete '
-    'excerpt summarise its context only. Use a specific title and 2–3 short sentences. Select up to three '
+    'excerpt summarise its context only. Use a specific, informative title of at most twelve words, with no full stop, and a summary of 2–3 short sentences. Select up to three '
     'of the allowed reusable topical labels that describe the main subject; ignore incidental names and venues. '
     'Use English catalogue labels across languages. Use no tags if none fits. Allowed labels: ${labels.join('; ')}. '
     'Output JSON only.';
@@ -575,24 +580,47 @@ class ArticleMetadataJobs extends ChangeNotifier {
     }
   }
 
-  /// [draft] kept, and its tags put on the book: those an earlier summary
-  /// gave it and this one does not are taken off, the reader's own stay.
-  /// Pasted words whose first line was too long to be a name take the
-  /// model's; any other title stays as it came.
+  /// [draft] kept, its tags put on the book and its title given to it: tags
+  /// an earlier summary gave it and this one does not are taken off, the
+  /// reader's own stay, and so does a name of the reader's.
   Future<void> _apply(LibraryStore store, LibraryEntry entry, ArticleDraft draft) async {
     final before = await read(store, entry.id);
-    await save(store, entry.id, draft);
+    // As it is now: it may have been renamed in the minutes this took.
+    final now = (await store.index(all: true)).entries.where((e) => e.id == entry.id).firstOrNull ?? entry;
+    final name = takesTitle(now, before);
+    await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, titled: true));
     for (final tag in before?.tags ?? const <String>[]) {
       if (!draft.tags.contains(tag)) await store.tagBooks({entry.id}, tag, on: false);
     }
     for (final tag in draft.tags) {
       await store.tagBooks({entry.id}, tag);
     }
-    if (cutShort(entry.title) && !entry.isRenamed) await store.renameBook(entry.id, draft.title);
+    // Its own title is kept beside it, to go back to with Rename.
+    if (name) await store.renameBook(entry.id, draft.title);
   }
 
-  /// Whether [title] is the start of a longer first line (see titleOfText).
-  static bool cutShort(String title) => title.endsWith('…');
+  /// Whether [entry] is to be called what its summary suggests, [before]
+  /// being the summary it had: unless its reader named it, or went back to
+  /// its own title from one suggested before.
+  static bool takesTitle(LibraryEntry entry, ArticleDraft? before) => before == null || !before.titled
+      ? !entry.isRenamed
+      : entry.title == before.title.replaceAll(RegExp(r'\s+'), ' ');
+
+  /// Articles summarised before the title was given with the summary: named
+  /// once, from the summaries they have.
+  Future<void> nameSummarised(LibraryStore store) async {
+    if (store.readOnly || RestoreGate.shut) return;
+    final done = File('${store.root.path}/article-titles.json');
+    if (await done.exists()) return;
+    for (final entry in (await store.index(all: true)).entries) {
+      final draft = await read(store, entry.id);
+      if (draft == null || draft.titled || activeId == entry.id) continue;
+      final name = takesTitle(entry, draft);
+      await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, titled: true));
+      if (name) await store.renameBook(entry.id, draft.title);
+    }
+    await writeSafely(done, '{"named":true}');
+  }
 
   /// Supply the source language as context, while accepting the model's
   /// English summary of a Greek article when that is clearer.

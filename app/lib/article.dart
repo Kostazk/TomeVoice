@@ -24,6 +24,7 @@ class Article {
     this.language,
     this.expectedWords,
     this.images = const {},
+    this.spare = const [],
     this.icons = const [],
     this.webView = false,
     this.paywall = false,
@@ -36,6 +37,10 @@ class Article {
   final String? language;
   final int? expectedWords;
   final Map<String, Uri> images;
+
+  /// Other pictures the page offers for the article, tried in turn when the
+  /// one over the text cannot be had.
+  final List<Uri> spare;
 
   /// The site's own icons, the best to show large first: what stands on the
   /// cover of an article with no picture.
@@ -203,8 +208,18 @@ List<Uri> articleIcons(HtmlNode doc, Uri base) {
 /// A picture's file name with what only says its size left out, to tell the
 /// same picture at two sizes ("rice-1024x683.jpg", "rice.jpg?w=1200").
 String _pictureName(Uri url) {
-  final segments = [for (final s in url.pathSegments) if (s.isNotEmpty) s];
-  var name = Uri.decodeFull((segments.lastOrNull ?? '').replaceAll(RegExp('%(?![0-9A-Fa-f]{2})'), '')).toLowerCase();
+  var name = url.path.split('/').where((s) => s.isNotEmpty).lastOrNull ?? '';
+  // Twice, as a picture service carries an address written this way already.
+  for (var i = 0; i < 2; i++) {
+    try {
+      name = Uri.decodeFull(name.replaceAll(RegExp('%(?![0-9A-Fa-f]{2})'), ''));
+    } on Object {
+      // Not UTF-8 underneath ("caf%E9"): the name as it stands tells the
+      // picture as well, and one bad address must not lose the article.
+      break;
+    }
+  }
+  name = name.toLowerCase();
   // A picture service carries the picture's whole address as its last part.
   name = name.split('/').last;
   return name.replaceFirst(RegExp(r'\.[a-z]{3,4}$'), '').replaceFirst(RegExp(r'[-_](\d+x\d+|\d+w|scaled)$'), '');
@@ -213,33 +228,71 @@ String _pictureName(Uri url) {
 /// A sharing picture that is the site's, not the article's.
 final _sitePicture = RegExp(r'(^|[^a-z])(logo|default|placeholder|fallback|icon|avatar|blank)([^a-z]|$)');
 
-/// The page's own picture for the article (what it is shared with), when
-/// the text has none before it gets going: many sites put it over the text,
-/// outside the article, where it was lost. Null when the text opens with a
-/// picture, or has this one further on.
-Uri? _leadPicture(HtmlNode root, _Meta meta, Uri url) {
-  final given = meta.picture;
-  if (given == null) return null;
-  final Uri lead;
-  try {
-    lead = url.resolve(given);
-  } on FormatException {
-    return null;
+/// The pictures that can stand over the article, the best first: those the
+/// page is shared with, then the first large one it shows ([inPage]). The
+/// text has none before it gets going on many sites, which put it outside
+/// the article, where it was lost. Empty when the text opens with a picture,
+/// or has the best of these further on.
+List<Uri> _leadPictures(HtmlNode root, _Meta meta, Uri url, List<Uri> inPage) {
+  final found = <Uri>[];
+  final names = <String>{};
+  for (final given in [...meta.pictures, ...inPage.map((u) => '$u')]) {
+    final Uri lead;
+    try {
+      lead = url.resolve(given);
+    } on FormatException {
+      continue;
+    }
+    if (!const {'http', 'https'}.contains(lead.scheme) || lead.host.isEmpty) continue;
+    final name = _pictureName(lead);
+    if (_sitePicture.hasMatch(name) || lead.path.toLowerCase().endsWith('.svg')) continue;
+    if (found.contains(lead) || (name.isNotEmpty && !names.add(name))) continue;
+    found.add(lead);
   }
-  if (!const {'http', 'https'}.contains(lead.scheme) || lead.host.isEmpty) return null;
-  final name = _pictureName(lead);
-  if (_sitePicture.hasMatch(name) || lead.path.toLowerCase().endsWith('.svg')) return null;
+  if (found.isEmpty) return const [];
+  final name = _pictureName(found.first);
   var before = 0;
   for (final n in root.descendants) {
     if (n.isText) {
       before += _visible(n.text);
     } else if (n.tag == 'img') {
-      if (before < 600) return null;
+      if (before < 600) return const [];
       final src = Uri.tryParse(n.attr('src') ?? '');
-      if (src != null && name.isNotEmpty && _pictureName(src) == name) return null;
+      if (src != null && name.isNotEmpty && _pictureName(src) == name) return const [];
     }
   }
-  return lead;
+  return found.take(4).toList();
+}
+
+/// The first large pictures [doc] shows, for a page that names none to be
+/// shared with: not in its menus or its foot, nor one that leads to another
+/// page (another article's).
+List<Uri> _shownPictures(HtmlNode doc, Uri base) {
+  final found = <Uri>[];
+  for (final img in doc.elements.where((e) => e.tag == 'img')) {
+    var width = int.tryParse(img.attr('width') ?? '') ?? 0;
+    final sets = [img, if (img.parent?.tag == 'picture') ...img.parent!.children.where((n) => n.tag == 'source')];
+    for (final node in sets) {
+      for (final key in ['data-srcset', 'srcset']) {
+        for (final m in _srcsetEntry.allMatches(node.attr(key) ?? '')) {
+          if (m[2]!.endsWith('w')) width = math.max(width, int.tryParse(m[2]!.substring(0, m[2]!.length - 1)) ?? 0);
+        }
+      }
+    }
+    if (width < 600) continue;
+    var elsewhere = false;
+    for (var p = img.parent; p != null && !elsewhere; p = p.parent) {
+      final href = p.tag == 'a' ? (p.attr('href') ?? '').toLowerCase() : '';
+      elsewhere = const {'nav', 'footer', 'aside'}.contains(p.tag) ||
+          (href.isNotEmpty && !href.startsWith('#') && !RegExp(r'\.(jpe?g|png|webp|gif)(\?|$)').hasMatch(href));
+    }
+    if (elsewhere) continue;
+    final src = articleImageUrl(img, base);
+    if (src == null) continue;
+    found.add(src);
+    if (found.length == 2) break;
+  }
+  return found;
 }
 
 // --------------------------------------------------------------- extraction
@@ -268,6 +321,7 @@ Article extractArticle(String page, {
   for (final n in doc.descendants.where((n) => n.isText)) {
     n.text = _cleanInvisible(n.text);
   }
+  final shown = includeImages ? _shownPictures(doc, canonical) : const <Uri>[];
   if (includeImages) {
     for (final img in doc.elements.where((n) => n.tag == 'img').toList()) {
       final src = articleImageUrl(img, canonical);
@@ -314,7 +368,8 @@ Article extractArticle(String page, {
 
   final language = articleLanguage(text, meta.language);
   final images = <String, Uri>{};
-  final lead = includeImages ? _leadPicture(root, meta, canonical) : null;
+  final leads = includeImages ? _leadPictures(root, meta, canonical, shown) : const <Uri>[];
+  final lead = leads.firstOrNull;
   if (lead != null) images['images/article-0'] = lead;
   final body = (lead == null ? '' : '<figure><img src="images/article-0" alt=""/></figure>\n') +
       _xhtml(root, canonical, images: images);
@@ -327,6 +382,7 @@ Article extractArticle(String page, {
     text: text,
     language: language,
     expectedWords: meta.wordCount,
+    spare: leads.skip(1).toList(),
     webView: webView,
     paywall: words < 500 && _paywall.hasMatch(pageText),
     images: images,
@@ -413,8 +469,13 @@ bool _isJunk(HtmlNode e) {
   final words = _nameWords(e);
   if (words.any(_junkAnywhere.contains)) return true;
   if (!_namedBlocks.contains(e.tag) && !e.tag.contains('-')) return false;
+  // Said to be the article's text by the page itself, a block may still be
+  // named for the adverts put in it ("entry-content inline-promos").
+  if (_isMarkedBody(e)) return false;
   return words.any(_isJunkWord);
 }
+
+bool _isMarkedBody(HtmlNode e) => (e.attr('itemprop') ?? '').toLowerCase().contains('articlebody');
 
 final _hiddenStyle = RegExp(r'display\s*:\s*none|visibility\s*:\s*hidden', caseSensitive: false);
 
@@ -437,6 +498,25 @@ void _prune(HtmlNode root, bool Function(HtmlNode e) drop) {
       }
     }
   }
+}
+
+/// [page] with [content], the article as another reader (Mozilla's
+/// Readability) picked it out, for its body: read as any page is, with the
+/// title, date and pictures its head names.
+String pageWithArticle(String page, String content) {
+  final head = RegExp(r'<head[\s>][\s\S]*?</head>', caseSensitive: false).firstMatch(page)?[0] ?? '';
+  final lang = RegExp(r'<html[^>]*\slang="([a-zA-Z-]+)"', caseSensitive: false).firstMatch(page)?[1];
+  return '<html${lang == null ? '' : ' lang="$lang"'}>$head<body><article itemprop="articleBody">$content</article></body></html>';
+}
+
+/// The better of two readings of one page: [own], unless [second] has a
+/// good part of the article that it missed. Neither way of picking an
+/// article out is right on every site, and they go wrong on different ones.
+/// A little more is no better: that is the page's furniture.
+Article? fullerArticle(Article? own, Article? second) {
+  if (second == null) return own;
+  if (own == null) return second.words >= 150 ? second : null;
+  return second.words >= own.words * 1.5 && second.words - own.words >= 100 ? second : own;
 }
 
 /// Elements that start a block of their own.
@@ -603,30 +683,51 @@ class _Scores {
     final own = [for (final p in paragraphs) if (top.contains(p)) p];
     if (own.isEmpty) return top;
     final model = own.reduce((a, b) => (stats.text[a] ?? 0) >= (stats.text[b] ?? 0) ? a : b);
-    final holder = model.parent;
-    final names = holder?.attr('class')?.trim() ?? '';
-    // With no name to go by, any two blocks look alike.
+    // The nearest block around it with a name: with none to go by, any two
+    // blocks look alike. Some sites put each paragraph in a bare block of
+    // its own, inside a named one.
+    var up = 1;
+    var holder = model.parent;
+    while (holder != null && up < 4 && _blockName(holder).isEmpty) {
+      holder = holder.parent;
+      up++;
+    }
+    final names = _blockName(holder);
     if (holder == null || names.isEmpty) return top;
+    final inHolder = _pathBelow(holder, model);
     final alike = [
       for (final p in paragraphs)
-        if (!top.contains(p) && p.tag == model.tag && p.parent?.tag == holder.tag &&
-            (p.parent?.attr('class')?.trim() ?? '') == names)
-          p,
+        if (!top.contains(p))
+          if (_above(p, up) case final h? when h.tag == holder.tag && _blockName(h) == names && _pathBelow(h, p) == inHolder)
+            p,
     ];
     if (alike.isEmpty) return top;
     final mass = own.fold<int>(0, (n, p) => n + (stats.text[p] ?? 0));
     var found = top;
-    for (var up = top.parent; up != null && up.isElement && up.tag != 'html' && up.tag != 'body'; up = up.parent) {
-      final here = up;
-      final path = _pathBelow(here, model);
+    for (var here = top.parent; here != null && here.isElement && here.tag != 'html' && here.tag != 'body'; here = here.parent) {
+      final around = here;
+      final path = _pathBelow(around, model);
       final more = [
         for (final p in alike)
-          if (!found.contains(p) && here.contains(p) && _pathBelow(here, p) == path) stats.text[p] ?? 0,
+          if (!found.contains(p) && around.contains(p) && _pathBelow(around, p) == path) stats.text[p] ?? 0,
       ].fold<int>(0, (n, x) => n + x);
-      if (more >= mass / 6) found = here;
+      if (more >= mass / 6) found = around;
     }
     return found;
   }
+
+  static HtmlNode? _above(HtmlNode node, int levels) {
+    HtmlNode? n = node;
+    for (var i = 0; i < levels && n != null; i++) {
+      n = n.parent;
+    }
+    return n;
+  }
+
+  /// What [e] is called, without the number some sites give each block of
+  /// an article ("html_0", "html_1").
+  static String _blockName(HtmlNode? e) => (e?.attr('class') ?? '').trim().replaceAll(_blockNumber, '');
+  static final _blockNumber = RegExp(r'[-_]\d+(?=\s|$)');
 
   /// The tags from [ancestor] down to [node].
   static String _pathBelow(HtmlNode ancestor, HtmlNode node) {
@@ -653,7 +754,7 @@ double _nameFactor(HtmlNode e) {
   var f = 1.0;
   if (_isJunk(e)) f *= 0.2;
   if (_nameWords(e).any(_goodWords.contains)) f *= 1.3;
-  if (e.tag == 'article' || (e.attr('itemprop') ?? '').contains('articleBody')) f *= 1.3;
+  if (e.tag == 'article' || _isMarkedBody(e)) f *= 1.3;
   if (e.tag == 'main' || e.attr('role') == 'main') f *= 1.1;
   return f;
 }
@@ -717,7 +818,42 @@ void _tidy(HtmlNode root, _Meta meta, {HtmlNode? keep}) {
     stats.subtract(e);
     e.remove();
   }
+  _boldHeadings(root);
   _dropBareHeadings(root);
+}
+
+/// Headings some sites write as a line in bold with nothing else in it, made
+/// headings, so they look like one and a long article has its chapters. Two
+/// at the least, in an article with none of its own: a single bold line is
+/// as likely a notice.
+void _boldHeadings(HtmlNode root) {
+  if (root.elements.any((e) => _headingTags.contains(e.tag))) return;
+  final found = <HtmlNode>[];
+  final all = root.elements.where((e) => e.tag == 'p').toList();
+  for (var i = 0; i + 1 < all.length; i++) {
+    final p = all[i];
+    final raw = _clean(p.textContent);
+    if (raw.length < 3 || raw.length > 120 || !_word.hasMatch(raw) || _isByline(raw)) continue;
+    if (RegExp(r'[.,:;!…]["”’»)]*$').hasMatch(raw)) continue;
+    if (p.elements.any((e) => e.tag == 'img' || e.tag == 'br')) continue;
+    if (const {'li', 'td', 'th', 'blockquote', 'figcaption', 'figure'}.contains(p.parent?.tag)) continue;
+    final bold = p.elements
+        .where((e) => (e.tag == 'b' || e.tag == 'strong') && !e.elements.any((d) => d.tag == 'b' || d.tag == 'strong'))
+        .fold<int>(0, (n, e) => n + _norm(e.textContent).length);
+    if (bold < _norm(raw).length) continue;
+    // A heading heads something: a paragraph, not another bold line.
+    if (countWords(all[i + 1].textContent) < 15) continue;
+    found.add(p);
+  }
+  if (found.length < 2) return;
+  for (final p in found) {
+    final parent = p.parent;
+    if (parent == null) continue;
+    final h = HtmlNode.element('h2')..append(HtmlNode.text(_clean(p.textContent)));
+    h.parent = parent;
+    parent.children[parent.children.indexOf(p)] = h;
+    p.parent = null;
+  }
 }
 
 /// Lists at an article's end that nobody listens to: Wikipedia's See also,
@@ -791,12 +927,33 @@ bool _drop(HtmlNode e, _Stats stats, String? byline) {
     if (len < 120 && (_isByline(raw) || (byline != null && _norm(raw) == byline))) return true;
     if (len < 120 && _nameWords(e).any(_creditWords.contains) && !_holdsProse(e)) return true;
   }
-  if (stats.linkDensity(e) > 0.5 && _linkBlocks.contains(e.tag)) return true;
+  if (stats.linkDensity(e) > 0.5 && _linkBlocks.contains(e.tag) && !(e.tag == 'p' && _saysMore(e))) return true;
   if (e.tag == 'figure' && !e.elements.any((d) => d.tag == 'figcaption' || d.tag == 'img')) return true;
   // A table of data (an infobox) is not read; one laid out to hold the
   // page's text is read for its text.
   if (e.tag == 'table' && !_holdsText(e)) return true;
   return len < 25 && _wrappers.contains(e.tag) && !e.elements.any((d) => _textBlocks.contains(d.tag));
+}
+
+/// Whether paragraph [e] is a sentence with long links in it, not a link
+/// with a word or two before it ("Read more: …"). One that names its sources
+/// can be mostly links, and went, with the heading over it.
+bool _saysMore(HtmlNode e) {
+  final own = StringBuffer();
+  void walk(HtmlNode n) {
+    for (final c in n.children) {
+      if (c.isText) {
+        own.write(c.text);
+      } else if (c.tag == 'a' && c.attrs.containsKey('href')) {
+        own.write(' ');
+      } else {
+        walk(c);
+      }
+    }
+  }
+
+  walk(e);
+  return countWords(own.toString()) >= 6;
 }
 
 final _word = RegExp(r'\p{L}{2,}', unicode: true);
@@ -940,13 +1097,14 @@ void dropBareLinks(HtmlNode root) {
   return (text: out.join('\n').trim(), source: pages.length == 1 ? pages.values.single : null);
 }
 
-/// The picture a page is shared with and the site's icons, for words pasted
-/// from it: its text is not read.
-({Uri? picture, List<Uri> icons}) pagePictures(String html, Uri url) {
+/// The pictures a page offers for its article, the best first, and the
+/// site's icons, for words that came from it without either: its text is
+/// not read.
+({List<Uri> pictures, List<Uri> icons}) pagePictures(String html, Uri url) {
   final doc = parseHtml(html);
   final base = canonicalArticleUrl(doc, url);
   return (
-    picture: _leadPicture(HtmlNode.element('article'), _Meta.read(doc, url, null), base),
+    pictures: _leadPictures(HtmlNode.element('article'), _Meta.read(doc, url, null), base, _shownPictures(doc, base)),
     icons: articleIcons(doc, base),
   );
 }
@@ -1043,7 +1201,7 @@ String? _fromHeadline(HtmlNode doc) {
 /// meta tags, schema.org data) and, failing that, its body.
 class _Meta {
   _Meta._(this.title, this.byline, this.site, this.published, this.bylineNodes,
-      this.language, this.wordCount, this.articleBody, this.picture);
+      this.language, this.wordCount, this.articleBody, this.pictures);
 
   final String title;
   final String? byline;
@@ -1056,8 +1214,8 @@ class _Meta {
   final int? wordCount;
   final String? articleBody;
 
-  /// The address of the picture the page is shared with.
-  final String? picture;
+  /// The addresses of the pictures the page is shared with, the best first.
+  final List<String> pictures;
 
   static _Meta read(HtmlNode doc, Uri url, String? fallbackTitle) {
     final metas = <String, String>{};
@@ -1162,8 +1320,15 @@ class _Meta {
       article['inLanguage'] is String ? article['inLanguage'] as String : htmlLanguage,
       (article['wordCount'] is num ? (article['wordCount'] as num).toInt() : int.tryParse('${article['wordCount'] ?? ''}')),
       article['articleBody'] is String ? article['articleBody'] as String : null,
-      _firstText([metas['og:image:secure_url'], metas['og:image'], metas['og:image:url'], metas['twitter:image'],
-        metas['twitter:image:src'], _ldPicture(article['image'])]),
+      [
+        for (final p in [
+          metas['og:image:secure_url'], metas['og:image'], metas['og:image:url'], metas['twitter:image'],
+          metas['twitter:image:src'], _ldPicture(article['image']), _ldPicture(article['thumbnailUrl']),
+          for (final e in doc.elements)
+            if (e.tag == 'link' && (e.attr('rel') ?? '').toLowerCase() == 'image_src') e.attr('href'),
+        ])
+          if (p != null && _clean(p).isNotEmpty) _clean(p),
+      ],
     );
   }
 }
