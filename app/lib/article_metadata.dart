@@ -14,6 +14,7 @@ import 'local_article_model.dart';
 import 'organise.dart' show distinctTags;
 import 'prefs.dart';
 import 'safe_file.dart';
+import 'title_names.dart';
 import 'voices.dart' show languageName;
 
 /// Seed labels cover common article subjects and academic reading. Existing
@@ -577,7 +578,11 @@ class ArticleMetadataJobs extends ChangeNotifier {
           ..clear()
           ..addAll(next);
       }
-      if (!_cancelled && draft != null) await _apply(store, entry, draft);
+      if (!_cancelled && draft != null) {
+        // One that lost the names in the article's own is no better than it.
+        await _apply(store, entry,
+            keepsNames(title, draft.title, text) ? draft : ArticleDraft(title, draft.summary, draft.tags));
+      }
     } on Object catch (e) {
       if (!_cancelled) {
         failedId = entry.id;
