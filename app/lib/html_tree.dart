@@ -111,7 +111,8 @@ const _headings = {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'};
 
 /// Where a search for an open element stops: past these it is not "in
 /// scope" (an outer paragraph is not ended from inside a table cell).
-const _scope = {'html', 'table', 'td', 'th', 'caption', 'marquee', 'object', 'template', 'applet', 'button'};
+const _scope = {'html', 'table', 'td', 'th', 'caption', 'marquee', 'object', 'template', 'applet'};
+const _pScope = {..._scope, 'button'};
 const _listScope = {..._scope, 'ol', 'ul'};
 const _dlScope = {..._scope, 'dl'};
 const _rowScope = {'tr', 'table', 'tbody', 'thead', 'tfoot', 'html', 'template'};
@@ -120,6 +121,13 @@ const _tableScope = {'table', 'html', 'template'};
 /// Open elements deeper than this are not nested further (a page of a
 /// thousand unclosed tags stays a tree that can be walked).
 const _maxDepth = 400;
+
+/// What a page's head can hold: anything else starts its body, whether or
+/// not the head was closed.
+const _inHead = {
+  'html', 'head', 'base', 'basefont', 'bgsound', 'link', 'meta', 'title', 'noscript', 'noframes', 'script', 'style',
+  'template',
+};
 
 final _rawEnd = {
   for (final t in _rawTags) t: RegExp('</$t[\\s/>]', caseSensitive: false),
@@ -157,8 +165,14 @@ HtmlNode parseHtml(String html) {
     return false;
   }
 
+  final seen = <String>{};
+
   HtmlNode open(String name, Map<String, String> attrs, bool selfClosing) {
-    if (_closesP.contains(name)) closeOpen('p', _scope);
+    // A page put together from others says <html>, <head> and <body> again:
+    // browsers pass over them.
+    if ((name == 'html' || name == 'head' || name == 'body') && !seen.add(name)) return HtmlNode.element(name, attrs);
+    if (!_inHead.contains(name)) closeOpen('head', const {'template'});
+    if (_closesP.contains(name)) closeOpen('p', _pScope);
     if (name == 'li') {
       closeOpen('li', _listScope);
     } else if (name == 'dt' || name == 'dd') {
@@ -200,7 +214,7 @@ HtmlNode parseHtml(String html) {
     } else if (name == 'li') {
       boundaries = _listScope;
     } else {
-      boundaries = _scope;
+      boundaries = name == 'p' ? _pScope : _scope;
     }
     closeOpen(name, boundaries);
   }

@@ -751,11 +751,13 @@ class ArticleMetadataJobs extends ChangeNotifier {
       }
       if (!_cancelled && draft != null) {
         // One that lost the names in the article's own is no better than it.
-        // Short words get a title only: they say the rest themselves.
+        // Short words get a title only: they say the rest themselves. A
+        // title in place of the article's own is to keep its names; one
+        // under it need not.
         await _apply(
           store,
           entry,
-          ArticleDraft(keepsNames(title, draft.title, text) ? draft.title : title, long ? draft.summary : '', tags ?? draft.tags),
+          ArticleDraft(!pasted || keepsNames(title, draft.title, text) ? draft.title : title, long ? draft.summary : '', tags ?? draft.tags),
           name: pasted,
         );
         final headed = headedParts(parts, headings);
@@ -798,20 +800,42 @@ class ArticleMetadataJobs extends ChangeNotifier {
   }
 
   /// [draft] kept, its tags put on the book and, with [name], its title
-  /// given to it, unless the reader has named it. Without, an article called
-  /// by an earlier suggestion goes back to its own title.
+  /// given to it, unless the reader has named it. Without, the title is only
+  /// shown under the article's own (see [subtitleOf]), and one called by an
+  /// earlier suggestion goes back to its own.
   Future<void> _apply(LibraryStore store, LibraryEntry entry, ArticleDraft draft, {required bool name}) async {
     final before = await read(store, entry.id);
     // As it is now: it may have been renamed in the minutes this took.
     final now = (await store.index(all: true)).entries.where((e) => e.id == entry.id).firstOrNull ?? entry;
     final takes = takesTitle(now, before);
     await _applyTags(store, entry, draft.tags);
-    await save(store, entry.id, ArticleDraft(name ? draft.title : '', draft.summary, draft.tags, titled: name));
+    await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, titled: name));
     // Its own title is kept beside it, to go back to with Rename.
     if (name && takes) {
       await store.renameBook(entry.id, draft.title);
     } else if (!name && now.isRenamed && (before?.titled ?? false) && takes) {
       await store.renameBook(entry.id, now.ownTitle!);
+    }
+  }
+
+  /// The title suggested with the summary, to stand under [entry]'s own;
+  /// null when there is none, or it says the same.
+  static String? subtitleOf(LibraryEntry entry, ArticleDraft? draft) {
+    String plain(String s) => s.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim().toLowerCase();
+    final title = draft?.title.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+    return title.isEmpty || plain(title) == plain(entry.title) ? null : title;
+  }
+
+  /// Articles read from a link that go by a suggested title, from when all
+  /// did: called by their own again, the suggestion under it.
+  Future<void> titlesUnder(LibraryStore store) async {
+    if (store.readOnly || RestoreGate.shut) return;
+    for (final entry in (await store.index(all: true)).entries) {
+      if (!entry.isRenamed || activeId == entry.id) continue;
+      final draft = await read(store, entry.id);
+      if (draft == null || !draft.titled || !takesTitle(entry, draft) || store.isPasted(entry)) continue;
+      await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags));
+      await store.renameBook(entry.id, entry.ownTitle);
     }
   }
 

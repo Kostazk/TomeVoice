@@ -849,7 +849,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           const SizedBox(height: Gap.s),
                           SwitchRow(
                             title: 'Tag and summarise articles',
-                            subtitle: 'Tags for all, a summary for long ones and a title for pasted text, written on '
+                            subtitle: 'Tags for all, a summary and a second title for long ones, a title for pasted text: written on '
                                 'the phone once its models are downloaded (from any article’s page)',
                             value: _prefs.articleSummaries,
                             padding: EdgeInsets.zero,

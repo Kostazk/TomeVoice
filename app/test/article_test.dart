@@ -125,6 +125,66 @@ void main() {
       expect(a.images, isNotEmpty);
     });
 
+    test('in blocks whose names mean something else elsewhere', () {
+      final body = [for (final n in ['One', 'Two', 'Three', 'Four']) para(n)].join();
+      const beside = '<div class="sidebar"><p>Our picks for the week, chosen by hand for you.</p></div>';
+      for (final page in [
+        // Elementor's.
+        '<div class="elementor-element elementor-widget elementor-widget-theme-post-content">'
+            '<div class="elementor-widget-container">$body</div></div>',
+        '<div class="content-sidebar-wrap"><main>$body</main>$beside</div>',
+        '<article class="newsletter-post post">$body</article>',
+        '<article class="node node--promoted">$body</article>',
+        '<header class="rich-text">$body</header>',
+        [for (final n in ['One', 'Two', 'Three', 'Four']) '<div class="articleWidgetHTML_root">${para(n)}</div>'].join(),
+      ]) {
+        final a = read('<div id="page">$page</div>');
+        whole(a, ['One', 'Two', 'Three', 'Four']);
+        expect(a.text, isNot(contains('Our picks')), reason: page.substring(0, 40));
+      }
+    });
+
+    test('and not what readers wrote under it, longer than it', () {
+      final a = read('<div id="page"><div class="post">${para('One')}${para('Two')}</div>'
+          '<div class="comments"><div class="thread">${[for (var i = 0; i < 12; i++) para('Reader $i')].join()}</div></div></div>');
+      whole(a, ['One', 'Two']);
+      expect(a.text, isNot(contains('Reader 3')));
+    });
+
+    test('with only line breaks between its paragraphs', () {
+      final lines = [for (final n in ['One', 'Two', 'Three']) '$n goes on for long enough to be told from a line of the menu. ' * 4];
+      final a = read('<div class="text">${lines.join('<br><br>')}<div class="slot"></div></div>'
+          '<div class="more"><p>A few words on another story here.</p></div>');
+      expect([for (final l in a.text.split('\n')) l.split(' ').first], ['One', 'Two', 'Three']);
+      expect(a.text, isNot(contains('another story')));
+    });
+
+    test('with parts a script puts in their place', () {
+      final a = read('<article>${para('One')}<template id="B:1"></template>${para('Three')}</article>'
+          '<div hidden id="S:1">${para('Two')}</div><div hidden>${para('Secret')}</div>');
+      whole(a, ['One', 'Two', 'Three']);
+      expect(a.text.indexOf('Two'), lessThan(a.text.indexOf('Three')));
+      expect(a.text, isNot(contains('Secret')));
+    });
+
+    test('once, when the page has it for phones and for wide screens', () {
+      final body = [for (final n in ['One', 'Two', 'Three']) para(n)].join();
+      final a = read('<div><div class="wide"><div><div><div>$body</div></div></div></div>'
+          '<section class="small"><div><div><div><div>$body</div></div></div></div></section></div>');
+      whole(a, ['One', 'Three']);
+      expect('One'.allMatches(a.text).length, 'One'.allMatches(read('<div>$body</div>').text).length);
+    });
+
+    test('and its headings, for its preview', () {
+      final said = 'Rice grows in water that is still and warm, and the farmers wait for it to ripen in the sun. ' * 4;
+      final a = extractArticle(
+        '<html><head><title>On rice</title></head><body><article><h1>On rice</h1><p>$said</p>'
+        '<h2>The <em>first</em> field &amp; after</h2><p>$said</p><h3>Water</h3><p>$said</p></article></body></html>',
+        url: Uri.parse('https://example.com/rice'),
+      );
+      expect(a.headings, ['The first field & after', 'Water']);
+    });
+
     test('with lines in bold for headings', () {
       final a = read('<article>${para('One')}<p><strong>The first year</strong></p>${para('Two')}'
           '<p><b>What came after?</b></p>${para('Three')}<p><strong>This is a whole sentence in bold.</strong></p>${para('Four')}</article>');
@@ -174,6 +234,12 @@ void main() {
     expect(fullerArticle(full, short), same(full));
     expect(fullerArticle(short, null), same(short));
     expect(fullerArticle(null, full), same(full));
+    // A short article, and a long list of the site's other ones.
+    final brief = extractArticle(
+      '<html><head><title>Rice</title></head><body><article><p>${[for (var i = 0; i < 130; i++) 'rice$i'].join(' ')}.</p></article></body></html>',
+      url: Uri.parse('https://example.com/rice'),
+    );
+    expect(fullerArticle(brief, full), same(brief));
     expect(fullerArticle(null, of(60)), isNull);
   });
 
@@ -519,6 +585,19 @@ void main() {
   });
 
   group('parser', () {
+    test('passes over a second <html>, <head> and <body>, and ends a head left open', () {
+      final doc = parseHtml('<html><head><title>T</title><html><head></head><body><div id="a">One</div><body><p>Two</p>');
+      final body = doc.elements.firstWhere((e) => e.tag == 'body');
+      expect([for (final e in doc.elements) e.tag], ['html', 'head', 'title', 'body', 'div', 'p']);
+      expect(body.textContent, 'OneTwo');
+      expect(parseHtml('<head><title>T</title><div>One</div>').elements.firstWhere((e) => e.tag == 'div').parent!.tag, isNot('head'));
+    });
+
+    test('ends a block round a button left open', () {
+      final doc = parseHtml('<ul><li><button>Menu</li></ul><p>Text</p>');
+      expect(doc.elements.firstWhere((e) => e.tag == 'p').parent!.tag, isNot('button'));
+    });
+
     String texts(HtmlNode n) => n.descendants.where((d) => d.isText).map((d) => d.text.trim()).where((t) => t.isNotEmpty).join('|');
 
     test('it closes what pages leave open', () {

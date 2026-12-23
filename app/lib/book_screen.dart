@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'ai/memory/memory_section.dart';
+import 'article_metadata.dart';
 import 'article_metadata_section.dart';
 import 'local_article_model.dart';
 import 'book_actions.dart';
@@ -93,8 +94,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _store.placeChanges.addListener(_placeSaved);
     _catalog.addListener(_rebuild);
     ListeningPrefs.revision.addListener(_rebuild);
+    ArticleMetadataJobs.instance.addListener(_readSummary);
     unawaited(_catalog.ensureLoaded());
     unawaited(_load());
+    unawaited(_readSummary());
   }
 
   @override
@@ -103,12 +106,23 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _store.placeChanges.removeListener(_placeSaved);
     _catalog.removeListener(_rebuild);
     ListeningPrefs.revision.removeListener(_rebuild);
+    ArticleMetadataJobs.instance.removeListener(_readSummary);
     _scroll.dispose();
     super.dispose();
   }
 
   void _rebuild() {
     if (mounted) setState(() {});
+  }
+
+  /// What was written with the article's summary, for the title suggested in
+  /// it (under the article's own).
+  ArticleDraft? _summary;
+
+  Future<void> _readSummary() async {
+    if (!localArticleBuild) return;
+    final got = await ArticleMetadataJobs.instance.read(_store, _entry.id);
+    if (mounted && got?.title != _summary?.title) setState(() => _summary = got);
   }
 
   Future<void> _load() async {
@@ -698,6 +712,13 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                   style: Skin.title(context, size: 25).copyWith(height: 1.12)),
+              if (ArticleMetadataJobs.subtitleOf(e, _summary) case final subtitle?) ...[
+                const SizedBox(height: Gap.xs),
+                Text(subtitle,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: Skin.ui(size: 15.5, weight: FontWeight.w500, color: Skin.inkOn(context)).copyWith(height: 1.3)),
+              ],
               if (e.authorLine.isNotEmpty) ...[
                 const SizedBox(height: Gap.xs),
                 Text(e.authorLine,

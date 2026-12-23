@@ -1969,10 +1969,11 @@ class LibraryStore {
     }
   }
 
-  /// Whether [entry] was (one from before it was noted, if plain text).
+  /// Whether [entry] was: noted, or from no site and called by a first line
+  /// cut short (one from before it was noted).
   bool isPasted(LibraryEntry entry) =>
       File('${bookDir(entry.id)}/pasted').existsSync() ||
-      (entry.source == SourceKind.text && entry.sourcePath?.endsWith('.txt') == true && (entry.ownTitle ?? entry.title).endsWith('…'));
+      (entry.site == null && (entry.ownTitle ?? entry.title).endsWith('…'));
 
   /// The names written for the parts of article [id], which came with no
   /// chapters: kept beside it, waiting until it can be cut by them (see

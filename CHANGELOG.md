@@ -26,10 +26,18 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   named by the summary model, in the same reading as its summary; the names are not read aloud.
 
 - **Tags for every article, by themselves.** A small model (563 MB) picks them on the phone in
-  seconds. Long articles also get a summary, and pasted text a clearer title, from the larger one;
-  a title that would lose the names in the text's own is not used, and a name you gave it stays.
-  Some phones pause this with the screen off until TomeVoice is allowed in Settings, under Keep
-  reading with the screen off. It can be turned off there too.
+  seconds. Long articles also get a summary from the larger one, with a title that says more shown
+  under their own. Pasted text, which has only its first line, is called by the suggested title,
+  unless you named it. Some phones pause this with the screen off until TomeVoice is allowed in
+  Settings, under Keep reading with the screen off. It can be turned off there too.
+
+- **An article's headings in its preview**, before it is saved.
+
+- **Fewer articles missed or cut short.** Tried on 1,050 web pages whose text is known, the reader
+  no longer throws out articles for the names some sites give their blocks (Elementor's "widget",
+  "content-sidebar", "newsletter-post"), and reads pages that send parts late, separate paragraphs
+  with line breaks, or are split into many blocks. The second reading is taken only when it is the
+  same article with more of it, not a list of the site's latest.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.
 
