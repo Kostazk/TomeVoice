@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
@@ -427,23 +428,83 @@ List<ArticlePart> headedParts(List<ArticlePart> parts, List<String> headings) {
   ];
 }
 
+/// How far the summary of an article is: kept beside it after each part of
+/// it is read, and gone with the last. A long one takes minutes, and a
+/// phone that sleeps or closes the app over it is to cost one part, not all.
+class ArticleProgress {
+  const ArticleProgress({
+    required this.of,
+    this.tags,
+    this.readings = 0,
+    this.summaries = const [],
+    this.headings = const [],
+    this.draft,
+  });
+
+  /// The words it is of (see [ArticleMetadataJobs]): others begin again.
+  final String of;
+
+  /// Chosen by the small model; null when the summary is to bring them.
+  final List<String>? tags;
+
+  /// How many parts it is read in, and what was written for each so far.
+  final int readings;
+  final List<String> summaries;
+  final List<String> headings;
+
+  /// What the last of them gave.
+  final ArticleDraft? draft;
+
+  Map<String, Object?> toJson() => {
+        'of': of,
+        if (tags != null) 'tags': tags,
+        'readings': readings,
+        'summaries': summaries,
+        'headings': headings,
+        if (draft != null) 'draft': draft!.toJson(),
+      };
+
+  static ArticleProgress fromJson(Map<String, dynamic> json) => ArticleProgress(
+        of: json['of'] as String,
+        tags: (json['tags'] as List?)?.cast<String>().toList(),
+        readings: (json['readings'] as num).toInt(),
+        summaries: (json['summaries'] as List).cast<String>().toList(),
+        headings: (json['headings'] as List).cast<String>().toList(),
+        draft: json['draft'] == null ? null : ArticleDraft.fromJson(Map<String, dynamic>.from(json['draft'] as Map)),
+      );
+}
+
 /// One job at a time, independent of the screen that launched it. The model
-/// is released after each job. Drafts are stored with their source book. A
-/// new article waits its turn in a list kept with the library, so one the
-/// app was closed on is written at the next start.
+/// is released after each job. Drafts are stored with their source book. An
+/// article waits its turn in a list kept with the library, so one the app
+/// was closed on goes on at the next start, from the part it was at.
 class ArticleMetadataJobs extends ChangeNotifier {
-  ArticleMetadataJobs._();
+  ArticleMetadataJobs._() : _stand = null;
+
+  /// One of a test's own, [_stand] opening what stands in for the models.
+  @visibleForTesting
+  ArticleMetadataJobs.forTests(this._stand);
+
   static final instance = ArticleMetadataJobs._();
+
+  final Future<ArticleModelSession> Function({required bool tags})? _stand;
   String? activeId;
   String? failedId;
   String? error;
   String phase = '';
   bool _cancelled = false;
-  LocalArticleSession? _session;
+  ArticleModelSession? _session;
 
-  /// Articles waiting for a summary, by id, with how often each was begun:
-  /// one that never ends (the phone closing the app over it) is let go.
+  /// The model went while it was asked (the phone slept, or closed it).
+  LocalModelGone? _gone;
+
+  /// Articles waiting for a summary, by id, with how often each was begun
+  /// since it last got any further: one that never does is let go.
   final _waiting = <String, int>{};
+
+  /// Those of them their reader asked for: long enough or not, and in place
+  /// of a summary they have.
+  final _byHand = <String>{};
   bool _read = false;
   bool _pumping = false;
   static const _tries = 3;
@@ -495,7 +556,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
     try {
       final raw = jsonDecode(await _queueFile(store).readAsString());
       for (final e in (raw as Map).entries) {
-        _waiting.putIfAbsent('${e.key}', () => (e.value as num).toInt());
+        final kept = e.value;
+        if (kept is Map) _byHand.add('${e.key}');
+        _waiting.putIfAbsent('${e.key}', () => ((kept is Map ? kept['begun'] : kept) as num).toInt());
       }
     } on Object {
       // None kept.
@@ -504,13 +567,22 @@ class ArticleMetadataJobs extends ChangeNotifier {
 
   Future<void> _keepQueue(LibraryStore store) async {
     try {
-      await writeSafely(_queueFile(store), jsonEncode(_waiting));
+      await writeSafely(
+        _queueFile(store),
+        jsonEncode({
+          for (final e in _waiting.entries) e.key: _byHand.contains(e.key) ? {'begun': e.value, 'byHand': true} : e.value,
+        }),
+      );
     } on Object {
       // Asked for again from the article's page.
     }
   }
 
+  Future<ArticleModelSession> _open(LocalArticleModel model) =>
+      _stand?.call(tags: model == LocalArticleModel.tags) ?? model.open();
+
   Future<bool> _has(LocalArticleModel model) async {
+    if (_stand != null) return true;
     if (!localArticleBuild) return false;
     try {
       await model.initialise();
@@ -547,6 +619,30 @@ class ArticleMetadataJobs extends ChangeNotifier {
     await _pump(store);
   }
 
+  /// [entry]'s summary, asked for by its reader: before any that wait, and
+  /// over the one it has. It waits with them, so one the phone stops goes on.
+  Future<void> summarise(LibraryStore store, LibraryEntry entry) async {
+    if (RestoreGate.shut || store.readOnly) {
+      failedId = entry.id;
+      error = const RestoreInProgress().toString();
+      notifyListeners();
+      return;
+    }
+    await _readQueue(store);
+    final others = {..._waiting}..remove(entry.id);
+    _waiting
+      ..clear()
+      ..[entry.id] = 0
+      ..addAll(others);
+    _byHand.add(entry.id);
+    _onHold = false;
+    failedId = null;
+    error = null;
+    await _keepQueue(store);
+    notifyListeners();
+    await _pump(store);
+  }
+
   /// The summaries still waiting from before the app was last closed.
   Future<void> resume(LibraryStore store) async {
     _onHold = false;
@@ -558,48 +654,119 @@ class ArticleMetadataJobs extends ChangeNotifier {
   Future<void> _pump(LibraryStore store) async {
     if (_pumping || activeId != null) return;
     _pumping = true;
+    var stopped = 0;
+    bool goesOn() => activeId == null && !_onHold && !store.readOnly && !RestoreGate.shut;
     try {
-      while (_waiting.isNotEmpty && activeId == null && !_onHold && !store.readOnly && !RestoreGate.shut) {
-        final id = _waiting.keys.first;
-        final begun = _waiting[id]!;
-        final entry = (await store.index()).entries.where((e) => e.id == id).firstOrNull;
-        // One with its tags alone was stopped before its summary.
-        if (entry == null || begun >= _tries || ((await read(store, id))?.summary.isNotEmpty ?? false)) {
-          _waiting.remove(id);
+      do {
+        while (_waiting.isNotEmpty && goesOn()) {
+          final id = _waiting.keys.first;
+          final begun = _waiting[id]!;
+          final entry = (await store.index()).entries.where((e) => e.id == id).firstOrNull;
+          final byHand = _byHand.contains(id);
+          // One with its tags alone was stopped before its summary.
+          if (entry == null || begun >= _tries || (!byHand && ((await read(store, id))?.summary.isNotEmpty ?? false))) {
+            await _leave(store, id);
+            continue;
+          }
+          _waiting[id] = begun + 1;
           await _keepQueue(store);
-          continue;
+          _gone = null;
+          try {
+            await _generate(store, entry, await store.loadLayout(id), byHand: byHand);
+          } on Object {
+            // Its text could not be read: nothing to summarise.
+          }
+          if (_onHold) {
+            // Begun, but not its own fault it did not end.
+            _waiting[id] = math.max(0, (_waiting[id] ?? 1) - 1);
+            await _keepQueue(store);
+            break;
+          }
+          if (_gone case final gone?) {
+            if ((_waiting[id] ?? _tries) < _tries) {
+              await _backInFront();
+              continue;
+            }
+            failedId = id;
+            error = '$gone';
+          }
+          await _leave(store, id);
         }
-        _waiting[id] = begun + 1;
-        await _keepQueue(store);
-        try {
-          await generate(store, entry, await store.loadLayout(id));
-        } on Object {
-          // Its text could not be read: nothing to summarise.
+        while (_untagged.isNotEmpty && _waiting.isEmpty && goesOn()) {
+          final id = _untagged.first;
+          _untagged.remove(id);
+          final entry = (await store.index()).entries.where((e) => e.id == id).firstOrNull;
+          if (entry == null) continue;
+          _gone = null;
+          try {
+            await _generate(store, entry, await store.loadLayout(id), tagsOnly: true);
+          } on Object {
+            // Its text could not be read.
+          }
+          if (_gone != null) {
+            _untagged.add(id);
+            if (++stopped >= _tries) break;
+            await _backInFront();
+          }
         }
-        if (_onHold) {
-          // Begun, but not its own fault it did not end.
-          _waiting[id] = begun;
-          await _keepQueue(store);
-          break;
-        }
-        _waiting.remove(id);
-        await _keepQueue(store);
-      }
-      while (_untagged.isNotEmpty && _waiting.isEmpty && activeId == null && !_onHold && !store.readOnly && !RestoreGate.shut) {
-        final id = _untagged.first;
-        _untagged.remove(id);
-        final entry = (await store.index()).entries.where((e) => e.id == id).firstOrNull;
-        if (entry == null) continue;
-        try {
-          await generate(store, entry, await store.loadLayout(id), tagsOnly: true);
-        } on Object {
-          // Its text could not be read.
-        }
-      }
+        // One added while the tags were caught up on.
+      } while (_waiting.isNotEmpty && goesOn());
     } finally {
       _pumping = false;
       if (activeId == null) LongJobs.instance.end(_keepKey);
       notifyListeners();
+    }
+  }
+
+  /// [id] is done with, written or not.
+  Future<void> _leave(LibraryStore store, String id) async {
+    _waiting.remove(id);
+    _byHand.remove(id);
+    await _keepQueue(store);
+  }
+
+  /// TomeVoice next in front (now, if it is): with it away, the phone would
+  /// only stop the model again.
+  Future<void> _backInFront() {
+    LongJobs.instance.end(_keepKey);
+    final back = Completer<void>();
+    LongJobs.instance.whenInFront(back.complete);
+    return back.future;
+  }
+
+  File _progressFile(LibraryStore store, String id) => File('${store.bookDir(id)}/article-progress.json');
+
+  Future<ArticleProgress?> _progress(LibraryStore store, String id, String of) async {
+    try {
+      final raw = jsonDecode(await _progressFile(store, id).readAsString());
+      final kept = ArticleProgress.fromJson(Map<String, dynamic>.from(raw as Map));
+      return kept.of == of ? kept : null;
+    } on Object {
+      return null; // None kept.
+    }
+  }
+
+  Future<void> _keepProgress(LibraryStore store, String id, ArticleProgress progress) async {
+    try {
+      // Not for an article removed while it was read.
+      if (await Directory(store.bookDir(id)).exists()) {
+        await writeSafely(_progressFile(store, id), jsonEncode(progress.toJson()));
+      }
+    } on Object {
+      return; // Read again from its start, if it comes to that.
+    }
+    // It got further: however often it was begun before, it will end.
+    if (progress.summaries.isNotEmpty && _waiting.containsKey(id)) {
+      _waiting[id] = 1;
+      await _keepQueue(store);
+    }
+  }
+
+  Future<void> _forgetProgress(LibraryStore store, String id) async {
+    try {
+      await _progressFile(store, id).delete();
+    } on Object {
+      // None there.
     }
   }
 
@@ -631,8 +798,8 @@ class ArticleMetadataJobs extends ChangeNotifier {
   /// names for its parts when it has no headings), and a title if its words
   /// were pasted, their first line being all they are called by. The tags
   /// are kept as soon as they are there: they take seconds, the rest
-  /// minutes, and another model.
-  Future<void> generate(
+  /// minutes, and another model. Goes on from where it was stopped.
+  Future<void> _generate(
     LibraryStore store,
     LibraryEntry entry,
     ReadingLayout layout, {
@@ -645,7 +812,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
     error = null;
     _cancelled = false;
     phase = 'Loading the local model…';
-    LongJobs.instance.begin(_keepJob(store), hint: !_pumping);
+    LongJobs.instance.begin(_keepJob(store), hint: byHand);
     notifyListeners();
     try {
       final text = articleMetadataText(layout);
@@ -659,10 +826,12 @@ class ArticleMetadataJobs extends ChangeNotifier {
       final summarises = await _has(LocalArticleModel.summaries);
       final pasted = store.isPasted(entry);
       final long = byHand || entry.wordCount >= articleSummaryWords;
-      List<String>? tags;
-      if (await _has(LocalArticleModel.tags) || !(summarises && long)) {
-        final model = LocalArticleModel.tags.ready ? LocalArticleModel.tags : LocalArticleModel.summaries;
-        final session = await model.open();
+      final of = '${long ? 'long' : 'short'} ${sha256.convert(utf8.encode(text))}';
+      final before = tagsOnly ? null : await _progress(store, entry.id, of);
+      var tags = before?.tags;
+      final tagger = await _has(LocalArticleModel.tags);
+      if (tags == null && (tagger || !(summarises && long))) {
+        final session = await _open(tagger ? LocalArticleModel.tags : LocalArticleModel.summaries);
         _session = session;
         if (_cancelled) return;
         phase = 'Choosing tags…';
@@ -674,13 +843,16 @@ class ArticleMetadataJobs extends ChangeNotifier {
         await _applyTags(store, entry, tags);
         await session.close();
         _session = null;
+        if (!tagsOnly && summarises && (long || pasted)) {
+          await _keepProgress(store, entry.id, ArticleProgress(of: of, tags: tags));
+        }
       }
       if (tagsOnly || !summarises || !(long || pasted)) return;
       phase = 'Loading the local model…';
       notifyListeners();
       // Chosen already: not asked for again with the summary.
       final labels = tags == null ? choices : const <String>[];
-      final session = await LocalArticleModel.summaries.open();
+      final session = await _open(LocalArticleModel.summaries);
       _session = session;
       if (_cancelled) return;
       final code = articleLanguage(
@@ -700,10 +872,11 @@ class ArticleMetadataJobs extends ChangeNotifier {
           : articleParts(layout.book, article: isArticleBook(layout.book));
       final marked = parts.isEmpty ? null : await _readings(session, articlePartTexts(layout.book, parts));
       final readings = marked ?? [for (final t in await _split(session, text)) (text: t, first: 0, last: 0)];
-      final headings = <String>[];
-      final summaries = <String>[];
-      ArticleDraft? draft;
-      for (var i = 0; i < readings.length; i++) {
+      final done = before != null && before.readings == readings.length ? before : null;
+      final headings = <String>[...?done?.headings];
+      final summaries = <String>[...?done?.summaries];
+      var draft = done?.draft;
+      for (var i = summaries.length; i < readings.length; i++) {
         if (_cancelled) return;
         final now = readings[i];
         final heads = now.first == 0 ? 0 : now.last - now.first + 1;
@@ -723,6 +896,18 @@ class ArticleMetadataJobs extends ChangeNotifier {
         );
         headings.addAll(draft.headings);
         summaries.add(draft.summary);
+        await _keepProgress(
+          store,
+          entry.id,
+          ArticleProgress(
+            of: of,
+            tags: tags,
+            readings: readings.length,
+            summaries: summaries,
+            headings: headings,
+            draft: draft,
+          ),
+        );
       }
       while (summaries.length > 1) {
         if (_cancelled) return;
@@ -766,7 +951,10 @@ class ArticleMetadataJobs extends ChangeNotifier {
           await store.keepArticleParts(entry.id, headed);
           await takeArticleParts(store, entry.id);
         }
+        await _forgetProgress(store, entry.id);
       }
+    } on LocalModelGone catch (e) {
+      if (!_cancelled) _gone = e;
     } on Object catch (e) {
       if (!_cancelled) {
         failedId = entry.id;
@@ -777,12 +965,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
       _session = null;
       activeId = null;
       phase = '';
-      // Among those waiting, it is kept until the last: with the app away,
-      // Android would not let it start again for the next.
-      if (!_pumping) LongJobs.instance.end(_keepKey);
+      // The keep-alive stays until the last of those waiting: with the app
+      // away, Android would not let it start again for the next.
       notifyListeners();
-      // Asked for by hand while others waited: they go on now.
-      if (!_pumping && _waiting.isNotEmpty) unawaited(_pump(store));
     }
   }
 
@@ -850,7 +1035,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
   /// Supply the source language as context, while accepting the model's
   /// English summary of a Greek article when that is clearer.
   Future<ArticleDraft> _complete(
-    LocalArticleSession session,
+    ArticleModelSession session,
     String prompt,
     String text,
     Map<String, Object?> schema,
@@ -867,7 +1052,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
 
   /// [parts] of an article, marked with their numbers, as many together as
   /// one reading takes; null when one alone is too long for it.
-  Future<List<({String text, int first, int last})>?> _readings(LocalArticleSession session, List<String> parts) async {
+  Future<List<({String text, int first, int last})>?> _readings(ArticleModelSession session, List<String> parts) async {
     final out = <({String text, int first, int last})>[];
     var held = 0;
     for (var i = 0; i < parts.length; i++) {
@@ -888,7 +1073,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
 
   /// Real token counts avoid silently truncating longer Greek articles.
   /// The remainder of the 4096-token context is for the prompt and answer.
-  Future<List<String>> _split(LocalArticleSession session, String text) async {
+  Future<List<String>> _split(ArticleModelSession session, String text) async {
     if (_cancelled) return [];
     if (await session.tokens(text) <= 2600) return [text];
     final middle = text.length ~/ 2;

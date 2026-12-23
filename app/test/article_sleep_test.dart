@@ -1,0 +1,167 @@
+// A summary the phone stopped (asleep, or closing the app for its memory)
+// goes on from the part it was at, and is not given up as failed.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_document/tomevoice_document.dart';
+import 'package:tomevoice_spike/article_metadata.dart';
+import 'package:tomevoice_spike/keep_alive.dart';
+import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/local_article_model.dart';
+
+/// Answers as the models would, noting the parts it was given; [before] is
+/// run ahead of each answer for a part.
+class _Model implements ArticleModelSession {
+  _Model(this.read, this.before);
+  final List<int> read;
+  final Future<void> Function(int part) before;
+
+  @override
+  Future<int> tokens(String text) async => countWords(text) * 3;
+
+  @override
+  Future<Map<String, dynamic>> complete(String system, String body, Map<String, Object?> schema, {int most = 384}) async {
+    final asked = schema['properties']! as Map;
+    if (!asked.containsKey('summary')) return {'tags': <String>['Science']};
+    final part = int.tryParse(RegExp(r'\[Part (\d+)\]').firstMatch(body)?[1] ?? '');
+    if (part != null) {
+      await before(part);
+      read.add(part);
+    }
+    return {
+      'title': 'A title',
+      'summary': part == null ? 'All of it.' : 'Part $part.',
+      'tags': <String>[],
+      if (asked.containsKey('headings')) 'headings': ['Heading $part'],
+    };
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+  late LibraryStore store;
+  late LibraryEntry entry;
+
+  setUp(() async {
+    tmp = Directory.systemTemp.createTempSync('tv_sleep');
+    store = LibraryStore(tmp);
+    final page = [
+      for (var p = 0; p < 20; p++)
+        '<p>${[for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' ')}</p>',
+    ].join();
+    entry = await store.importMade(
+      id: '0123456789abcdef',
+      name: 'Long.html',
+      bytes: Uint8List.fromList(utf8.encode('<html><body>$page</body></html>')),
+      details: const BookMetadata(
+        title: 'A long article',
+        identifier: 'https://site.test/long',
+        publisher: 'Site',
+        description: 'From Site',
+      ),
+    );
+    await store.attached;
+  });
+
+  tearDown(() {
+    try {
+      tmp.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Best effort.
+    }
+  });
+
+  Future<void> until(bool Function() ready) async {
+    for (var i = 0; i < 500 && !ready(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(ready(), isTrue);
+  }
+
+  Future<List<String>> chapters() async {
+    final l = await store.loadLayout(entry.id);
+    return [for (var c = 0; c < l.chapters.length; c++) l.chapterTitle(c)];
+  }
+
+  test('one whose model the phone stopped waits, and goes on when TomeVoice is back', () async {
+    final read = <int>[];
+    var stopped = false;
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model(read, (part) async {
+          if (part == 3 && !stopped) {
+            stopped = true;
+            throw const LocalModelGone();
+          }
+        }));
+    var over = false;
+    unawaited(jobs.summarise(store, entry).then((_) => over = true));
+    await until(() => stopped && jobs.activeId == null);
+    expect(jobs.isWaiting(entry.id), isTrue);
+    expect(jobs.failedId, isNull);
+    expect(over, isFalse);
+
+    await until(() {
+      LongJobs.instance.cameToFront();
+      return over;
+    });
+    expect(read, [1, 2, 3, 4], reason: 'none read twice');
+    expect((await jobs.read(store, entry.id))!.summary, 'All of it.');
+    expect(await chapters(), ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']);
+    expect(jobs.isWaiting(entry.id), isFalse);
+    expect(File('${store.bookDir(entry.id)}/article-progress.json').existsSync(), isFalse);
+  });
+
+  test('one the app was closed over goes on at the next start', () async {
+    final read = <int>[];
+    var at = 0;
+    final closed = ArticleMetadataJobs.forTests(
+        ({required bool tags}) async => _Model(read, (part) => (at = part) == 3 ? Completer<void>().future : Future.value()));
+    unawaited(closed.summarise(store, entry));
+    await until(() => at == 3);
+    expect(read, [1, 2]);
+
+    final next = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model(read, (_) async {}));
+    await next.resume(store);
+    expect(read, [1, 2, 3, 4]);
+    expect((await next.read(store, entry.id))!.summary, 'All of it.');
+    expect(await chapters(), ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']);
+  });
+
+  test('one that never gets further is let go, and says why', () async {
+    var tries = 0;
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model([], (_) async {
+          tries++;
+          throw const LocalModelGone();
+        }));
+    var over = false;
+    unawaited(jobs.summarise(store, entry).then((_) => over = true));
+    await until(() {
+      LongJobs.instance.cameToFront();
+      return over;
+    });
+    expect(tries, 3);
+    expect(jobs.failedId, entry.id);
+    expect(jobs.error, contains('stopped the model'));
+    expect(jobs.isWaiting(entry.id), isFalse);
+  });
+
+  test('the time the app is frozen is not counted against an answer', () async {
+    Future<int> answer(int ms) => Future.delayed(Duration(milliseconds: ms), () => 7);
+    const step = Duration(milliseconds: 20);
+    // Asleep for far longer than the limit, the answer coming soon after.
+    final slept = withinAwake(answer(330), const Duration(milliseconds: 200), step: step);
+    sleep(const Duration(milliseconds: 300));
+    expect(await slept, 7);
+    await expectLater(
+        withinAwake(answer(2000), const Duration(milliseconds: 100), step: step), throwsA(isA<TimeoutException>()));
+    await expectLater(
+        withinAwake(Future<int>.error(const LocalModelGone()), const Duration(seconds: 1)), throwsA(isA<LocalModelGone>()));
+  });
+}

@@ -175,16 +175,6 @@ void main() {
       expect('One'.allMatches(a.text).length, 'One'.allMatches(read('<div>$body</div>').text).length);
     });
 
-    test('and its headings, for its preview', () {
-      final said = 'Rice grows in water that is still and warm, and the farmers wait for it to ripen in the sun. ' * 4;
-      final a = extractArticle(
-        '<html><head><title>On rice</title></head><body><article><h1>On rice</h1><p>$said</p>'
-        '<h2>The <em>first</em> field &amp; after</h2><p>$said</p><h3>Water</h3><p>$said</p></article></body></html>',
-        url: Uri.parse('https://example.com/rice'),
-      );
-      expect(a.headings, ['The first field & after', 'Water']);
-    });
-
     test('with lines in bold for headings', () {
       final a = read('<article>${para('One')}<p><strong>The first year</strong></p>${para('Two')}'
           '<p><b>What came after?</b></p>${para('Three')}<p><strong>This is a whole sentence in bold.</strong></p>${para('Four')}</article>');

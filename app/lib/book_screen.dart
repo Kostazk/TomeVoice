@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'ai/memory/memory_section.dart';
+import 'article_headings.dart';
 import 'article_metadata.dart';
 import 'article_metadata_section.dart';
 import 'local_article_model.dart';
@@ -119,6 +120,13 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   /// it (under the article's own).
   ArticleDraft? _summary;
 
+  /// An article's headings, listed on its page (none for any other book).
+  List<ArticleHeading> _headings = const [];
+
+  List<ArticleHeading> _headingsOf(ReadingLayout l, LibraryEntry e) => isArticleBook(l.book) || _store.isPasted(e)
+      ? articleHeadings(l, titles: [e.title, if (e.ownTitle != null) e.ownTitle!])
+      : const [];
+
   Future<void> _readSummary() async {
     if (!localArticleBuild) return;
     final got = await ArticleMetadataJobs.instance.read(_store, _entry.id);
@@ -139,6 +147,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       if (!mounted) return;
       setState(() {
         _layout = layout;
+        _headings = _headingsOf(layout, _entry);
         _cursor = cursor;
         _index = idx;
       });
@@ -338,6 +347,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     final category =
         idx?.categories.where((c) => c.id == e.categoryIn(idx.categories, idx.defaultCategory)).firstOrNull;
     final chapters = l == null ? const <int>[] : [for (var c = 0; c < l.chapters.length; c++) c];
+    final headings = _headings;
     if (l != null) _chaptersAt ??= DateTime.now();
     final list = l == null
         ? null
@@ -424,6 +434,13 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
           sliver: SliverToBoxAdapter(child: ArticleMetadataSection(store: _store, entry: e, layout: l)),
+        ),
+      if (headings.isNotEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
+          sliver: SliverToBoxAdapter(
+            child: ArticleHeadingsSection(headings: headings, onPick: (unit) => _read(play: false, unit: unit)),
+          ),
         ),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
@@ -527,7 +544,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     Expanded(child: fast(CustomScrollView(controller: _scroll, slivers: [...chapterList, bottomGap]))),
                   ],
                 )
-              : fast(CustomScrollView(controller: _scroll, slivers: [...info, ...chapterList, bottomGap]),
+              // An article's chapters are its headings, listed above.
+              : fast(CustomScrollView(controller: _scroll, slivers: [...info, if (headings.isEmpty) ...chapterList, bottomGap]),
                   top: PinnedBar.height),
         ),
       ),
