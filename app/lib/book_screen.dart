@@ -113,6 +113,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
 
   Future<void> _load() async {
     try {
+      await takeArticleParts(_store, _entry.id);
       // The place is read after the layout: loading may re-parse the book and
       // carry the saved place over to the new structure first.
       final layout = await _store.loadLayout(_entry.id);
@@ -192,7 +193,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     });
     if (remade) {
       await _load();
-    } else if (columns) {
+    } else if (columns || (l != null && !_splitting && _store.isOutdated(_entry.id, l))) {
+      // (Outdated: an article's parts named with its summary, too.)
       whenShown(_loadAgain);
     }
   }

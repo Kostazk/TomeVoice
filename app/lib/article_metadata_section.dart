@@ -156,6 +156,10 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
             draft.summary,
             style: Skin.ui(size: 15, weight: FontWeight.w400, color: Skin.inkOn(context)).copyWith(height: 1.45),
           ),
+        if (widget.store.hasArticleParts(widget.entry.id)) ...[
+          const SizedBox(height: Gap.s),
+          Text('The article has no headings of its own: its chapters were named with the summary.', style: faint),
+        ],
         if (!_initialised && problem == null) const LinearProgressIndicator(),
         if (problem != null)
           Text(problem, style: Skin.ui(size: 14, color: Skin.inkFaintOn(context))),

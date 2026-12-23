@@ -1959,6 +1959,67 @@ class LibraryStore {
     return after;
   }
 
+  /// The names written for the parts of article [id], which came with no
+  /// chapters: kept beside it, waiting until it can be cut by them (see
+  /// [nameArticleParts]).
+  Future<void> keepArticleParts(String id, List<ArticlePart> parts) async {
+    _refuseWhileHeld();
+    await writeSafely(
+      File('${bookDir(id)}/$_partsName'),
+      jsonEncode({'used': false, 'parts': [for (final p in parts) p.toJson()]}),
+    );
+  }
+
+  /// Whether article [id] has names for its parts, in use or waiting.
+  bool hasArticleParts(String id) => _partsKept(bookDir(id)) != null;
+
+  /// Whether they wait: not while a page is open on the article, whose
+  /// place would be counted in the old chapters (see [saveCursor]).
+  bool articlePartsWait(String id) =>
+      !readOnly && !_held && !_reading.containsKey(id) && _partsKept(bookDir(id))?.used == false;
+
+  /// The books open in a reader, and in how many.
+  final _reading = <String, int>{};
+
+  void readerOpened(String id) => _reading[id] = (_reading[id] ?? 0) + 1;
+
+  void readerClosed(String id) {
+    final left = (_reading[id] ?? 0) - 1;
+    left > 0 ? _reading[id] = left : _reading.remove(id);
+  }
+
+  /// Whether [layout], one [loadLayout] gave for book [id], is from before
+  /// the book was made again: whoever holds it is to load it anew.
+  bool isOutdated(String id, ReadingLayout layout) {
+    final made = _madeAt[layout];
+    return made != null && made != (_remade[id] ?? 0);
+  }
+
+  /// Article [id] cut into chapters by the names waiting for its parts, its
+  /// place, bookmarks and quotes kept at their words.
+  Future<void> nameArticleParts(String id) async {
+    if (!articlePartsWait(id)) return;
+    final before = await loadLayout(id);
+    final kept = _partsKept(bookDir(id));
+    // A page may have opened on it meanwhile: next time, then.
+    if (kept == null || !articlePartsWait(id)) return;
+    await writeSafely(
+      File('${bookDir(id)}/$_partsName'),
+      jsonEncode({'used': true, 'parts': [for (final p in kept.parts) p.toJson()]}),
+    );
+    _forgetLayout(id);
+    final after = await loadLayout(id);
+    await attached;
+    await MarkStore.instance.refile(id, before, after);
+    if (after.isEmpty) return;
+    final u = after.unitForCursor(await cursorFor(id), saved: true);
+    final where = after.chapterTitle(after.chapterOfUnit(u));
+    await _change((now) => [
+          for (final e in now)
+            if (e.id == id && e.where != null) e.copyWith(where: where) else e,
+        ]);
+  }
+
   /// PDF book [id]'s pages read in [columns] from now on (its page's
   /// Columns). Its text is read again from its file at once, as a PDF read
   /// by an older PDF reader is when it opens (see loadLayout): its place is
@@ -3587,6 +3648,24 @@ Future<Map<String, ({String? site, String? url})>> _runSites(List<({String id, S
       return out;
     });
 
+const _partsName = 'article-parts.json';
+
+/// The names kept in book folder [dir] for an article's parts, and whether
+/// they are in use yet (see LibraryStore.nameArticleParts); null without.
+({bool used, List<ArticlePart> parts})? _partsKept(String dir) {
+  final file = File('$dir/$_partsName');
+  if (!file.existsSync()) return null;
+  try {
+    final raw = jsonDecode(file.readAsStringSync()) as Map;
+    return (
+      used: raw['used'] == true,
+      parts: [for (final p in raw['parts'] as List) ArticlePart.fromJson(Map<String, Object?>.from(p as Map))],
+    );
+  } on Object {
+    return null; // Unreadable: written again with the next summary.
+  }
+}
+
 /// Whether [book] was read from a web page (see importMade): its identifier
 /// is the page's address. A shop's EPUB can have an address there too, so
 /// one with contents of its own is not taken for one.
@@ -3886,6 +3965,16 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
     before ??= book;
     book = parted;
     _writeParsed(dir, book, chapters: chapters);
+  }
+  // One with no headings, its parts named with its summary.
+  final parts = _partsKept(dir);
+  if (parts != null && parts.used) {
+    final named = withArticleParts(book, parts.parts);
+    if (!identical(named, book)) {
+      before ??= book;
+      book = named;
+      _writeParsed(dir, book, chapters: chapters);
+    }
   }
   // Footnotes and captions shown on the page, not read aloud; footnotes
   // read too when the reader asked for them.

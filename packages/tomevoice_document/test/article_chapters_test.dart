@@ -26,6 +26,38 @@ void main() {
     }
   });
 
+  test('one with no headings can be cut evenly, at paragraphs, and its parts named', () {
+    final book = _page([for (var i = 0; i < 20; i++) '${_words(100)}<p>A short line.</p>'].join());
+    final parts = articleParts(book);
+    expect(parts, hasLength(4));
+    final blocks = book.sections.single.blocks;
+    for (final p in parts.skip(1)) {
+      expect(countWords(blocks[p.block].text), greaterThan(25));
+      expect(p.title, 'Ten plain words make up this…');
+    }
+    final texts = articlePartTexts(book, parts);
+    for (final t in texts) {
+      expect(countWords(t), inInclusiveRange(400, 650));
+    }
+    final named = [for (var i = 0; i < 4; i++) parts[i].called('Part $i')];
+    final after = withArticleParts(book, [for (final p in named) ArticlePart.fromJson(p.toJson())]);
+    expect([for (final t in after.toc) t.title], ['Part 0', 'Part 1', 'Part 2', 'Part 3']);
+    expect(after.sections.expand((s) => s.blocks), hasLength(blocks.length));
+    expect(ReadingLayout.build(after).units.map((u) => u.text), ReadingLayout.build(book).units.map((u) => u.text),
+        reason: 'the names are not in the text');
+    expect(withArticleParts(after, named), same(after), reason: 'once');
+    expect(articleParts(after), isEmpty);
+    // Read anew as another text: not cut where it no longer says the same.
+    final other = _page('<p>Something else first.</p>${_words(3000)}');
+    expect(withArticleParts(other, named), same(other));
+  });
+
+  test('a short article, or one with its own chapters, is not cut', () {
+    expect(articleParts(_page(_words(900))), isEmpty);
+    expect(articleParts(articleChapters(_page('${_words(400)}<h2>B</h2>${_words(400)}<h2>C</h2>${_words(500)}'))), isEmpty);
+    expect(articleParts(_page(_words(3000))), isEmpty, reason: 'one paragraph');
+  });
+
   test('a heading soon after another stays inside its chapter', () {
     final book = articleChapters(
         _page('${_words(400)}<h2>Second</h2>${_words(50)}<h3>Close by</h3>${_words(500)}<h2>Third</h2>${_words(400)}<h2>Notes</h2>${_words(20)}'));

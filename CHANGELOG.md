@@ -22,7 +22,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   for one, on Wi-Fi if that is when pictures are fetched.
 
 - **Chapters in long articles.** Their own headings become chapters, and so do lines
-  in bold that stand in for them. Short articles stay whole.
+  in bold that stand in for them. Short articles stay whole. One with no headings has its chapters
+  named by the summary model, in the same reading as its summary; the names are not read aloud.
 
 - **Summaries by themselves.** With the summary model on the phone, a new article gets its summary,
   tags and a clearer title as it is added; one that would lose the names in its own is not used. Rename shows its own

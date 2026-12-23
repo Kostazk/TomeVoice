@@ -281,14 +281,15 @@ class LocalArticleSession {
   Future<Map<String, dynamic>> complete(
     String system,
     String body,
-    Map<String, Object?> schema,
-  ) async {
+    Map<String, Object?> schema, {
+    int most = 384,
+  }) async {
     final response = await _post('/v1/chat/completions', {
       'messages': [
         {'role': 'system', 'content': system},
         {'role': 'user', 'content': body},
       ],
-      'max_tokens': 384,
+      'max_tokens': most,
       'temperature': 0,
       'seed': 42,
       'stream': false,
