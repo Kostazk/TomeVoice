@@ -316,12 +316,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     } on Object {
       // Looked at again at the next start.
     }
+    if (mounted) await ArticleMetadataJobs.instance.resume(_store);
     try {
-      await ArticleMetadataJobs.instance.nameSummarised(_store);
+      if (mounted) await ArticleMetadataJobs.instance.tagUntagged(_store, shelf.toSet());
     } on Object {
       // At the next start.
     }
-    if (mounted) await ArticleMetadataJobs.instance.resume(_store);
   }
 
   /// A scan just added, from its snack's Read with OCR (or at once, for

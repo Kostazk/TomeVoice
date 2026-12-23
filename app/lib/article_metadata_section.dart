@@ -6,6 +6,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ReadingLayout;
 import 'article_metadata.dart';
 import 'library_store.dart';
 import 'local_article_model.dart';
+import 'shared_text.dart' show isArticlesShelf;
 import 'theme.dart';
 import 'ui.dart';
 
@@ -27,7 +28,8 @@ class ArticleMetadataSection extends StatefulWidget {
 }
 
 class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
-  final _model = LocalArticleModel.instance;
+  final _tagger = LocalArticleModel.tags;
+  final _writer = LocalArticleModel.summaries;
   final _jobs = ArticleMetadataJobs.instance;
   ArticleDraft? _draft;
   String? _problem;
@@ -36,21 +38,24 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
   @override
   void initState() {
     super.initState();
-    _model.addListener(_changed);
+    _tagger.addListener(_changed);
+    _writer.addListener(_changed);
     _jobs.addListener(_jobChanged);
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    _model.removeListener(_changed);
+    _tagger.removeListener(_changed);
+    _writer.removeListener(_changed);
     _jobs.removeListener(_jobChanged);
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
-      await _model.initialise();
+      await _tagger.initialise();
+      await _writer.initialise();
       final draft = await _jobs.read(widget.store, widget.entry.id);
       if (mounted) {
         setState(() {
@@ -123,37 +128,69 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
     }
   }
 
-  Future<void> _removeModel() async {
+  Future<void> _remove(LocalArticleModel model) async {
+    final tags = model == _tagger;
     if (!await confirm(
       context,
-      title: 'Remove the summary model?',
-      body: 'This frees $localModelSize on the phone. Summaries already written stay; new ones need it downloaded again.',
+      title: tags ? 'Remove the tag model?' : 'Remove the summary model?',
+      body: 'This frees ${model.size} on the phone. '
+          '${tags ? 'Tags already chosen stay; new articles need it downloaded again.' : 'Summaries already written stay; new ones need it downloaded again.'}',
       action: 'Remove',
     )) {
       return;
     }
-    await _model.remove();
+    await model.remove();
   }
+
+  /// The tag model, once here, goes over the articles that have no tags.
+  Future<void> _download(LocalArticleModel model) async {
+    final store = widget.store;
+    await model.download();
+    if (model != _tagger || !model.ready) return;
+    final index = await store.index();
+    await _jobs.tagUntagged(store, {for (final c in index.categories) if (isArticlesShelf(c)) c.id});
+  }
+
+  /// [model]'s download: offered, with [what] it is for, or under way.
+  List<Widget> _offer(LocalArticleModel model, String what, String action) => [
+        const SizedBox(height: Gap.s),
+        if (model.downloading) ...[
+          Text('Downloading ${model.name}… ${(model.progress * 100).round()}%'),
+          LinearProgressIndicator(value: model.progress),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(onPressed: model.pauseDownload, child: const Text('Pause download')),
+          ),
+        ] else ...[
+          Text('$what The model takes ${model.size} (${model.name}, Apache 2.0).'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(onPressed: () => unawaited(_download(model)), child: Text(action)),
+          ),
+        ],
+      ];
 
   @override
   Widget build(BuildContext context) {
     final working = _jobs.activeId == widget.entry.id;
     final busy = _jobs.activeId != null;
     final waiting = _jobs.isWaiting(widget.entry.id);
-    final draft = _draft;
+    final summary = _draft?.summary ?? '';
+    final written = summary.isNotEmpty;
     final problem =
         _problem ??
         (_jobs.failedId == widget.entry.id ? _jobs.error : null) ??
-        _model.error;
+        _tagger.error ??
+        _writer.error;
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionTitle('Summary'),
         const SizedBox(height: Gap.s),
-        if (draft != null)
+        if (written)
           Text(
-            draft.summary,
+            summary,
             style: Skin.ui(size: 15, weight: FontWeight.w400, color: Skin.inkOn(context)).copyWith(height: 1.45),
           ),
         if (widget.store.hasArticleParts(widget.entry.id)) ...[
@@ -163,29 +200,15 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
         if (!_initialised && problem == null) const LinearProgressIndicator(),
         if (problem != null)
           Text(problem, style: Skin.ui(size: 14, color: Skin.inkFaintOn(context))),
-        if (_model.downloading) ...[
-          Text('Downloading the summary model… ${(_model.progress * 100).round()}%'),
-          LinearProgressIndicator(value: _model.progress),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: _model.pauseDownload,
-              child: const Text('Pause download'),
-            ),
-          ),
-        ] else if (_initialised && !_model.ready) ...[
-          const Text(
-            'Summaries and tags can be written on the phone, with no account or cloud service. '
-            'The model takes $localModelSize (Qwen3.5 4B, Apache 2.0).',
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton(
-              onPressed: _model.download,
-              child: const Text('Download model'),
-            ),
-          ),
-        ] else if (_model.ready) ...[
+        if (_initialised && !_tagger.ready)
+          ..._offer(_tagger, 'Tags for every article can be chosen on the phone, in seconds.', 'Download tag model'),
+        if (_initialised && !_writer.ready)
+          ..._offer(
+              _writer,
+              'Summaries and chapter names for long articles, and titles for pasted text, can be written on the phone, '
+              'in minutes.',
+              'Download summary model'),
+        if (_initialised && (_tagger.ready || _writer.ready)) ...[
           if (working) ...[
             const SizedBox(height: Gap.s),
             const LinearProgressIndicator(),
@@ -202,16 +225,26 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
               spacing: Gap.s,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (draft == null)
-                  FilledButton(onPressed: busy ? null : _generate, child: const Text('Summarise'))
+                if (!written)
+                  FilledButton(
+                    onPressed: busy ? null : _generate,
+                    child: Text(_writer.ready ? 'Summarise' : 'Choose tags'),
+                  )
                 else ...[
-                  TextButton(onPressed: busy ? null : _generate, child: const Text('Write again')),
+                  if (_writer.ready)
+                    TextButton(onPressed: busy ? null : _generate, child: const Text('Write again')),
                   TextButton(onPressed: _edit, child: const Text('Edit')),
                 ],
-                TextButton(
-                  onPressed: busy ? null : _removeModel,
-                  child: const Text('Remove model ($localModelSize)'),
-                ),
+                if (_writer.ready)
+                  TextButton(
+                    onPressed: busy ? null : () => _remove(_writer),
+                    child: Text('Remove summary model (${_writer.size})'),
+                  ),
+                if (_tagger.ready)
+                  TextButton(
+                    onPressed: busy ? null : () => _remove(_tagger),
+                    child: Text('Remove tag model (${_tagger.size})'),
+                  ),
               ],
             ),
           if (busy && !working && !waiting)
@@ -221,5 +254,5 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
     );
   }
 
-  void _generate() => unawaited(_jobs.generate(widget.store, widget.entry, widget.layout));
+  void _generate() => unawaited(_jobs.generate(widget.store, widget.entry, widget.layout, byHand: true));
 }

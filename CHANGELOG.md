@@ -25,10 +25,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   in bold that stand in for them. Short articles stay whole. One with no headings has its chapters
   named by the summary model, in the same reading as its summary; the names are not read aloud.
 
-- **Summaries by themselves.** With the summary model on the phone, a new article gets its summary,
-  tags and a clearer title as it is added; one that would lose the names in its own is not used. Rename shows its own
-  title, to go back to; a name you gave it stays. Some phones pause it with the screen off until TomeVoice is allowed in
-  Settings, under Keep reading with the screen off. Summaries can be turned off there too.
+- **Tags for every article, by themselves.** A small model (563 MB) picks them on the phone in
+  seconds. Long articles also get a summary, and pasted text a clearer title, from the larger one;
+  a title that would lose the names in the text's own is not used, and a name you gave it stays.
+  Some phones pause this with the screen off until TomeVoice is allowed in Settings, under Keep
+  reading with the screen off. It can be turned off there too.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.
 

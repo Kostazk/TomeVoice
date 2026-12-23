@@ -1959,6 +1959,21 @@ class LibraryStore {
     return after;
   }
 
+  /// Article [id] was made of words copied in, not read from a link: it has
+  /// no title but its first line.
+  Future<void> notePasted(String id) async {
+    try {
+      await File('${bookDir(id)}/pasted').writeAsString('');
+    } on FileSystemException {
+      // It keeps its first line for a title.
+    }
+  }
+
+  /// Whether [entry] was (one from before it was noted, if plain text).
+  bool isPasted(LibraryEntry entry) =>
+      File('${bookDir(entry.id)}/pasted').existsSync() ||
+      (entry.source == SourceKind.text && entry.sourcePath?.endsWith('.txt') == true && (entry.ownTitle ?? entry.title).endsWith('…'));
+
   /// The names written for the parts of article [id], which came with no
   /// chapters: kept beside it, waiting until it can be cut by them (see
   /// [nameArticleParts]).
