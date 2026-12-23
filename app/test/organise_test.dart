@@ -531,6 +531,50 @@ void main() {
       expect([for (final e in sortBooks(books, LibrarySort.title)) e.id], ['d', 'e', 'c', 'b', 'f', 'a']);
     });
 
+    test('by what is left to hear, what has no length after', () {
+      LibraryEntry long(String id, int words, double progress) =>
+          book(id, id, progress: progress).copyWith(wordCount: words);
+      final books = [long('a', 9000, 0), long('b', 10000, 0.9), long('c', 0, 0), long('d', 3000, 0), long('e', 2000, 1)];
+      expect([for (final e in sortBooks(books, LibrarySort.shortest)) e.id], ['b', 'e', 'd', 'a', 'c']);
+    });
+
+    test('topics: the commonest tags first, with any chosen that is not here', () {
+      final here = [
+        book('1', 'One').copyWith(tags: ['Politics', 'AI']),
+        book('2', 'Two').copyWith(tags: ['politics', 'Art']),
+        book('3', 'Three').copyWith(tags: ['Politics']),
+      ];
+      final all = [...here, book('4', 'Four').copyWith(tags: ['Music'])];
+      expect(topicsIn(here), [(name: 'Politics', count: 3), (name: 'AI', count: 1), (name: 'Art', count: 1)]);
+      expect(topicsIn(here, most: 1, chosen: {'art', 'music'}, all: all),
+          [(name: 'Art', count: 1), (name: 'Music', count: 0), (name: 'Politics', count: 3)]);
+    });
+
+    test('pages: by progress, or the shelves; open on Started, else To read', () {
+      LibraryIndex index(List<LibraryEntry> books) => LibraryIndex(
+            entries: books,
+            categories: const [...Category.defaults, Category('hidden', 'Hidden', secret: true)],
+            defaultCategory: 'later',
+          );
+      final waiting = book('1', 'One'), begun = book('2', 'Two', progress: 0.3), read = book('3', 'Three', progress: 1);
+      final hushed = book('4', 'Four', progress: 0.3).copyWith(category: 'hidden');
+      final idx = index([waiting, begun, read, hushed]);
+      final pages = shelfPages(idx, byProgress: true);
+      expect([for (final p in pages) p.name], ['To read', 'Started', 'Finished', 'Hidden']);
+      expect([for (final p in pages) [for (final e in p.booksIn(idx)) e.id]], [
+        ['1'],
+        ['2'],
+        ['3'],
+        ['4'],
+      ]);
+      expect(firstPage(pages, idx), 1);
+      expect(firstPage(pages, index([waiting, read, hushed])), 0, reason: 'nothing started but on a secret shelf');
+      expect(firstPage(pages, index([read])), 1, reason: 'nothing waits either');
+      final shelves = shelfPages(idx, byProgress: false);
+      expect([for (final p in shelves) p.name], ['Reading', 'Later', 'Hidden']);
+      expect(firstPage(shelves, idx), 1, reason: 'the shelf new books go to');
+    });
+
     test('filters: a state, a format, a language, a tag, a series; each kind narrows', () {
       final epub = book('1', 'One', progress: 0.4);
       final done = book('2', 'Two', progress: 1);

@@ -62,11 +62,20 @@ List<LibraryEntry> sortBooks(Iterable<LibraryEntry> books, LibrarySort sort) {
       });
     case LibrarySort.progress:
       out.sort((a, b) => then(b.progress.compareTo(a.progress), a, b));
+    case LibrarySort.shortest:
+      // By what is left to hear. Of no known length (an audiobook) after.
+      out.sort((a, b) {
+        if ((a.wordCount > 0) != (b.wordCount > 0)) return a.wordCount > 0 ? -1 : 1;
+        return then(wordsLeft(a).compareTo(wordsLeft(b)), a, b);
+      });
   }
   return out;
 }
 
 int _cmpStr(String a, String b) => a.compareTo(b);
+
+/// The words of [e] still to read; all of them once it is finished.
+int wordsLeft(LibraryEntry e) => e.finished ? e.wordCount : (e.wordCount * (1 - e.progress)).round();
 
 String _seriesKey(LibraryEntry e) => foldForSearch(e.seriesName ?? '');
 
@@ -161,6 +170,32 @@ List<({String name, int count})> tagsIn(Iterable<LibraryEntry> books) {
   return out;
 }
 
+/// The tags of [books] as topics to pick from, the commonest first: at most
+/// [most], and any of [chosen] (tag keys) beside them, named as [all] spell
+/// it, so one picked on another page can be let go of here.
+List<({String name, int count})> topicsIn(
+  Iterable<LibraryEntry> books, {
+  Set<String> chosen = const {},
+  Iterable<LibraryEntry> all = const [],
+  int most = 12,
+}) {
+  // In alphabetical order already, which breaks the ties.
+  final tags = tagsIn(books);
+  final at = {for (var i = 0; i < tags.length; i++) tags[i].name: i};
+  final common = [...tags]
+    ..sort((a, b) => b.count != a.count ? b.count - a.count : at[a.name]!.compareTo(at[b.name]!));
+  final out = common.take(most).toList();
+  final has = {for (final t in out) tagKey(t.name)};
+  final missing = chosen.difference(has);
+  if (missing.isEmpty) return out;
+  final here = {for (final t in tags) tagKey(t.name): t};
+  return [
+    for (final t in tagsIn(all))
+      if (missing.contains(tagKey(t.name))) here[tagKey(t.name)] ?? (name: t.name, count: 0),
+    ...out,
+  ];
+}
+
 /// [typed], as a tag: trimmed, and spelled as [books] already spell it if
 /// one of them carries it. Only [books] are asked, so a tag named here can
 /// never take its spelling from a book on a shut secret shelf.
@@ -239,6 +274,63 @@ enum ReadState {
   final String label;
 
   static ReadState of(LibraryEntry e) => e.finished ? finished : (e.progress > 0 ? reading : unread);
+}
+
+/// One page of the library: what is at a stage of reading, or a shelf.
+class ShelfPage {
+  const ShelfPage.stage(ReadState this.stage) : shelf = null;
+  const ShelfPage.shelf(Category this.shelf) : stage = null;
+
+  final ReadState? stage;
+  final Category? shelf;
+
+  String get id => shelf?.id ?? 'stage-${stage!.name}';
+
+  String get name =>
+      shelf?.name ??
+      switch (stage!) {
+        ReadState.unread => 'To read',
+        ReadState.reading => 'Started',
+        ReadState.finished => 'Finished',
+      };
+
+  bool get secret => shelf?.secret ?? false;
+
+  /// What of [index] is on this page. A secret shelf's books are on its own
+  /// page only, open or not.
+  List<LibraryEntry> booksIn(LibraryIndex index) {
+    if (shelf case final s?) return index.inCategory(s.id);
+    final secret = {for (final c in index.categories) if (c.secret) c.id};
+    return [
+      for (final e in index.entries)
+        if (ReadState.of(e) == stage &&
+            (secret.isEmpty || !secret.contains(e.categoryIn(index.categories, index.defaultCategory))))
+          e,
+    ];
+  }
+}
+
+/// The library's pages: To read, Started and Finished ([byProgress]), with
+/// the secret shelves after them while they are open; or every shelf.
+List<ShelfPage> shelfPages(LibraryIndex index, {required bool byProgress}) => [
+      if (byProgress)
+        for (final s in ReadState.values) ShelfPage.stage(s),
+      for (final c in index.categories)
+        if (!byProgress || c.secret) ShelfPage.shelf(c),
+    ];
+
+/// The page the library opens on: Started, or To read when nothing is
+/// started and something waits; of shelves, the one new books go to.
+int firstPage(List<ShelfPage> pages, LibraryIndex index) {
+  int stage(ReadState s) => pages.indexWhere((p) => p.stage == s);
+  final started = stage(ReadState.reading);
+  if (started >= 0) {
+    if (pages[started].booksIn(index).isNotEmpty) return started;
+    final waiting = stage(ReadState.unread);
+    return pages[waiting].booksIn(index).isNotEmpty ? waiting : started;
+  }
+  final home = pages.indexWhere((p) => p.id == index.defaultCategory);
+  return home < 0 ? 0 : home;
 }
 
 /// A book's language as the filter groups it: "en" for "en-GB" too.

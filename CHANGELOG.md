@@ -5,6 +5,12 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **A library by where you are.** It opens on what you have started, with To read and Finished
+  either side, instead of shelves you sort things onto. The tags are topics beneath: tap one to see
+  only that, with Books as one of them when there are any. Books can be marked as finished from the
+  library, and sorted by the shortest first. Your own shelves are still there, in Settings under
+  Library.
+
 - **Find voices more easily.** Voice pickers group voices by their engine, with speakers folded
   away until opened. Natural voice downloads show speed control and the measured generation rate.
 

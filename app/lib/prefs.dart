@@ -111,6 +111,7 @@ class ListeningPrefs {
     this.checkStartedOnly = false,
     this.novelUpdates = false,
     this.gridView = true,
+    this.byProgress = true,
     this.journalNotebook = false,
     this.journalQuestions,
     this.journalAsk = false,
@@ -544,6 +545,10 @@ class ListeningPrefs {
   /// The library as a grid of covers instead of a list.
   bool gridView;
 
+  /// The library as what is to read, started and finished, with its tags
+  /// beneath, instead of the reader's own shelves.
+  bool byProgress;
+
   /// The journal as a notebook, a page a book, or as a list (its first
   /// look; the notebook only once the reader picks it).
   bool journalNotebook;
@@ -817,6 +822,7 @@ class ListeningPrefs {
         if (checkStartedOnly) 'checkStartedOnly': true,
         if (novelUpdates) 'novelUpdates': true,
         'gridView': gridView,
+        if (!byProgress) 'byProgress': false,
         'journalNotebook': journalNotebook,
         if (journalQuestions != null) 'journalQuestions': journalQuestions,
         'journalAsk': journalAsk,
@@ -953,6 +959,7 @@ class ListeningPrefs {
         themeMode: ThemeMode.values.where((m) => m.name == json['themeMode']).firstOrNull ??
             ThemeMode.system,
         gridView: json['gridView'] as bool? ?? true,
+        byProgress: json['byProgress'] != false,
         journalNotebook: json['journalNotebook'] as bool? ?? false,
         journalQuestions: json['journalQuestions'] is List ? List<Object?>.from(json['journalQuestions'] as List) : null,
         journalAsk: json['journalAsk'] as bool? ?? false,
@@ -1061,7 +1068,8 @@ enum LibrarySort {
   title('Title'),
   author('Author'),
   series('Series'),
-  progress('Progress');
+  progress('Progress'),
+  shortest('Shortest');
 
   const LibrarySort(this.label);
 
