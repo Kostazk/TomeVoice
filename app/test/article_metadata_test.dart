@@ -58,6 +58,8 @@ void main() {
     expect(choices, isNot(contains('READ')));
     expect(choices, isNot(contains('Ilyenkov')), reason: 'not in the text');
     expect(articleTagChoices('On Ilyenkov', 'Ilyenkov wrote.', ['Ilyenkov']), contains('Ilyenkov'));
+    expect(choices, isNot(contains('Greece')), reason: 'a place is offered only where it is named');
+    expect(articleTagChoices('A vote', 'Greece votes in May.', const []), contains('Greece'));
     expect(articleTagSchema(choices)['required'], ['tags']);
     expect(articleTagPrompt(choices), contains('Politics; '));
   });

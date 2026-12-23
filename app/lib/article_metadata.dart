@@ -199,10 +199,11 @@ const _manualOnly = {
 };
 
 /// Subjects any article may be about, offered for every one: a text need
-/// not use the word for what it is about.
+/// not use the word for what it is about. No places: offered Greece for
+/// each, the larger model put it on nearly every article.
 const _broad = [
   'Politics', 'Economics', 'History', 'Philosophy', 'Science', 'Technology', 'AI', 'Health', 'Environment', //
-  'Culture', 'Art', 'Literature', 'Law', 'War', 'Religion', 'Education', 'Space', 'Sociology', 'Psychology', 'Greece',
+  'Culture', 'Art', 'Literature', 'Law', 'War', 'Religion', 'Education', 'Space', 'Sociology', 'Psychology',
 ];
 
 /// What the model picks the tags of an article from: the broad subjects,
