@@ -12,6 +12,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
 import 'article.dart';
 import 'article_images.dart';
 import 'library_store.dart';
+import 'safe_file.dart';
 import 'speech_service.dart' show PickedFile;
 
 // Reading anything: a link or words shared to TomeVoice (Chrome's Share,
@@ -193,7 +194,7 @@ Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri 
     final html = got.html;
     final at = got.url;
     final found = await Isolate.run(() => pagePictures(html, at));
-    final picture = found.picture == null ? null : await fetchPicture(found.picture!);
+    final picture = await fetchFirstPicture(found.pictures);
     if (picture != null) {
       return await store.keepPicture(entry.id, picture.bytes, picture.extension) ?? entry;
     }
@@ -204,26 +205,61 @@ Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri 
   }
 }
 
-/// Articles saved before their site was shown, on the shelves [on]: the site
-/// noted and, with [icons], its icon fetched for those with no picture, a
-/// few at a start.
-Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool icons}) async {
+/// Articles on the shelves [on] with no picture: the site each is from noted
+/// and, with [fetch], its page asked again for one, or for the site's icon
+/// when it has none to give. They were saved away from Wi-Fi, pasted, or
+/// added before pictures were looked for as hard. A few at a start, and each
+/// page only until it has answered, or failed to three times.
+Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool fetch, CharsetDecoder? legacy}) async {
   if (on.isEmpty) return;
-  final want = await store.noteSites(on);
-  if (!icons) return;
-  final bySite = <String, ArticlePicture?>{};
-  for (final MapEntry(key: id, value: url) in want.entries.take(40)) {
-    if (!bySite.containsKey(url.host)) {
-      if (bySite.length >= 12) continue;
-      bySite[url.host] = await fetchSiteIcon([url.resolve('/apple-touch-icon.png'), url.resolve('/favicon.ico')]);
+  final file = File('${store.root.path}/article-pictures.json');
+  final asked = <String, int>{};
+  try {
+    for (final e in (jsonDecode(await file.readAsString()) as Map).entries) {
+      asked['${e.key}'] = (e.value as num).toInt();
     }
-    final icon = bySite[url.host];
-    if (icon == null) {
-      await store.noSiteIcon(id);
-    } else {
-      await store.keepSiteIcon(id, icon.bytes, icon.extension);
+  } on Object {
+    // None asked yet.
+  }
+  final want = await store.noteSites(on, except: {for (final e in asked.entries) if (e.value >= 3) e.key});
+  if (!fetch || store.readOnly) return;
+  for (final MapEntry(key: id, value: url) in want.entries.take(20)) {
+    final entry = await _known(store, id);
+    // The reader may have chosen a cover, or none, since.
+    if (entry == null || entry.shownCover != null || entry.coverMode != CoverMode.auto) continue;
+    var answered = false;
+    try {
+      final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: legacy ?? _platformCharset);
+      if (got is FetchedPage) {
+        final html = got.html;
+        final at = got.url;
+        final found = await Isolate.run(() => pagePictures(html, at));
+        final picture = await fetchFirstPicture(found.pictures);
+        if (picture != null) {
+          await store.keepPicture(id, picture.bytes, picture.extension);
+          answered = true;
+        } else {
+          answered = found.pictures.isEmpty;
+          if (entry.siteIcon == null) await _keepIcon(store, id, found.icons);
+        }
+      }
+    } on Object {
+      if (entry.siteIcon == null) {
+        await _keepIcon(store, id, [url.resolve('/apple-touch-icon.png'), url.resolve('/favicon.ico')]);
+      }
+    }
+    asked[id] = answered ? 3 : (asked[id] ?? 0) + 1;
+    try {
+      await writeSafely(file, jsonEncode(asked));
+    } on Object {
+      // Asked again at the next start.
     }
   }
+}
+
+Future<void> _keepIcon(LibraryStore store, String id, List<Uri> icons) async {
+  final icon = await fetchSiteIcon(icons);
+  if (icon != null) await store.keepSiteIcon(id, icon.bytes, icon.extension);
 }
 
 /// "jacobin.com" for a page on www.jacobin.com.
@@ -273,7 +309,7 @@ Future<SharedOutcome> _readLink(
     address = cleanUrl(page.url);
     final again = await _known(store, articleIdOf(address));
     if (again != null) return SharedBook(again, existing: true);
-    article = await _extract(page.html, address, subject, downloadImages, false, preview != null);
+    article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
   } on ArticleProblem catch (e) {
     if (preview == null) rethrow;
     problem = e.message;
@@ -332,6 +368,49 @@ Future<SharedOutcome> _readLink(
     if (icon != null) entry = await store.keepSiteIcon(entry.id, icon.bytes, icon.extension) ?? entry;
   }
   return SharedBook(entry);
+}
+
+/// The article in [html], read twice: by the app's own reader and by
+/// Mozilla's, and the second taken where the first missed much of it.
+Future<Article> _bestOf(String html, Uri url, String? subject, bool images, bool allowStub) async {
+  final other = _secondReading(html, url);
+  Article? own;
+  Object? problem;
+  StackTrace? trace;
+  try {
+    own = await _extract(html, url, subject, images, false, allowStub);
+  } on ArticleProblem catch (e, s) {
+    // A sign-in or a browser check says so itself; no reader gets past it.
+    if (e.browse) rethrow;
+    (problem, trace) = (e, s);
+  } on Object catch (e, s) {
+    (problem, trace) = (e, s);
+  }
+  Article? second;
+  try {
+    final content = await other;
+    if (content != null) {
+      second = await _extract(pageWithArticle(html, content), url, subject, images, false, allowStub);
+    }
+  } on Object {
+    // One reading is enough.
+  }
+  final best = fullerArticle(own, second);
+  if (best != null) return best;
+  Error.throwWithStackTrace(problem!, trace!);
+}
+
+/// The article as Mozilla's Readability picks it out of [html], in a web
+/// view nobody sees that loads nothing; null when it finds none or cannot run.
+Future<String?> _secondReading(String html, Uri url) async {
+  // Copying a page this long to the web view would be slow.
+  if (html.length > 3000000) return null;
+  try {
+    return await _channel
+        .invokeMethod<String>('articleReader', {'html': html, 'url': '$url'}).timeout(const Duration(seconds: 12));
+  } on Object {
+    return null;
+  }
 }
 
 // Top-level, so the closure sent to the isolate holds only these arguments.

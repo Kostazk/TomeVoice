@@ -10,17 +10,22 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **Article covers.** Longer titles and simpler rows, with room for the article's own words, the
   site each article is from, and that site's icon when the article has no picture. Article
-  tiles are smaller; covers on every shelf leave out the format and language, which are on the book's page.
+  tiles are smaller and show how long each takes; covers on every shelf leave out the format and
+  language, which are on the book's page.
 
 - **Whole articles.** Articles laid out in several blocks, as the New Yorker does, are read from
   their first paragraph. The picture over an article comes with it, pasted words keep the pictures
   copied with them, and web addresses pulled apart from their links are no longer read out.
   A page pasted whole starts at its headline, not its menu. The browser finds the author too.
+  Every page shared is read twice, by TomeVoice and by the reader Firefox uses, and the fuller
+  reading is kept when one misses much of it. Articles left with no picture are looked at again
+  for one, on Wi-Fi if that is when pictures are fetched.
 
-- **Chapters in long articles.** Their own headings become chapters. Short articles stay whole.
+- **Chapters in long articles.** Their own headings become chapters, and so do lines
+  in bold that stand in for them. Short articles stay whole.
 
-- **Summaries by themselves.** With the summary model on the phone, a new article gets its summary
-  and tags as it is added. Some phones pause it with the screen off until TomeVoice is allowed in
+- **Summaries by themselves.** With the summary model on the phone, a new article gets its summary,
+  tags and a clearer title as it is added. Rename shows its own title, to go back to; a name you gave it stays. Some phones pause it with the screen off until TomeVoice is allowed in
   Settings, under Keep reading with the screen off. Summaries can be turned off there too.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.

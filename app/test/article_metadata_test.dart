@@ -1,9 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_document/tomevoice_document.dart' show SourceKind;
 import 'package:tomevoice_spike/article_metadata.dart';
+import 'package:tomevoice_spike/library_store.dart' show LibraryEntry;
 import 'package:tomevoice_spike/prefs.dart';
-import 'package:tomevoice_spike/shared_text.dart' show titleOfText;
 
 void main() {
   test('shortlist reuses subject labels in Greek and English', () {
@@ -50,9 +51,28 @@ void main() {
     expect((tags['items'] as Map)['enum'], ['Economics']);
   });
 
-  test('only a name cut from a long first line gives way to the model’s', () {
-    expect(ArticleMetadataJobs.cutShort(titleOfText('${'A very long first line of an essay ' * 5}.')), isTrue);
-    expect(ArticleMetadataJobs.cutShort(titleOfText('The First Five-Year Plan\n\nIt began in 1928.')), isFalse);
+  test('an article takes the suggested title, never over a name of the reader’s', () {
+    LibraryEntry entry(String title, {String? own}) => LibraryEntry(
+          id: 'a',
+          title: title,
+          ownTitle: own,
+          authors: const [],
+          source: SourceKind.html,
+          wordCount: 900,
+          sourcePath: '/a/book.html',
+          addedAt: DateTime(2026, 12, 23),
+        );
+    const old = ArticleDraft('Suggested', 'A summary.', []);
+    const given = ArticleDraft('Suggested', 'A summary.', [], titled: true);
+    expect(ArticleMetadataJobs.takesTitle(entry('Its own'), null), isTrue);
+    expect(ArticleMetadataJobs.takesTitle(entry('Mine', own: 'Its own'), null), isFalse);
+    expect(ArticleMetadataJobs.takesTitle(entry('Its own'), old), isTrue, reason: 'summarised before titles were given');
+    // Written again: the title follows, unless the reader has had a say.
+    expect(ArticleMetadataJobs.takesTitle(entry('Suggested', own: 'Its own'), given), isTrue);
+    expect(ArticleMetadataJobs.takesTitle(entry('Mine', own: 'Its own'), given), isFalse);
+    expect(ArticleMetadataJobs.takesTitle(entry('Its own'), given), isFalse, reason: 'gone back to');
+    expect(ArticleDraft.fromJson(given.toJson()).titled, isTrue);
+    expect(ArticleDraft.fromJson(old.toJson()).titled, isFalse);
   });
 
   test('each screen of a folding phone keeps its own page settings', () {

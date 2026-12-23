@@ -304,17 +304,22 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   Timer? _tending;
 
   /// What articles still want, a while after the shelf shows: summaries the
-  /// app was closed on, and, for those saved before the shelf showed it, the
-  /// site each is from and its icon.
+  /// app was closed on, and, for those with no picture, the site each is
+  /// from and another try at one.
   Future<void> _tendArticles() async {
     if (!mounted) return;
     final shelf = [for (final c in _index?.categories ?? const <Category>[]) if (isArticlesShelf(c)) c.id];
     final images = _prefs.articleImages;
     final may = images == ArticleImages.always || (images == ArticleImages.wifi && await articleOnWifi());
     try {
-      await dressArticles(_store, shelf.toSet(), icons: may);
+      await dressArticles(_store, shelf.toSet(), fetch: may);
     } on Object {
       // Looked at again at the next start.
+    }
+    try {
+      await ArticleMetadataJobs.instance.nameSummarised(_store);
+    } on Object {
+      // At the next start.
     }
     if (mounted) await ArticleMetadataJobs.instance.resume(_store);
   }
@@ -1610,6 +1615,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     bool groupDone = false,
   }) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     // Each tile is keyed by its book and found again by it, so when books
     // come, go or move, a tile's state (its entrance, its cover) goes with
     // its book instead of staying at its place in the list.
@@ -1636,12 +1642,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           sliver: SliverGrid(
             // Two covers across a phone, more in landscape or on a tablet.
             // Articles, which seldom have a cover to look at and come and go
-            // sooner, are smaller: three across.
+            // sooner, are smaller: three across a phone, where they are a
+            // little taller to make up for it, and four on a wide screen.
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: groupDone ? 132 : (landscape ? 170 : 190),
+              maxCrossAxisExtent: groupDone ? (narrow ? 132 : 168) : (landscape ? 170 : 190),
               mainAxisSpacing: groupDone ? 10 : 14,
               crossAxisSpacing: groupDone ? 10 : 14,
-              childAspectRatio: 2 / 3,
+              childAspectRatio: groupDone && narrow ? 0.6 : 2 / 3,
             ),
             delegate: SliverChildBuilderDelegate(
               childCount: items.length,

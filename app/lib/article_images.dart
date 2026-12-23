@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -31,6 +32,20 @@ ArticlePicture? _pictureOf(Uint8List bytes) {
 }
 
 const _maxPicture = 3 * 1024 * 1024;
+
+/// The one an article is known by may be larger: some sites are shared with
+/// the photographer's own file.
+const maxLeadPicture = 8 * 1024 * 1024;
+
+/// The first of [pictures] that can be had; null when none can.
+Future<ArticlePicture?> fetchFirstPicture(List<Uri> pictures) async {
+  for (final url in pictures) {
+    final got = await fetchPicture(url, maxBytes: maxLeadPicture);
+    // One no larger than an icon does not make a cover.
+    if (got != null && got.width >= 200 && got.height >= 100) return got;
+  }
+  return null;
+}
 
 /// The picture at [url]; null for one that cannot be had or shown.
 Future<ArticlePicture?> fetchPicture(
@@ -101,6 +116,7 @@ Uint8List? pngInIcon(Uint8List b) {
 Future<({String extension, Uint8List bytes})> articleFile(Article article, {required bool download}) => packPage(
       html: article.html,
       images: article.images,
+      spare: article.spare,
       title: article.title,
       identifier: article.url.toString(),
       language: article.language,
@@ -109,10 +125,12 @@ Future<({String extension, Uint8List bytes})> articleFile(Article article, {requ
 
 /// [html], a page whose pictures are named by the keys of [images], as a
 /// file to import: an EPUB with the pictures that could be fetched, or the
-/// page alone when there are none.
+/// page alone when there are none. [spare] stand in, in turn, for the one
+/// over the text (article-0) when that cannot be had.
 Future<({String extension, Uint8List bytes})> packPage({
   required String html,
   required Map<String, Uri> images,
+  List<Uri> spare = const [],
   required String title,
   required String identifier,
   String? language,
@@ -126,14 +144,17 @@ Future<({String extension, Uint8List bytes})> packPage({
   var count = 0;
   for (final entry in images.entries) {
     ArticlePicture? picture;
-    final left = deadline.difference(DateTime.now());
-    if (download && count < 12 && total < maxTotal && left > Duration.zero) {
+    final lead = entry.key == 'images/article-0';
+    for (final url in [entry.value, if (lead) ...spare]) {
+      final left = deadline.difference(DateTime.now());
+      if (!download || count >= 12 || total >= maxTotal || left <= Duration.zero) break;
       count++;
       picture = await fetchPicture(
-        entry.value,
-        maxBytes: (maxTotal - total).clamp(0, _maxPicture),
+        url,
+        maxBytes: math.min(maxTotal - total, lead ? maxLeadPicture : _maxPicture),
         total: left < const Duration(seconds: 12) ? left : const Duration(seconds: 12),
       );
+      if (picture != null) break;
     }
     if (picture == null) {
       html = html.replaceAll(RegExp('<img src="${RegExp.escape(entry.key)}"[^>]*/>'), '');

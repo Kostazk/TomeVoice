@@ -113,7 +113,7 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
       );
       final text = summary.text.trim();
       if (saved != true || !mounted || text.isEmpty) return;
-      final updated = ArticleDraft(draft.title, text, draft.tags);
+      final updated = ArticleDraft(draft.title, text, draft.tags, titled: draft.titled);
       await _jobs.save(widget.store, widget.entry.id, updated);
       if (mounted) setState(() => _draft = updated);
     } on Object catch (e) {

@@ -201,8 +201,8 @@ class SiteIcon extends StatelessWidget {
 }
 
 /// A tile's words at its foot, and its site's icon in what they leave free:
-/// in the middle when there is room under the badge, else small in the
-/// corner across from it. The words grow with the title, so the icon cannot
+/// in the middle, under the badge and the time, smaller when there is less
+/// room, and not at all when it would be too small to know. The words grow with the title, so the icon cannot
 /// have a place of its own.
 class _TileLayout extends MultiChildLayoutDelegate {
   _TileLayout({required this.clear, required this.inset});
@@ -215,24 +215,19 @@ class _TileLayout extends MultiChildLayoutDelegate {
 
   static const _badge = 20.0;
   static const _gap = 4.0;
+  static const _least = 14.0;
 
   @override
   void performLayout(Size size) {
     final band = layoutChild('band', BoxConstraints.tightFor(width: size.width));
     positionChild('band', Offset(0, size.height - band.height));
     if (!hasChild('icon')) return;
-    final words = size.height - band.height + clear - _gap;
     final under = inset + _badge + _gap;
-    final big = size.width * 0.36;
-    if (words - under >= big) {
-      layoutChild('icon', BoxConstraints.tight(Size.square(big)));
-      final top = ((size.height - big) * 0.325).clamp(under, words - big);
-      positionChild('icon', Offset((size.width - big) / 2, top));
-    } else {
-      final small = math.min(size.width * 0.24, math.max(0.0, words - inset));
-      layoutChild('icon', BoxConstraints.tight(Size.square(small)));
-      positionChild('icon', Offset(size.width - inset - small, inset));
-    }
+    final room = size.height - band.height + clear - _gap - under;
+    final side = room < _least ? 0.0 : math.min(size.width * 0.36, room);
+    layoutChild('icon', BoxConstraints.tight(Size.square(side)));
+    final top = ((size.height - side) * 0.325).clamp(under, math.max(under, under + room - side));
+    positionChild('icon', Offset((size.width - side) / 2, top.toDouble()));
   }
 
   @override
@@ -451,6 +446,16 @@ String listenLength(int words, {double speed = 1}) {
   if (minutes < 60) return '$minutes M';
   final h = minutes ~/ 60, m = minutes % 60;
   return m == 0 ? '$h H' : '$h H $m M';
+}
+
+/// How long an article of [words] is at [speed], short enough for the corner
+/// of a tile: "8 min", "1h 20m".
+String tileTime(int words, {double speed = 1}) {
+  if (words <= 0) return '';
+  final minutes = math.max(1, (words / (165 * speed)).round());
+  if (minutes < 60) return '$minutes min';
+  final m = minutes % 60;
+  return m == 0 ? '${minutes ~/ 60}h' : '${minutes ~/ 60}h ${m}m';
 }
 
 /// The speed [entry] is listened at: its own, or the one for its language.
@@ -804,6 +809,14 @@ class BookTile extends StatelessWidget {
                       ),
                     ),
                   Positioned(left: inset, top: inset, child: _StatusBadge(entry: e)),
+                  // What is left of an article, which is picked by how long
+                  // it takes as much as by its name.
+                  if (articleView && !e.finished && e.wordCount > 0)
+                    Positioned(
+                      right: inset,
+                      top: inset,
+                      child: _TileLabel(tileTime((e.wordCount * (1 - e.progress)).round(), speed: speedOf(e))),
+                    ),
                   Positioned.fill(
                     child: _Chosen(
                       selected: selected,
@@ -840,15 +853,26 @@ class _StatusBadge extends StatelessWidget {
     final e = entry;
     final loud = e.finished || e.progress <= 0;
     final label = e.finished ? 'DONE' : (e.progress > 0 ? percentLabel(e.progress) : 'NEW');
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: loud ? Skin.accentFillOf(context) : Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(Radii.pill),
-      ),
-      child: Text(label, style: Skin.meta(context, size: 10, color: loud ? Skin.onAccentOf(context) : Colors.white)),
-    );
+    return _TileLabel(label, loud: loud);
   }
+}
+
+/// A few letters in a pill, at the top of a tile.
+class _TileLabel extends StatelessWidget {
+  const _TileLabel(this.label, {this.loud = false});
+
+  final String label;
+  final bool loud;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: loud ? Skin.accentFillOf(context) : Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(Radii.pill),
+        ),
+        child: Text(label, style: Skin.meta(context, size: 10, color: loud ? Skin.onAccentOf(context) : Colors.white)),
+      );
 }
 
 class _SelectableCover extends StatelessWidget {

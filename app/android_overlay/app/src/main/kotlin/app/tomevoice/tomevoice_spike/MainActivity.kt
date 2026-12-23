@@ -638,6 +638,15 @@ class MainActivity : FlutterActivity() {
                     val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
                     result.success(capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true)
                 }
+                "articleReader" -> {
+                    val html = call.argument<String>("html")
+                    val url = call.argument<String>("url")
+                    if (html == null || url == null) {
+                        result.success(null)
+                    } else {
+                        ArticleReader.read(this, url, html) { content -> result.success(content) }
+                    }
+                }
                 "articleBrowser" -> {
                     if (Build.VERSION.SDK_INT < 28) {
                         result.error("BROWSER_VERSION", "The article browser requires Android 9 or later.", null)
