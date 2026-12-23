@@ -1,0 +1,4 @@
+Defuddle 0.19.13, MIT
+https://www.npmjs.com/package/defuddle/v/0.19.13
+defuddle.js is dist/index.js of the distribution, unchanged.
+Distribution integrity: sha512-BMrCxWUmHge6o8ZBKRDTFxXNSfGDiWiV2rzJLh9vVMJnDExzCvLzaSrSH1mwa/sZZtCBa3Z+jccCXNblj3qnCg==

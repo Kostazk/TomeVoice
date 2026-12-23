@@ -371,10 +371,10 @@ Future<SharedOutcome> _readLink(
   return SharedBook(entry);
 }
 
-/// The article in [html], read twice: by the app's own reader and by
-/// Mozilla's, and the second taken where the first missed much of it.
+/// The article in [html], read three times: by the app's own reader, by
+/// Mozilla's and by Defuddle, and the one taken that the others bear out.
 Future<Article> _bestOf(String html, Uri url, String? subject, bool images, bool allowStub) async {
-  final other = _secondReading(html, url);
+  final others = _otherReadings(html, url);
   Article? own;
   Object? problem;
   StackTrace? trace;
@@ -387,30 +387,31 @@ Future<Article> _bestOf(String html, Uri url, String? subject, bool images, bool
   } on Object catch (e, s) {
     (problem, trace) = (e, s);
   }
-  Article? second;
-  try {
-    final content = await other;
-    if (content != null) {
-      second = await _extract(pageWithArticle(html, content), url, subject, images, false, allowStub);
+  final read = <Article>[];
+  for (final content in await others) {
+    try {
+      read.add(await _extract(pageWithArticle(html, content), url, subject, images, false, allowStub));
+    } on Object {
+      // One reading is enough.
     }
-  } on Object {
-    // One reading is enough.
   }
-  final best = fullerArticle(own, second);
+  final best = agreedArticle(own, read);
   if (best != null) return best;
   Error.throwWithStackTrace(problem!, trace!);
 }
 
-/// The article as Mozilla's Readability picks it out of [html], in a web
-/// view nobody sees that loads nothing; null when it finds none or cannot run.
-Future<String?> _secondReading(String html, Uri url) async {
+/// The article as Mozilla's Readability and as Defuddle pick it out of
+/// [html], in a web view nobody sees that loads nothing; without those that
+/// find none or cannot run.
+Future<List<String>> _otherReadings(String html, Uri url) async {
   // Copying a page this long to the web view would be slow.
-  if (html.length > 3000000) return null;
+  if (html.length > 3000000) return const [];
   try {
-    return await _channel
-        .invokeMethod<String>('articleReader', {'html': html, 'url': '$url'}).timeout(const Duration(seconds: 12));
+    final found = await _channel
+        .invokeListMethod<String>('articleReader', {'html': html, 'url': '$url'}).timeout(const Duration(seconds: 15));
+    return found ?? const [];
   } on Object {
-    return null;
+    return const [];
   }
 }
 
