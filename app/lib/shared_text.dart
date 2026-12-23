@@ -175,6 +175,7 @@ Future<SharedOutcome> _readText(
       details: details,
     );
   }
+  await store.notePasted(entry.id);
   if (fetch && !pictured && source != null) {
     entry = await _dressFromPage(store, entry, source, legacy);
   }

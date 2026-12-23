@@ -95,6 +95,12 @@ void main() {
     expect(anew.chapterTitle(1), 'Two');
   });
 
+  test('pasted words are told from a page read from its link', () async {
+    expect(store.isPasted(entry), isFalse);
+    await store.notePasted(entry.id);
+    expect(store.isPasted(entry), isTrue);
+  });
+
   test('a heading that is empty or said before leaves the first words', () {
     const parts = [
       ArticlePart(0, 'a', 'First words…'),

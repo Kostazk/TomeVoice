@@ -10,25 +10,55 @@ import 'package:flutter/services.dart';
 import 'store_build.dart';
 
 const localArticleBuild = bool.fromEnvironment('TV_LOCAL_AI') && !playBuild;
-const localModelBytes = 2740937888;
-
-/// [localModelBytes] in words: what the model takes on the phone.
-const localModelSize = '2.74 GB';
-const _modelHash =
-    '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4';
-const _modelUrl =
-    'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/'
-    'e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf';
-
 /// Only the path is sent to the verification isolate, never the download
 /// client's sockets or the model controller.
 Future<String> _fileDigest(String path) async =>
     (await sha256.bind(File(path).openRead()).first).toString();
 
-/// The optional model belongs to the device, outside the backed-up library.
+/// The optional models belong to the device, outside the backed-up library.
 class LocalArticleModel extends ChangeNotifier {
-  LocalArticleModel._();
-  static final instance = LocalArticleModel._();
+  LocalArticleModel._({
+    required this.name,
+    required this.size,
+    required this.bytes,
+    required String file,
+    required String hash,
+    required String url,
+  })  : _name = file,
+        _hash = hash,
+        _url = url;
+
+  /// Writes summaries, titles and chapter names: a minute and more for each
+  /// 2,000 words.
+  static final summaries = LocalArticleModel._(
+    name: 'Qwen3.5 4B',
+    size: '2.74 GB',
+    bytes: 2740937888,
+    file: 'qwen35-4b.gguf',
+    hash: '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4',
+    url: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/'
+        'e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf',
+  );
+
+  /// Only picks tags, in seconds.
+  static final tags = LocalArticleModel._(
+    name: 'Qwen3.5 0.8B',
+    size: '563 MB',
+    bytes: 563036064,
+    file: 'qwen35-08b.gguf',
+    hash: '57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf',
+    url: 'https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/'
+        '1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q4_0.gguf',
+  );
+
+  final String name;
+
+  /// [bytes] in words: what it takes on the phone.
+  final String size;
+  final int bytes;
+  final String _name;
+  final String _hash;
+  final String _url;
   static const _channel = MethodChannel('tomevoice/tts');
 
   String? _native;
@@ -57,8 +87,8 @@ class LocalArticleModel extends ChangeNotifier {
     }
     await directory.create(recursive: true);
     _native = native;
-    _model = File('${directory.path}/qwen35-4b.gguf');
-    ready = await _model!.exists() && await _model!.length() == localModelBytes;
+    _model = File('${directory.path}/$_name');
+    ready = await _model!.exists() && await _model!.length() == bytes;
     notifyListeners();
   }
 
@@ -75,14 +105,14 @@ class LocalArticleModel extends ChangeNotifier {
       final file = _model!;
       final part = File('${file.path}.part');
       var have = await part.exists() ? await part.length() : 0;
-      if (have > localModelBytes) {
+      if (have > bytes) {
         await part.delete();
         have = 0;
       }
-      if (have < localModelBytes) {
+      if (have < bytes) {
         final client = HttpClient()..autoUncompress = false;
         _downloadClient = client;
-        final req = await client.getUrl(Uri.parse(_modelUrl));
+        final req = await client.getUrl(Uri.parse(_url));
         if (have > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
         final response = await req.close();
         if (response.statusCode == HttpStatus.ok) {
@@ -99,27 +129,27 @@ class LocalArticleModel extends ChangeNotifier {
         );
         try {
           await sink.addStream(
-            response.map((bytes) {
-              have += bytes.length;
-              final next = (have / localModelBytes).clamp(0, 1).toDouble();
+            response.map((got) {
+              have += got.length;
+              final next = (have / bytes).clamp(0, 1).toDouble();
               if (next - progress >= 0.005 || next == 1) {
                 progress = next;
                 notifyListeners();
               }
-              return bytes;
+              return got;
             }),
           );
         } finally {
           await sink.close();
         }
       }
-      if (await part.length() != localModelBytes) {
+      if (await part.length() != bytes) {
         throw StateError('The model download is incomplete.');
       }
       progress = 1;
       notifyListeners();
       final digest = await compute(_fileDigest, part.path);
-      if (digest != _modelHash) {
+      if (digest != _hash) {
         await part.delete();
         throw StateError(
           'The model did not match its published checksum. Download it again.',
