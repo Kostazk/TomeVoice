@@ -12,7 +12,7 @@ import 'book_search.dart' show foldForSearch;
 import 'keep_alive.dart';
 import 'library_store.dart';
 import 'local_article_model.dart';
-import 'organise.dart' show distinctTags;
+import 'organise.dart' show distinctTags, tagKey;
 import 'prefs.dart';
 import 'relayout.dart' show takeArticleParts;
 import 'safe_file.dart';
@@ -312,7 +312,8 @@ String articleMetadataText(ReadingLayout layout) => [
 ].join('\n\n');
 
 class ArticleDraft {
-  const ArticleDraft(this.title, this.summary, this.tags, {this.titled = false, this.headings = const []});
+  const ArticleDraft(this.title, this.summary, this.tags,
+      {this.titled = false, this.tagged = false, this.headings = const []});
 
   /// One for each part of the text the model was asked to head. Not kept
   /// here, but as the article's chapters (LibraryStore.keepArticleParts).
@@ -325,11 +326,16 @@ class ArticleDraft {
   /// has called it something else, or gone back to its own.
   final bool titled;
 
+  /// Whether the small model chose [tags], or found none to fit: articles
+  /// summarised before there was one are gone over by it once.
+  final bool tagged;
+
   Map<String, Object?> toJson() => {
     'title': title,
     'summary': summary,
     'tags': tags,
     if (titled) 'titled': true,
+    if (tagged) 'tagged': true,
   };
   static ArticleDraft fromJson(
     Map<String, dynamic> json, {
@@ -350,6 +356,7 @@ class ArticleDraft {
       summary,
       tags,
       titled: json['titled'] == true,
+      tagged: json['tagged'] == true,
       headings: [for (final h in json['headings'] as List? ?? const []) if (h is String) h],
     );
   }
@@ -595,13 +602,18 @@ class ArticleMetadataJobs extends ChangeNotifier {
   Future<bool> _modelReady() async => await _has(LocalArticleModel.tags) || await _has(LocalArticleModel.summaries);
 
   /// The articles on [shelves] with no tags get some, unless their reader
-  /// has that off.
+  /// has that off; so do those whose tags came with a summary, from before
+  /// the small model chose them, if their reader has left them as they were.
   Future<void> tagUntagged(LibraryStore store, Set<String> shelves) async {
     if (!(ListeningPrefs.loaded?.articleSummaries ?? true) || !await _has(LocalArticleModel.tags)) return;
     await _readQueue(store);
     for (final e in (await store.index()).entries) {
-      if (!shelves.contains(e.category) || e.tags.isNotEmpty || e.isAudiobook || e.wordCount < _fewest) continue;
-      if (!_waiting.containsKey(e.id) && await read(store, e.id) == null) _untagged.add(e.id);
+      if (!shelves.contains(e.category) || e.isAudiobook || e.wordCount < _fewest || _waiting.containsKey(e.id)) continue;
+      final draft = await read(store, e.id);
+      if (draft?.tagged ?? false) continue;
+      final has = {for (final t in e.tags) tagKey(t)};
+      final given = {for (final t in draft?.tags ?? const <String>[]) tagKey(t)};
+      if (has.isEmpty || (has.length == given.length && has.containsAll(given))) _untagged.add(e.id);
     }
     await _pump(store);
   }
@@ -840,7 +852,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
             articleTagPrompt(choices), articleOpening(title, text), articleTagSchema(choices), most: 64);
         tags = articleTags(picked['tags'], choices, title);
         if (_cancelled) return;
-        await _applyTags(store, entry, tags);
+        await _applyTags(store, entry, tags, small: tagger);
         await session.close();
         _session = null;
         if (!tagsOnly && summarises && (long || pasted)) {
@@ -943,7 +955,8 @@ class ArticleMetadataJobs extends ChangeNotifier {
         await _apply(
           store,
           entry,
-          ArticleDraft(!pasted || keepsNames(title, draft.title, text) ? draft.title : title, long ? draft.summary : '', tags ?? draft.tags),
+          ArticleDraft(!pasted || keepsNames(title, draft.title, text) ? draft.title : title, long ? draft.summary : '', tags ?? draft.tags,
+              tagged: tags != null && tagger),
           name: pasted,
         );
         final headed = headedParts(parts, headings);
@@ -973,10 +986,12 @@ class ArticleMetadataJobs extends ChangeNotifier {
 
   /// [tags] put on the article and kept with what it has: tags chosen for
   /// it before and not now are taken off, the reader's own stay.
-  Future<void> _applyTags(LibraryStore store, LibraryEntry entry, List<String> tags) async {
+  /// [small]: the small model chose them.
+  Future<void> _applyTags(LibraryStore store, LibraryEntry entry, List<String> tags, {required bool small}) async {
     final before = await read(store, entry.id);
     await save(store, entry.id,
-        ArticleDraft(before?.title ?? '', before?.summary ?? '', tags, titled: before?.titled ?? false));
+        ArticleDraft(before?.title ?? '', before?.summary ?? '', tags,
+            titled: before?.titled ?? false, tagged: small));
     for (final tag in before?.tags ?? const <String>[]) {
       if (!tags.contains(tag)) await store.tagBooks({entry.id}, tag, on: false);
     }
@@ -994,8 +1009,8 @@ class ArticleMetadataJobs extends ChangeNotifier {
     // As it is now: it may have been renamed in the minutes this took.
     final now = (await store.index(all: true)).entries.where((e) => e.id == entry.id).firstOrNull ?? entry;
     final takes = takesTitle(now, before);
-    await _applyTags(store, entry, draft.tags);
-    await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, titled: name));
+    await _applyTags(store, entry, draft.tags, small: draft.tagged);
+    await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, titled: name, tagged: draft.tagged));
     // Its own title is kept beside it, to go back to with Rename.
     if (name && takes) {
       await store.renameBook(entry.id, draft.title);
@@ -1020,7 +1035,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
       if (!entry.isRenamed || activeId == entry.id) continue;
       final draft = await read(store, entry.id);
       if (draft == null || !draft.titled || !takesTitle(entry, draft) || store.isPasted(entry)) continue;
-      await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags));
+      await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, tagged: draft.tagged));
       await store.renameBook(entry.id, entry.ownTitle);
     }
   }

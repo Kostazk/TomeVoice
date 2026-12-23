@@ -134,6 +134,35 @@ void main() {
     expect(await chapters(), ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']);
   });
 
+  test('tags from before the small model chose them are gone over once, unless changed by hand', () async {
+    var asked = 0;
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async {
+      asked++;
+      return _Model([], (_) async {});
+    });
+    Future<List<String>> tags() async => (await store.index()).entries.firstWhere((e) => e.id == entry.id).tags;
+    final shelves = {(await store.index()).entries.firstWhere((e) => e.id == entry.id).category};
+
+    // Summarised before, with no tags; then with some.
+    for (final before in [<String>[], ['Economics']]) {
+      asked = 0;
+      await store.setTags(entry.id, before);
+      await jobs.save(store, entry.id, ArticleDraft('A title', 'A summary.', before));
+      await jobs.tagUntagged(store, shelves);
+      expect(await tags(), ['Science']);
+      expect((await jobs.read(store, entry.id))!.summary, 'A summary.');
+      await jobs.tagUntagged(store, shelves);
+      expect(asked, 1, reason: 'once');
+    }
+
+    asked = 0;
+    await store.setTags(entry.id, ['Mine']);
+    await jobs.save(store, entry.id, const ArticleDraft('A title', 'A summary.', ['Economics']));
+    await jobs.tagUntagged(store, shelves);
+    expect(await tags(), ['Mine']);
+    expect(asked, 0);
+  });
+
   test('one that never gets further is let go, and says why', () async {
     var tries = 0;
     final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model([], (_) async {

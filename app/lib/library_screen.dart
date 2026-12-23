@@ -120,6 +120,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// Only the books, of a library of articles (the Books topic).
   bool _onlyBooks = false;
 
+  /// The topic picked on Finished (a tag's key), which narrows that page
+  /// alone.
+  String? _topic;
+
   /// How the library was last laid out, to see when that is changed.
   bool? _laidByProgress;
 
@@ -1419,14 +1423,28 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // Only what the books shown still have: a tag or series of a shut
     // secret shelf's books is neither applied nor named.
     final filter = _shownFilter(entries);
-    final onlyBooks = byProgress && _onlyBooks && entries.any((e) => !_isArticle(e));
-    bool shows(LibraryEntry e) => filter.matches(e) && (!onlyBooks || !_isArticle(e));
-    // By progress, the topics chosen are seen in their own row.
-    final beside = byProgress ? filter.copyWith(tags: const {}) : filter;
+    // The topics of what is finished, to find it again by. What is still to
+    // read is few, and the row only made its pages busy.
+    final done = [
+      if (byProgress && idx != null)
+        for (final p in pages)
+          if (p.stage == ReadState.finished)
+            for (final e in p.booksIn(idx))
+              if (filter.matches(e)) e,
+    ];
+    final topics = topicsIn(done);
+    // One whose last book has gone is let go of.
+    final topic = topics.any((t) => tagKey(t.name) == _topic) ? _topic : null;
+    final doneBooks = done.any(_isArticle) ? done.where((e) => !_isArticle(e)).length : 0;
+    final onlyBooks = _onlyBooks && doneBooks > 0;
+    bool shows(ShelfPage p, LibraryEntry e) =>
+        filter.matches(e) &&
+        (p.stage != ReadState.finished ||
+            ((topic == null || e.tags.any((t) => tagKey(t) == topic)) && (!onlyBooks || !_isArticle(e))));
 
     // A new sort, view or filter fades the books round, rather than
     // swapping them under the finger.
-    final arrangement = (_prefs.sort, _prefs.gridView, filter, onlyBooks, byProgress);
+    final arrangement = (_prefs.sort, _prefs.gridView, filter, topic, onlyBooks, byProgress);
     final String mode;
     Widget body;
     if (idx == null) {
@@ -1474,7 +1492,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
             child: ValueListenableBuilder<int>(
               valueListenable: _shownShelf,
               builder: (context, shown, _) => _CategoryTabs(
-                shelves: [for (final p in pages) (p, p.booksIn(idx).where(shows).length)],
+                shelves: [for (final p in pages) (p, p.booksIn(idx).where((e) => shows(p, e)).length)],
                 current: shown,
                 pages: _pages,
                 onPick: _goToPage,
@@ -1482,44 +1500,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               ),
             ),
           ),
-          if (byProgress && entries.any((e) => e.tags.isNotEmpty))
-            ValueListenableBuilder<int>(
-              valueListenable: _shownShelf,
-              builder: (context, shown, _) {
-                final here = [
-                  for (final e in pages[shown.clamp(0, pages.length - 1)].booksIn(idx))
-                    if (beside.matches(e)) e,
-                ];
-                final books = here.where((e) => !_isArticle(e)).length;
-                return _TopicRow(
-                  topics: topicsIn(here, chosen: filter.tags, all: entries),
-                  chosen: filter.tags,
-                  // A topic of its own among articles, not in a library of
-                  // nothing else.
-                  books: onlyBooks || (books > 0 && entries.any(_isArticle)) ? books : null,
-                  onlyBooks: onlyBooks,
-                  onPick: (key) => setState(() {
-                    _onlyBooks = false;
-                    _filter = filter.copyWith(tags: filter.tags.contains(key) ? toggled(filter.tags, key) : {key});
-                  }),
-                  onBooks: () => setState(() {
-                    _onlyBooks = !onlyBooks;
-                    _filter = filter.copyWith(tags: const {});
-                  }),
-                );
-              },
-            ),
           _unfold(
             context,
-            beside.isEmpty
+            filter.isEmpty
                 ? null
                 : Padding(
                     key: const ValueKey('filter'),
                     padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.s, Gap.s),
                     child: ActiveFilter(
-                      filter: beside,
+                      filter: filter,
                       books: entries,
-                      onChanged: (f) => setState(() => _filter = byProgress ? f.copyWith(tags: filter.tags) : f),
+                      onChanged: (f) => setState(() => _filter = f),
                     ),
                   ),
           ),
@@ -1537,15 +1528,37 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 onPageChanged: (p) => _page = p,
                 itemBuilder: (context, p) {
                   final c = pages[p];
-                  final books = _sorted(c.booksIn(idx).where(shows));
+                  final books = _sorted(c.booksIn(idx).where((e) => shows(c, e)));
                   final since = _introduced.putIfAbsent('${c.id}/${_prefs.gridView}', DateTime.now);
-                  if (books.isEmpty) return _emptyPage(context, c, filtered: !filter.isEmpty || onlyBooks);
+                  if (books.isEmpty) return _emptyPage(context, c, filtered: !filter.isEmpty);
                   final articles = c.shelf != null && isArticlesShelf(c.shelf!);
-                  return _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl,
+                  final page = _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl,
                       since: since,
                       groupDone: articles,
                       // Mostly articles: tiles of their size.
                       small: articles || (c.stage != null && books.where(_isArticle).length * 2 >= books.length));
+                  if (c.stage != ReadState.finished || (topics.isEmpty && doneBooks == 0)) return page;
+                  return Column(
+                    children: [
+                      _TopicRow(
+                        topics: topics,
+                        chosen: topic,
+                        // A topic of its own among articles, not in a library
+                        // of nothing else.
+                        books: doneBooks > 0 ? doneBooks : null,
+                        onlyBooks: onlyBooks,
+                        onPick: (key) => setState(() {
+                          _onlyBooks = false;
+                          _topic = key == topic ? null : key;
+                        }),
+                        onBooks: () => setState(() {
+                          _onlyBooks = !onlyBooks;
+                          _topic = null;
+                        }),
+                      ),
+                      Expanded(child: page),
+                    ],
+                  );
                 },
               ),
             ),
@@ -2093,7 +2106,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           child: TextButton(
             onPressed: () => setState(() {
               _filter = const ShelfFilter();
-              _onlyBooks = false;
             }),
             child: const Text('Show all'),
           ),
@@ -2360,8 +2372,8 @@ class _CategoryTabsState extends State<_CategoryTabs> {
   }
 }
 
-/// The topics of the page shown (its articles' tags), under its name: one
-/// picked narrows every page to it, and picked again lets go.
+/// The topics of what is finished (its articles' tags), under the page's
+/// name: one picked narrows the page to it, and picked again lets go.
 class _TopicRow extends StatelessWidget {
   const _TopicRow({
     required this.topics,
@@ -2374,8 +2386,8 @@ class _TopicRow extends StatelessWidget {
 
   final List<({String name, int count})> topics;
 
-  /// The tag keys chosen.
-  final Set<String> chosen;
+  /// The key of the tag picked.
+  final String? chosen;
 
   /// How many here are books, not articles; null for no such topic.
   final int? books;
@@ -2427,7 +2439,7 @@ class _TopicRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: Gap.page),
         children: [
           for (final t in topics) ...[
-            topic(t.name, t.count, chosen.contains(tagKey(t.name)), () => onPick(tagKey(t.name))),
+            topic(t.name, t.count, chosen == tagKey(t.name), () => onPick(tagKey(t.name))),
             const SizedBox(width: 6),
           ],
           if (books case final n?) topic('Books', n, onlyBooks, onBooks),

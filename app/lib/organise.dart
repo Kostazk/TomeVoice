@@ -170,30 +170,12 @@ List<({String name, int count})> tagsIn(Iterable<LibraryEntry> books) {
   return out;
 }
 
-/// The tags of [books] as topics to pick from, the commonest first: at most
-/// [most], and any of [chosen] (tag keys) beside them, named as [all] spell
-/// it, so one picked on another page can be let go of here.
-List<({String name, int count})> topicsIn(
-  Iterable<LibraryEntry> books, {
-  Set<String> chosen = const {},
-  Iterable<LibraryEntry> all = const [],
-  int most = 12,
-}) {
+/// The tags of [books] as topics to pick from, the commonest first.
+List<({String name, int count})> topicsIn(Iterable<LibraryEntry> books) {
   // In alphabetical order already, which breaks the ties.
   final tags = tagsIn(books);
   final at = {for (var i = 0; i < tags.length; i++) tags[i].name: i};
-  final common = [...tags]
-    ..sort((a, b) => b.count != a.count ? b.count - a.count : at[a.name]!.compareTo(at[b.name]!));
-  final out = common.take(most).toList();
-  final has = {for (final t in out) tagKey(t.name)};
-  final missing = chosen.difference(has);
-  if (missing.isEmpty) return out;
-  final here = {for (final t in tags) tagKey(t.name): t};
-  return [
-    for (final t in tagsIn(all))
-      if (missing.contains(tagKey(t.name))) here[tagKey(t.name)] ?? (name: t.name, count: 0),
-    ...out,
-  ];
+  return [...tags]..sort((a, b) => b.count != a.count ? b.count - a.count : at[a.name]!.compareTo(at[b.name]!));
 }
 
 /// [typed], as a tag: trimmed, and spelled as [books] already spell it if

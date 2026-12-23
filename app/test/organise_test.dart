@@ -544,10 +544,7 @@ void main() {
         book('2', 'Two').copyWith(tags: ['politics', 'Art']),
         book('3', 'Three').copyWith(tags: ['Politics']),
       ];
-      final all = [...here, book('4', 'Four').copyWith(tags: ['Music'])];
       expect(topicsIn(here), [(name: 'Politics', count: 3), (name: 'AI', count: 1), (name: 'Art', count: 1)]);
-      expect(topicsIn(here, most: 1, chosen: {'art', 'music'}, all: all),
-          [(name: 'Art', count: 1), (name: 'Music', count: 0), (name: 'Politics', count: 3)]);
     });
 
     test('pages: by progress, or the shelves; open on Started, else To read', () {
