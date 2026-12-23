@@ -316,6 +316,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     } on Object {
       // Looked at again at the next start.
     }
+    try {
+      await ArticleMetadataJobs.instance.titlesUnder(_store);
+    } on Object {
+      // At the next start.
+    }
     if (mounted) await ArticleMetadataJobs.instance.resume(_store);
     try {
       if (mounted) await ArticleMetadataJobs.instance.tagUntagged(_store, shelf.toSet());

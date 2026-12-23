@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes;
+import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes, decodeEntities;
 
 import 'html_tree.dart';
 import 'sources/net.dart' show Net, friendlyError;
@@ -69,6 +69,18 @@ class Article {
   final String text;
 
   int get words => countWords(text);
+
+  /// The article's own headings, in order: its title, said again, is none.
+  List<String> get headings {
+    String squeeze(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final own = squeeze(title).toLowerCase();
+    return [
+      for (final m in RegExp(r'<h([1-6])\b[^>]*>([\s\S]*?)</h\1>', caseSensitive: false).allMatches(html))
+        if (squeeze(decodeEntities(m[2]!.replaceAll(RegExp(r'<[^>]*>'), ' '))) case final h
+            when h.isNotEmpty && h.toLowerCase() != own)
+          h,
+    ];
+  }
 
   /// "From The Guardian · 3 March 2026", and the address below it: what the
   /// book's page shows of where the article came from.
@@ -336,15 +348,17 @@ Article extractArticle(String page, {
   final icons = articleIcons(doc, canonical);
   final pageText = _visibleText(doc);
 
+  _placeStreamed(doc);
   _prune(doc, (e) => _never.contains(e.tag) ||
       (!includeImages && (e.tag == 'img' || e.tag == 'picture')));
+  final fair = _fairNames(doc);
   // The block with the most paragraph text, found before anything else
   // goes: whatever holds it is kept, whatever it is called.
-  final densest = _Scores(doc).best;
-  _prune(doc, (e) => _isJunk(e) && (densest == null || !e.contains(densest)));
-  final scores = _Scores(doc);
+  final densest = _Scores(doc, fair).best;
+  _prune(doc, (e) => _isJunk(e, fair) && (densest == null || !e.contains(densest)));
+  final scores = _Scores(doc, fair);
   var root = scores.content(doc);
-  _tidy(root, meta, keep: scores.best);
+  _tidy(root, meta, fair, keep: scores.best);
   dropBareLinks(root);
   var text = _plainText(root);
   var words = countWords(text);
@@ -441,7 +455,9 @@ final _nameWordsCache = Expando<List<String>>();
 List<String> _nameWords(HtmlNode e) => _nameWordsCache[e] ??= () {
       final raw = '${e.attr('class') ?? ''} ${e.attr('id') ?? ''}';
       if (raw.trim().isEmpty) return const <String>[];
-      final spaced = raw.replaceAllMapped(RegExp('([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}');
+      // Elementor, which many WordPress sites are made with, calls every
+      // block a widget, the article's text too.
+      final spaced = raw.replaceAll('elementor-widget', 'elementor').replaceAllMapped(RegExp('([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}');
       return [
         for (final w in spaced.toLowerCase().split(RegExp('[^a-z]+')))
           if (w.isNotEmpty) w,
@@ -461,9 +477,14 @@ const _namedBlocks = {
 /// links and what it marks as not for print.
 const _junkAnywhere = {'editsection', 'noprint'};
 
-bool _isJunk(HtmlNode e) {
-  if (e.tag == 'body' || e.tag == 'html') return false;
-  if (_junkTags.contains(e.tag) || _hidden(e)) return true;
+/// Whether [e] is no part of the article, by its tag, its role or a word it
+/// is called by, but for the words in [fair] (see [_fairNames]).
+bool _isJunk(HtmlNode e, Set<String> fair) =>
+    _isJunkFor(e, fair) && !(e.tag == 'body' || e.tag == 'html');
+
+bool _isJunkFor(HtmlNode e, Set<String> fair) {
+  if (_hidden(e)) return true;
+  if (_junkTags.contains(e.tag) && !fair.contains('<${e.tag}>')) return true;
   final role = e.attr('role')?.trim().toLowerCase();
   if (role != null && _junkRoles.contains(role)) return true;
   final words = _nameWords(e);
@@ -472,8 +493,91 @@ bool _isJunk(HtmlNode e) {
   // Said to be the article's text by the page itself, a block may still be
   // named for the adverts put in it ("entry-content inline-promos").
   if (_isMarkedBody(e)) return false;
-  return words.any(_isJunkWord);
+  return words.any((w) => _isJunkWord(w) && !fair.contains(w));
 }
+
+/// Names that rule a block out however much it holds: what readers wrote
+/// under the article can be longer than it, and so can a cookie notice.
+const _neverFair = {
+  'comment', 'comments', 'commentlist', 'disqus', 'respond', 'replies', 'cookie', 'cookies', 'consent', 'gdpr',
+  'popup', 'modal', 'editsection', 'footer', '<footer>', '<nav>', '<menu>', '<dialog>',
+};
+
+bool _isApart(HtmlNode e) {
+  if (e.tag == 'body' || e.tag == 'html' || !_namedBlocks.contains(e.tag) || _isMarkedBody(e)) return false;
+  return _neverFair.contains('<${e.tag}>') || _nameWords(e).any(_neverFair.contains);
+}
+
+/// The words of [_junkWords] (and "<header>" and the like for the tags) that
+/// say nothing on this page, as most of its paragraphs stand in blocks
+/// called by them: "content-sidebar-wrap" round the article and its sidebar
+/// both, "newsletter-post", "node--promoted". Left in, they lost all of it.
+Set<String> _fairNames(HtmlNode doc) {
+  final stats = _Stats(doc);
+  final held = <String, int>{};
+  var total = 0;
+  final stack = <(HtmlNode, Set<String>)>[(doc, const {})];
+  while (stack.isNotEmpty) {
+    final (e, above) = stack.removeLast();
+    var names = above;
+    if (e.isElement && e.tag != 'body' && e.tag != 'html') {
+      if (_hidden(e)) continue;
+      final own = {
+        if (_junkTags.contains(e.tag)) '<${e.tag}>',
+        if ((_namedBlocks.contains(e.tag) || e.tag.contains('-')) && !_isMarkedBody(e))
+          for (final w in _nameWords(e))
+            if (_isJunkWord(w)) w,
+      };
+      if (own.any(_neverFair.contains)) continue;
+      if (own.isNotEmpty) names = {...above, ...own};
+      if (stats.isParagraph(e)) {
+        final len = stats.text[e] ?? 0;
+        if (len >= 25 && stats.linkDensity(e) <= 0.5) {
+          total += len;
+          for (final n in names) {
+            held[n] = (held[n] ?? 0) + len;
+          }
+        }
+        continue;
+      }
+    }
+    for (final c in e.children) {
+      if (c.isElement || identical(e, doc)) stack.add((c, names));
+    }
+  }
+  return {
+    for (final MapEntry(:key, :value) in held.entries)
+      if (value >= total * 0.5) key,
+  };
+}
+
+/// What a page made with React sends late stands hidden at its end
+/// (`<div hidden id="S:1">`), and its script puts it where it belongs
+/// (`<template id="B:1">`): put there, as a browser shows it.
+void _placeStreamed(HtmlNode doc) {
+  final late = {
+    for (final e in doc.elements)
+      if (e.attrs.containsKey('hidden') && _streamed.hasMatch(e.attr('id') ?? '')) e.attr('id')!.substring(2): e,
+  };
+  if (late.isEmpty) return;
+  for (final t in doc.elements.where((e) => e.tag == 'template').toList()) {
+    final id = t.attr('id') ?? '';
+    final part = _place.hasMatch(id) ? late.remove(id.substring(2)) : null;
+    final parent = t.parent;
+    if (part == null || parent == null || part.contains(t)) continue;
+    part.remove();
+    part.attrs.remove('hidden');
+    part.parent = parent;
+    parent.children[parent.children.indexOf(t)] = part;
+    t.parent = null;
+  }
+  for (final e in late.values) {
+    e.attrs.remove('hidden');
+  }
+}
+
+final _streamed = RegExp(r'^S:[0-9a-f]+$');
+final _place = RegExp(r'^[BP]:[0-9a-f]+$');
 
 bool _isMarkedBody(HtmlNode e) => (e.attr('itemprop') ?? '').toLowerCase().contains('articlebody');
 
@@ -512,11 +616,25 @@ String pageWithArticle(String page, String content) {
 /// The better of two readings of one page: [own], unless [second] has a
 /// good part of the article that it missed. Neither way of picking an
 /// article out is right on every site, and they go wrong on different ones.
-/// A little more is no better: that is the page's furniture.
+/// A little more is no better: that is the page's furniture. Nor is a longer
+/// text that has little of [own] in it: a short article's page can hold a
+/// long list of the site's latest.
 Article? fullerArticle(Article? own, Article? second) {
   if (second == null) return own;
   if (own == null) return second.words >= 150 ? second : null;
-  return second.words >= own.words * 1.5 && second.words - own.words >= 100 ? second : own;
+  if (second.words < own.words * 1.5 || second.words - own.words < 100) return own;
+  return own.words < 100 || _shared(own.text, second.text) >= 0.5 ? second : own;
+}
+
+/// How much of [a] is in [b] too, by its runs of five words: 0 to 1.
+double _shared(String a, String b) {
+  Set<String> runs(String s) {
+    final words = [for (final m in RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(s.toLowerCase())) m[0]!];
+    return {for (var i = 0; i + 5 <= words.length; i++) words.sublist(i, i + 5).join(' ')};
+  }
+
+  final own = runs(a);
+  return own.isEmpty ? 0 : own.intersection(runs(b)).length / own.length;
 }
 
 /// Elements that start a block of their own.
@@ -601,6 +719,10 @@ class _Stats {
     }
   }
 
+  /// The characters [e] holds itself, outside the blocks in it.
+  int ownText(HtmlNode e) => e.children.fold(
+      0, (n, c) => n + (c.isElement && (_blockTags.contains(c.tag) || blocks[c] == true) ? 0 : text[c] ?? 0));
+
   /// A paragraph, or what a page uses as one: a block holding only text.
   bool isParagraph(HtmlNode e) =>
       e.tag == 'p' ||
@@ -608,17 +730,14 @@ class _Stats {
       (const {'div', 'section', 'article', 'td', 'blockquote', 'center'}.contains(e.tag) && blocks[e] == false);
 }
 
+const _loose = {'div', 'section', 'article', 'td', 'li', 'blockquote', 'center', 'main'};
+
 /// Each block scored by the paragraph text it holds: a paragraph counts in
 /// full for the block it is in, half for the one around that, a quarter for
 /// the next. Class and id names and links weigh in.
 class _Scores {
-  _Scores(HtmlNode root) : stats = _Stats(root) {
-    for (final e in root.elements) {
-      if (!stats.isParagraph(e)) continue;
-      final len = stats.text[e] ?? 0;
-      if (len < 25 || stats.linkDensity(e) > 0.5) continue;
-      paragraphs.add(e);
-      var node = e.parent;
+  _Scores(HtmlNode root, Set<String> fair) : stats = _Stats(root) {
+    void count(HtmlNode? node, int len) {
       var w = 1.0;
       for (var d = 0; d < 3 && node != null && node.isElement;) {
         raw[node] = (raw[node] ?? 0) + w * len;
@@ -632,9 +751,38 @@ class _Scores {
         node = node.parent;
       }
     }
+
+    for (final e in root.elements) {
+      if (!stats.isParagraph(e)) {
+        // Words set straight in a block among others, a line break between
+        // paragraphs; and points that say something.
+        final own = _loose.contains(e.tag) ? stats.ownText(e) : 0;
+        if (own < 140 || stats.linkDensity(e) > 0.3) continue;
+        if (e.tag == 'li') {
+          // A list is a part of the article around it, as a section is.
+          points.add(e);
+          count(e.parent?.parent, own);
+        } else {
+          count(e, own);
+        }
+        continue;
+      }
+      final len = stats.text[e] ?? 0;
+      if (len < 25 || stats.linkDensity(e) > 0.5) continue;
+      paragraphs.add(e);
+      count(e.parent, len);
+    }
+    // A block in one that is no part of the article is none either: the notes
+    // in "essay-footer", a comment's own words.
+    final apart = <HtmlNode, bool>{};
+    bool isApart(HtmlNode e) =>
+        apart[e] ??= _isApart(e) || (e.parent != null && e.parent!.isElement && isApart(e.parent!));
     var top = 0.0;
     for (final MapEntry(key: e, value: s) in raw.entries) {
-      final f = s * _nameFactor(e) * (1 - stats.linkDensity(e));
+      final f = s *
+          _nameFactor(e) *
+          (1 - stats.linkDensity(e)) *
+          (_isJunk(e, fair) || isApart(e) ? 0.2 : 1);
       if (f > top) {
         top = f;
         best = e;
@@ -645,6 +793,10 @@ class _Scores {
   final _Stats stats;
   final raw = <HtmlNode, double>{};
   final paragraphs = <HtmlNode>[];
+
+  /// List items that say as much as a paragraph. They lead to no block
+  /// beside the article on their own, as an article's notes are such a list.
+  final points = <HtmlNode>[];
 
   /// The block with the most paragraph text.
   HtmlNode? best;
@@ -669,7 +821,34 @@ class _Scores {
       if (other < mass / 4) break;
       top = up;
     }
-    return _pieces(top);
+    return _gathered(_pieces(top));
+  }
+
+  /// [top], or the block above it that holds most of what the page says when
+  /// [top] has less than half of it: an article made of many blocks, each
+  /// deep in wrappers of its own (Squarespace's), or of a part for each thing
+  /// it compares. Only whole paragraphs count, not the lines that lead to
+  /// other articles, and each once: some pages hold the article twice, for a
+  /// phone and for a wide screen.
+  HtmlNode _gathered(HtmlNode top) {
+    final own = <String>{};
+    final said = <HtmlNode>[];
+    for (final inside in [true, false]) {
+      for (final p in paragraphs.followedBy(points)) {
+        if ((stats.text[p] ?? 0) < 100 || stats.linkDensity(p) > 0.2 || top.contains(p) != inside) continue;
+        if (own.add(_norm(p.textContent))) said.add(p);
+      }
+    }
+    int mass(HtmlNode e) => said.fold(0, (n, p) => n + (e.contains(p) ? stats.text[p] ?? 0 : 0));
+    var found = top;
+    var most = mass(top);
+    for (var up = top.parent; up != null && up.isElement && up.tag != 'html'; up = up.parent) {
+      final m = mass(up);
+      if (m < most * 2 || m < most + 1000) continue;
+      found = up;
+      most = m;
+    }
+    return found;
   }
 
   /// [top], or the block that holds it and its like: a long article set out
@@ -752,7 +931,6 @@ int _depthBelow(HtmlNode ancestor, HtmlNode node) {
 
 double _nameFactor(HtmlNode e) {
   var f = 1.0;
-  if (_isJunk(e)) f *= 0.2;
   if (_nameWords(e).any(_goodWords.contains)) f *= 1.3;
   if (e.tag == 'article' || _isMarkedBody(e)) f *= 1.3;
   if (e.tag == 'main' || e.attr('role') == 'main') f *= 1.1;
@@ -780,9 +958,9 @@ const _creditWords = {
 /// when, furniture ("Advertisement"), bits too short to be text, figures
 /// with no caption, and headings left with nothing under them. [keep] (the
 /// block with the most paragraph text) and what holds it always stay.
-void _tidy(HtmlNode root, _Meta meta, {HtmlNode? keep}) {
+void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
   bool kept(HtmlNode e) => keep != null && e.contains(keep);
-  _prune(root, (e) => _isJunk(e) && !kept(e));
+  _prune(root, (e) => _isJunk(e, fair) && !kept(e));
 
   // The title, as one of the first headings; or the page's own headline in
   // other words, an h1 before any paragraph.

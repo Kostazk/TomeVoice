@@ -115,6 +115,23 @@ void main() {
     expect(ArticleDraft.fromJson(old.toJson()).titled, isFalse);
   });
 
+  test('a suggested title stands under the article’s own, unless it says the same', () {
+    final entry = LibraryEntry(
+      id: 'a',
+      title: 'A Blurry Picture of the Web',
+      authors: const [],
+      source: SourceKind.html,
+      wordCount: 3000,
+      sourcePath: '/a/book.html',
+      addedAt: DateTime(2026, 12, 23),
+    );
+    String? under(String title) => ArticleMetadataJobs.subtitleOf(entry, ArticleDraft(title, 'A summary.', const []));
+    expect(under('How  models compress what they read'), 'How models compress what they read');
+    expect(under('A blurry picture of the web.'), isNull);
+    expect(under(''), isNull);
+    expect(ArticleMetadataJobs.subtitleOf(entry, null), isNull);
+  });
+
   test('each screen of a folding phone keeps its own page settings', () {
     final prefs = ListeningPrefs(textSize: 20, lineHeight: 1.8, margin: 34);
     expect(prefs.useScreen(ScreenKind.large), isFalse, reason: 'the first screen seen has what was set');
