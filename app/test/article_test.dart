@@ -222,6 +222,24 @@ void main() {
     expect(read('<footer><p>Already a subscriber? Subscribe to our newsletter.</p></footer>').suspicious, isFalse);
   });
 
+  test('of three readings, the one the others bear out is taken', () {
+    Article of(String word, int words) => extractArticle(
+          '<html><head><title>Rice</title></head><body><article><p>${[for (var i = 0; i < words; i++) '$word$i'].join(' ')}.</p></article></body></html>',
+          url: Uri.parse('https://example.com/rice'),
+        );
+    final right = of('rice', 400), nearly = of('rice', 395), wrong = of('menu', 900), part = of('rice', 60);
+    expect(agreedArticle(right, [nearly, wrong]), same(right));
+    expect(agreedArticle(nearly, [right, right]), same(nearly), reason: 'as good as the others: ours');
+    expect(agreedArticle(wrong, [right, nearly]), isNot(same(wrong)));
+    expect(agreedArticle(right, [wrong, nearly]), same(right));
+    expect(agreedArticle(part, [right, nearly]), isNot(same(part)));
+    // With fewer than three, as with two.
+    expect(agreedArticle(right, [nearly]), same(right));
+    expect(agreedArticle(right, const []), same(right));
+    expect(agreedArticle(null, [part, right]), same(right));
+    expect(agreedArticle(null, const []), isNull);
+  });
+
   test('a second reading is taken only where the first missed much', () {
     Article of(int words) => extractArticle(
         pageWithArticle('<html lang="en"><head><title>Garden</title></head><body></body></html>', '<p>${List.filled(words, 'garden').join(' ')}.</p>'),

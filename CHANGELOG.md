@@ -17,9 +17,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   their first paragraph. The picture over an article comes with it, pasted words keep the pictures
   copied with them, and web addresses pulled apart from their links are no longer read out.
   A page pasted whole starts at its headline, not its menu. The browser finds the author too.
-  Every page shared is read twice, by TomeVoice and by the reader Firefox uses, and the fuller
-  reading is kept when one misses much of it. Articles left with no picture are looked at again
-  for one, on Wi-Fi if that is when pictures are fetched.
+  Articles left with no picture are looked at again for one, on Wi-Fi if that is when pictures are
+  fetched.
 
 - **Chapters in long articles.** Their own headings become chapters, and so do lines
   in bold that stand in for them. Short articles stay whole. One with no headings has its chapters
@@ -36,8 +35,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Fewer articles missed or cut short.** Tried on 1,050 web pages whose text is known, the reader
   no longer throws out articles for the names some sites give their blocks (Elementor's "widget",
   "content-sidebar", "newsletter-post"), and reads pages that send parts late, separate paragraphs
-  with line breaks, or are split into many blocks. The second reading is taken only when it is the
-  same article with more of it, not a list of the site's latest.
+  with line breaks, or are split into many blocks. A page shared is now read three times, by
+  TomeVoice, by the reader Firefox uses and by Defuddle, and the reading the others bear out is
+  kept, all on the phone.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.
 

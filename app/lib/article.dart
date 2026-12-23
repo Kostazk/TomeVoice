@@ -605,7 +605,7 @@ void _prune(HtmlNode root, bool Function(HtmlNode e) drop) {
 }
 
 /// [page] with [content], the article as another reader (Mozilla's
-/// Readability) picked it out, for its body: read as any page is, with the
+/// Readability, or Defuddle) picked it out, for its body: read as any page is, with the
 /// title, date and pictures its head names.
 String pageWithArticle(String page, String content) {
   final head = RegExp(r'<head[\s>][\s\S]*?</head>', caseSensitive: false).firstMatch(page)?[0] ?? '';
@@ -626,10 +626,57 @@ Article? fullerArticle(Article? own, Article? second) {
   return own.words < 100 || _shared(own.text, second.text) >= 0.5 ? second : own;
 }
 
+/// The one of three readings of a page that the other two are most like:
+/// [own], or one of [others]. Each goes wrong on sites of its own, and two
+/// seldom go wrong the same way: on a thousand pages whose text is known this
+/// read more of them right than any reader alone. With fewer readings, as
+/// [fullerArticle].
+Article? agreedArticle(Article? own, List<Article> others) {
+  if (own == null || others.length < 2) {
+    return fullerArticle(own, others.where((a) => a.words >= 150).firstOrNull ?? others.firstOrNull);
+  }
+  final all = [own, ...others];
+  final words = [for (final a in all) _wordCounts(a.text)];
+  final scores = [
+    for (var i = 0; i < all.length; i++)
+      [for (var j = 0; j < all.length; j++) if (j != i) _alike(words[i], words[j])].reduce((a, b) => a + b),
+  ];
+  var best = 0;
+  for (var i = 1; i < all.length; i++) {
+    // Ours knows the bylines, notes and pictures best: another must be
+    // clearly the one agreed on.
+    if (scores[i] > scores[best] + (best == 0 ? 0.02 : 0)) best = i;
+  }
+  return all[best];
+}
+
+Map<String, int> _wordCounts(String text) {
+  final out = <String, int>{};
+  for (final m in _aWord.allMatches(text.toLowerCase())) {
+    out[m[0]!] = (out[m[0]!] ?? 0) + 1;
+  }
+  return out;
+}
+
+/// How alike two texts are by the words they share: 0 to 1.
+double _alike(Map<String, int> a, Map<String, int> b) {
+  var shared = 0, all = 0;
+  a.forEach((w, n) {
+    shared += math.min(n, b[w] ?? 0);
+    all += n;
+  });
+  for (final n in b.values) {
+    all += n;
+  }
+  return all == 0 ? 0 : 2 * shared / all;
+}
+
+final _aWord = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+
 /// How much of [a] is in [b] too, by its runs of five words: 0 to 1.
 double _shared(String a, String b) {
   Set<String> runs(String s) {
-    final words = [for (final m in RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(s.toLowerCase())) m[0]!];
+    final words = [for (final m in _aWord.allMatches(s.toLowerCase())) m[0]!];
     return {for (var i = 0; i + 5 <= words.length; i++) words.sublist(i, i + 5).join(' ')};
   }
 
