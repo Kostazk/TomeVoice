@@ -152,6 +152,16 @@ void main() {
     expect(read('', '').images, isEmpty, reason: 'the menu’s, and another article’s');
   });
 
+  test('a page that stops short for those who do not subscribe is said to be an excerpt', () {
+    final body = '<p>${List.filled(60, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ')}</p>';
+    Article read(String after) => extractArticle(
+        '<html><head><title>Garden</title></head><body><article>$body</article>$after</body></html>',
+        url: Uri.parse('https://example.org/story'));
+    expect(read('<div><h3>Want to continue reading?</h3><p>See our plans.</p></div>').suspicious, isTrue);
+    expect(read('<div><p>This article is for subscribers only.</p></div>').suspicious, isTrue);
+    expect(read('<footer><p>Already a subscriber? Subscribe to our newsletter.</p></footer>').suspicious, isFalse);
+  });
+
   test('a second reading is taken only where the first missed much', () {
     Article of(int words) => extractArticle(
         pageWithArticle('<html lang="en"><head><title>Garden</title></head><body></body></html>', '<p>${List.filled(words, 'garden').join(' ')}.</p>'),
