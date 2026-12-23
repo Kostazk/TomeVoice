@@ -645,9 +645,17 @@ Article? agreedArticle(Article? own, List<Article> others) {
   for (var i = 1; i < all.length; i++) {
     // Ours knows the bylines, notes and pictures best: another must be
     // clearly the one agreed on.
-    if (scores[i] > scores[best] + (best == 0 ? 0.02 : 0)) best = i;
+    if (scores[i] > scores[best] + (best == 0 ? 0.1 : 0)) best = i;
   }
-  return all[best];
+  // Two that stop at the first paragraph agree, and are wrong together (on
+  // Artforum's pages): words of the article are never given up for less of it.
+  final taken = words[best];
+  var held = 0, said = 0;
+  taken.forEach((w, n) {
+    held += math.min(n, words[0][w] ?? 0);
+    said += n;
+  });
+  return all[best].words < own.words && held >= said * 0.9 ? own : all[best];
 }
 
 Map<String, int> _wordCounts(String text) {

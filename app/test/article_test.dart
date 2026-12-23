@@ -233,6 +233,7 @@ void main() {
     expect(agreedArticle(wrong, [right, nearly]), isNot(same(wrong)));
     expect(agreedArticle(right, [wrong, nearly]), same(right));
     expect(agreedArticle(part, [right, nearly]), isNot(same(part)));
+    expect(agreedArticle(right, [part, of('rice', 60)]), same(right), reason: 'both stopped at the first paragraph');
     // With fewer than three, as with two.
     expect(agreedArticle(right, [nearly]), same(right));
     expect(agreedArticle(right, const []), same(right));
