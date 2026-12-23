@@ -25,7 +25,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   in bold that stand in for them. Short articles stay whole.
 
 - **Summaries by themselves.** With the summary model on the phone, a new article gets its summary,
-  tags and a clearer title as it is added. Rename shows its own title, to go back to; a name you gave it stays. Some phones pause it with the screen off until TomeVoice is allowed in
+  tags and a clearer title, which keeps the names in its own, as it is added. Rename shows its own
+  title, to go back to; a name you gave it stays. Some phones pause it with the screen off until TomeVoice is allowed in
   Settings, under Keep reading with the screen off. Summaries can be turned off there too.
 
 - **A new article waits on the shelf** rather than opening. Read is a tap away.
