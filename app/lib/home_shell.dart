@@ -729,6 +729,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       long: true,
       actionLabel: 'Restore',
       onAction: () => runRestore(context, store),
+      // After what is being said, which may be that a first book is in.
+      queue: true,
     );
   }
 
