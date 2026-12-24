@@ -4,12 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor, ReadingLayout;
 
 import 'ai/memory/memory_service.dart';
+import 'article.dart' show ArticleProblem;
+import 'article_browser.dart';
+import 'article_metadata.dart';
 import 'journal.dart';
 import 'library_store.dart';
+import 'listening_session.dart' show BackgroundReading;
 import 'marks.dart';
 import 'novel_move.dart' show movePrefs;
 import 'prefs.dart';
 import 'reading_rules.dart';
+import 'shared_text.dart';
 import 'speech_service.dart';
 import 'ui.dart';
 
@@ -117,6 +122,54 @@ Future<LibraryEntry?> askReplaceBookFile(BuildContext context, LibraryStore stor
   } on Object catch (e) {
     if (context.mounted) {
       showSnack(context, e is RestoreInProgress ? '$e' : 'That file could not be read: ${'$e'.split('\n').first}');
+    }
+    return null;
+  }
+}
+
+/// Article [old] as [got] made it again (see [readAgain]), its place, quotes
+/// and journal, which were in [before], found again in it.
+Future<LibraryEntry> settleArticle(LibraryStore store, LibraryEntry old, LibraryEntry got, ReadingLayout before,
+    ReadingCursor place) async {
+  final named = await store.dropArticleParts(old.id);
+  final after = await store.loadLayout(old.id);
+  await MarkStore.instance.refile(old.id, before, after);
+  await JournalStore.instance.rebook(old.id, old.id, (c) => followPlace(before, after, c));
+  await store.saveCursor(old.id, followPlace(before, after, place), old.progress, where: old.where);
+  final now = (await store.list(all: true)).where((e) => e.id == old.id).firstOrNull ?? got;
+  // Its chapters had been named for it: named again, for the text as it is.
+  if (named) unawaited(ArticleMetadataJobs.instance.summariseNew(store, now));
+  return now;
+}
+
+/// The article page's "Get it again from the site": the page at [url] asked
+/// for afresh and shown, to take in place of the one here. Null when nothing
+/// was changed.
+Future<LibraryEntry?> getArticleAgain(BuildContext context, LibraryStore store, LibraryEntry old, Uri url) async {
+  final images = (ListeningPrefs.loaded ?? ListeningPrefs.memory).articleImages;
+  try {
+    if (BackgroundReading.current.value case final reading? when reading.bookId == old.id) await reading.stop();
+    old = (await store.list(all: true)).where((e) => e.id == old.id).firstOrNull ?? old;
+    final before = await store.loadLayout(old.id);
+    final place = await store.cursorFor(old.id);
+    if (context.mounted) showSnack(context, 'Fetching the page…');
+    final got = await readAgain(
+      store,
+      old,
+      url,
+      preview: (article, problem, at) =>
+          context.mounted ? showArticlePreview(context, article, problem, at) : Future.value(ArticleAction.cancel),
+      browser: openArticleBrowser,
+      downloadImages: images != ArticleImages.off,
+      mayDownloadImages: images == ArticleImages.wifi ? articleOnWifi : null,
+    );
+    if (got is! SharedBook) return null;
+    final now = await settleArticle(store, old, got.entry, before, place);
+    if (context.mounted) showSnack(context, 'It is as the site has it now. Your place and notes came with it.');
+    return now;
+  } on Object catch (e) {
+    if (context.mounted) {
+      showSnack(context, e is ArticleProblem ? e.message : (e is RestoreInProgress ? '$e' : 'That page could not be read.'));
     }
     return null;
   }

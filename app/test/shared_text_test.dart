@@ -11,7 +11,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/article.dart';
+import 'package:tomevoice_spike/book_replace.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/sources/net.dart';
 
@@ -131,6 +133,28 @@ void main() {
     final idx = await store.index(all: true);
     return idx.categories.firstWhere((c) => c.id == e.categoryIn(idx.categories, idx.defaultCategory));
   }
+
+  test('an article asked for again takes its own place, with what its reader did to it', () async {
+    final url = Uri.parse('${site.base}/news');
+    final entry = (await readShared(store, '$url') as SharedBook).entry;
+    final before = await store.loadLayout(entry.id);
+    final at = before.units[before.units.length ~/ 2];
+    final place = ReadingCursor(sectionIndex: at.sectionIndex, blockIndex: at.blockIndex, sentenceIndex: at.sentenceIndex);
+    await store.saveCursor(entry.id, place, .5);
+    await store.tagBooks({entry.id}, 'Rice');
+    expect((await readShared(store, '$url') as SharedBook).existing, isTrue);
+
+    final got = await readAgain(store, entry, url) as SharedBook;
+    expect((got.existing, got.entry.id, got.entry.tags), (false, entry.id, ['Rice']));
+    expect(site.hits['/news'], 2, reason: 'the site was asked again');
+    final old = (await store.list(all: true)).single;
+    final now = await settleArticle(store, old, got.entry, before, place);
+    final after = await store.loadLayout(entry.id);
+    expect(unitAtCursor(after.units, await store.cursorFor(entry.id)), before.units.length ~/ 2);
+    expect(now.progress, .5);
+    await expectLater(readAgain(store, entry, Uri.parse('${site.base}/missing')), throwsA(isA<ArticleProblem>()));
+    expect(await store.list(all: true), hasLength(1));
+  });
 
   group('what was shared', () {
     test('a link, alone or with a little around it', () {
