@@ -310,6 +310,65 @@ void main() {
       expect(captions(blocks), isEmpty);
     });
 
+    List<(BlockRole, String)> between(String body) => [
+          for (final b in read(body))
+            if (b.role != BlockRole.heading && !b.text.startsWith('From ') && !b.text.startsWith('The garden opens')) (b.role, b.text),
+        ];
+
+    test('nor is a line that credits a picture read out, wherever it stands', () {
+      for (final line in ['Lead image: Danny Liao / Shutterstock', 'All images © Ilsa Wynne', 'Πηγή: AFP']) {
+        expect(between('<p>$line</p>'), [(BlockRole.caption, line)], reason: line);
+      }
+      const words = 'Images of the garden were everywhere that year.';
+      expect(between('<p>$words</p>'), [(BlockRole.paragraph, words)]);
+    });
+
+    test('a note kept inside a sentence is shown after its paragraph', () {
+      const said = 'By then she was no longer president of the union.1 She writes about it often.';
+      const note = 'Annie Levin, “The Rise and Fall,” June 4 2026.';
+      for (final inside in [
+        '<sup class="modern-footnotes-footnote"><a href="javascript:void(0)">1</a></sup><span role="tooltip" class="modern-footnotes-footnote__note">$note</span>',
+        '<span class="inline-footnote">1<span class="footnoteContent" style="display:none;">$note</span></span>',
+        '<a class="footnote" href="#footnote-list-1">1</a><span class="d-none footnote-full">$note</span>',
+      ]) {
+        final body = '<p>${said.replaceFirst('union.1', 'union.$inside')}</p>';
+        expect(between(body), [(BlockRole.paragraph, said), (BlockRole.footnote, note)], reason: inside);
+        final page = read(body).firstWhere((b) => b.text == said);
+        final [silent] = [for (final s in page.sentences) ...s.silent];
+        expect(page.text.substring(silent.start, silent.end), '1', reason: 'its mark is not said');
+      }
+      const word = 'The <span class="tooltip">gross domestic product<span class="tooltiptext">All that a country makes in a year.</span></span> grew.';
+      expect(between('<p>$word</p>').first.$2, startsWith('The gross domestic product'), reason: 'a word with its meaning is no note');
+    });
+
+    test('a sentence set large beside the text is not said twice', () {
+      const quote = 'Evolution has entangled this form of computation with feeling';
+      const whole = '<p>Yet interference alone is not enough for a mind like ours. $quote, and it cannot now be pulled apart from it by anybody.</p>';
+      for (final large in ['<p class="pullquote">$quote</p>', '<blockquote><p>“$quote”</p></blockquote>', '<p>$quote.</p>']) {
+        expect(between('$large$whole').where((b) => b.$2.contains('Evolution has')), hasLength(1), reason: large);
+      }
+      // One that is led up to, and one the text quotes, stay.
+      for (final kept in ['<p>He wrote:</p><blockquote><p>$quote.</p></blockquote>$whole', '<p>$quote.</p>${whole.replaceFirst(quote, '“$quote”')}']) {
+        expect(between(kept).where((b) => b.$2.contains('Evolution has')), hasLength(2), reason: kept);
+      }
+    });
+
+    test('who a post is by is shown as a caption, and its own short address goes', () {
+      expect(
+          between('<blockquote class="twitter-tweet"><p>The gate is open again. <a href="https://t.co/AbC1">pic.twitter.com/AbC1</a></p>'
+              '&mdash; Garden News (@gardennews) <a href="https://twitter.com/gardennews/status/1">December 23, 2026</a></blockquote>'),
+          [(BlockRole.quote, 'The gate is open again.'), (BlockRole.caption, '— Garden News (@gardennews) December 23, 2026')]);
+    });
+
+    test('a name with a link written into it is the name', () {
+      final a = extractArticle(
+          '<html><head><title>Garden</title><script type="application/ld+json">{"@type":"NewsArticle","author":{"@type":"Person",'
+          '"name":"\\u003Ca href=\\u0022/authors/1\\u0022\\u003EΑυγή Newsroom\\u003C/a\\u003E"}}</script></head>'
+          '<body><article><p>$words</p><p>$words</p></article></body></html>',
+          url: Uri.parse('https://example.org/story/'));
+      expect(a.byline, 'Αυγή Newsroom');
+    });
+
     test('and the name asked of someone commenting is not the author', () {
       final a = extractArticle(
           '<html><head><title>Garden</title></head><body><article><p>$words</p><p>$words</p></article>'
@@ -450,6 +509,21 @@ void main() {
       expect(got.html, contains('<b>From Harvests to Bouillon</b>'));
       expect(RegExp(RegExp.escape(page)).allMatches(got.html), hasLength(1), reason: 'the one in the sentence');
       expect(pastedDocument('<p>Only words, <i>some</i> slanted.</p>', 'W').changed, isFalse);
+    });
+
+    test('the page pasted words are from is told by what is sure only', () {
+      Uri? from(String html) => pastedDocument(html, 'x').source;
+      final words = '<p>${List.filled(40, 'Some words of it.').join(' ')}</p>';
+      const story = 'https://www.example.com/2026/12/two-tales';
+      final shared = Uri.encodeQueryComponent('$story?utm_source=x');
+      expect(from('$words<a href="https://www.facebook.com/sharer/sharer.php?u=$shared">Share</a>'), Uri.parse(story));
+      expect(from('<p>It ends.<a href="$story#n1">1</a></p>$words<p id="n1">A note.</p>'), Uri.parse(story));
+      // One link into a page somewhere else, and a site's own pages.
+      expect(from('$words<p>See <a href="https://en.wikipedia.org/wiki/Rice#History">rice</a>.</p>'), isNull);
+      expect(from('$words<a href="https://www.example.com/privacy">Privacy</a><a href="https://www.example.com/#main">Skip</a>'), isNull);
+      final other = Uri.encodeQueryComponent('https://www.example.com/another');
+      expect(from('<a href="https://www.facebook.com/sharer/sharer.php?u=$shared">Share</a>$words'
+          '<a href="https://www.facebook.com/sharer/sharer.php?u=$other">Share</a>'), isNull, reason: 'two, as likely');
     });
 
     test('a page pasted whole starts at its headline', () {

@@ -313,7 +313,7 @@ String articleMetadataText(ReadingLayout layout) => [
 
 class ArticleDraft {
   const ArticleDraft(this.title, this.summary, this.tags,
-      {this.titled = false, this.tagged = false, this.headings = const []});
+      {this.titled = false, this.tagged = false, this.checked = true, this.headings = const []});
 
   /// One for each part of the text the model was asked to head. Not kept
   /// here, but as the article's chapters (LibraryStore.keepArticleParts).
@@ -330,12 +330,17 @@ class ArticleDraft {
   /// summarised before there was one are gone over by it once.
   final bool tagged;
 
+  /// Whether the names in it were looked for in the article: those written
+  /// before they were are gone over once (see [ArticleMetadataJobs.checkNames]).
+  final bool checked;
+
   Map<String, Object?> toJson() => {
     'title': title,
     'summary': summary,
     'tags': tags,
     if (titled) 'titled': true,
     if (tagged) 'tagged': true,
+    if (checked) 'checked': true,
   };
   static ArticleDraft fromJson(
     Map<String, dynamic> json, {
@@ -356,6 +361,7 @@ class ArticleDraft {
       summary,
       tags,
       titled: json['titled'] == true,
+      checked: allowedTags != null || json['checked'] == true,
       tagged: json['tagged'] == true,
       headings: [for (final h in json['headings'] as List? ?? const []) if (h is String) h],
     );
@@ -391,13 +397,32 @@ String articleMetadataPrompt(List<String> labels, {String? language}) =>
     'Prefer ${language ?? 'the source language'} for the title and summary. For Modern Greek material an English summary is also acceptable. For argumentative text, identify who argues what: distinguish '
     'the author’s thesis, the view criticised and the reason or conceptual distinction. For a review distinguish the '
     'reviewer and author reviewed. Preserve important conditions, uncertainties, dates and numbers; distinguish plans, '
-    'pending approvals and proposals from completed events. Do not invent a conclusion or claim beyond the supplied text. For an incomplete '
+    'pending approvals and proposals from completed events. Name only people the text itself names. When it speaks of '
+    'someone without giving a name, do not guess who it is and do not make a name out of a word that describes them: say '
+    'it as the text does, by their office or role. Do not invent a conclusion or claim beyond the supplied text. For an incomplete '
     'excerpt summarise its context only. Write a summary of 2–3 short sentences, and a specific, informative title of at most twelve words with no full stop. '
     'The title says what the whole article is about, not one detail of it. When an original title is given, keep the people, works, '
-    'places, events and subject it names, and make clear what it leaves unsaid; do not make it more sensational. Select up to three '
+    'places, events and subject it names, and say what it is about when it does not; do not make it more sensational. Select up to three '
     'of the allowed reusable topical labels that describe the main subject; ignore incidental names and venues. '
     'Use English catalogue labels across languages. Use no tags if none fits. Allowed labels: ${labels.join('; ')}. '
     'Output JSON only.';
+
+/// Added to the prompt when the model has [named] people or places that the
+/// text does not.
+String articleNamesPrompt(Iterable<String> named) =>
+    'An earlier answer named ${named.join(', ')}. The text gives no such name: leave it out, and write no name that '
+    'the text does not give.';
+
+/// [draft] with nothing in it that names whom [text], the article with its
+/// title, does not: a heading or a title that does is empty, a sentence of
+/// the summary is left out.
+ArticleDraft onlyItsNames(ArticleDraft draft, String text) {
+  final made = madeUpNames(text, title: draft.title, summary: draft.summary);
+  final headings = [for (final h in draft.headings) madeUpNames(text, title: h).isEmpty ? h : ''];
+  final summary = made.isEmpty ? draft.summary : withoutNames(draft.summary, made);
+  if (summary.isEmpty) throw const FormatException('The model named somebody the article does not.');
+  return ArticleDraft(saysName(draft.title, made) ? '' : draft.title, summary, draft.tags, headings: headings);
+}
 
 /// What the model reads for the prompt: [text], with the language it is in
 /// and the [title] it came with, whose names a new title is to keep.
@@ -904,6 +929,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
           labels,
           language,
           title,
+          text,
           most: heads == 0 ? 384 : 512,
         );
         headings.addAll(draft.headings);
@@ -937,6 +963,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
             labels,
             language,
             title,
+            text,
           );
           next.add(draft.summary);
         }
@@ -955,7 +982,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
         await _apply(
           store,
           entry,
-          ArticleDraft(!pasted || keepsNames(title, draft.title, text) ? draft.title : title, long ? draft.summary : '', tags ?? draft.tags,
+          ArticleDraft(!pasted || (draft.title.isNotEmpty && keepsNames(title, draft.title, text)) ? draft.title : title, long ? draft.summary : '', tags ?? draft.tags,
               tagged: tags != null && tagger),
           name: pasted,
         );
@@ -991,7 +1018,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
     final before = await read(store, entry.id);
     await save(store, entry.id,
         ArticleDraft(before?.title ?? '', before?.summary ?? '', tags,
-            titled: before?.titled ?? false, tagged: small));
+            titled: before?.titled ?? false, tagged: small, checked: before?.checked ?? true));
     for (final tag in before?.tags ?? const <String>[]) {
       if (!tags.contains(tag)) await store.tagBooks({entry.id}, tag, on: false);
     }
@@ -1035,9 +1062,39 @@ class ArticleMetadataJobs extends ChangeNotifier {
       if (!entry.isRenamed || activeId == entry.id) continue;
       final draft = await read(store, entry.id);
       if (draft == null || !draft.titled || !takesTitle(entry, draft) || store.wantsTitle(entry)) continue;
-      await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, tagged: draft.tagged));
+      await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, tagged: draft.tagged, checked: draft.checked));
       await store.renameBook(entry.id, entry.ownTitle);
     }
+  }
+
+  /// Titles and summaries from before their names were looked for in the
+  /// article: one that names somebody it does not is to be written again,
+  /// the article called by its own title until then. For [resume] to do.
+  Future<void> checkNames(LibraryStore store) async {
+    if (store.readOnly || RestoreGate.shut) return;
+    await _readQueue(store);
+    var again = false;
+    for (final entry in (await store.index()).entries) {
+      if (activeId == entry.id) continue;
+      final draft = await read(store, entry.id);
+      if (draft == null || draft.checked) continue;
+      var made = const <String>{};
+      if (draft.title.isNotEmpty || draft.summary.isNotEmpty) {
+        final text = articleMetadataText(await store.loadLayout(entry.id));
+        made = madeUpNames('${entry.ownTitle ?? entry.title}\n\n$text', title: draft.title, summary: draft.summary);
+      }
+      if (made.isEmpty) {
+        await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, titled: draft.titled, tagged: draft.tagged));
+        continue;
+      }
+      await save(store, entry.id, ArticleDraft('', '', draft.tags, tagged: draft.tagged));
+      if (draft.titled && entry.isRenamed && takesTitle(entry, draft)) await store.renameBook(entry.id, entry.ownTitle);
+      // A short one had its summary because its reader asked.
+      if (draft.summary.isNotEmpty && entry.wordCount < articleSummaryWords) _byHand.add(entry.id);
+      _waiting.putIfAbsent(entry.id, () => 0);
+      again = true;
+    }
+    if (again) await _keepQueue(store);
   }
 
   /// Whether [entry] is to be called what its summary suggests, [before]
@@ -1048,7 +1105,9 @@ class ArticleMetadataJobs extends ChangeNotifier {
       : entry.title == before.title.replaceAll(RegExp(r'\s+'), ' ');
 
   /// Supply the source language as context, while accepting the model's
-  /// English summary of a Greek article when that is clearer.
+  /// English summary of a Greek article when that is clearer. An answer that
+  /// names somebody [article], all of it, does not is asked for once more,
+  /// and then goes without them.
   Future<ArticleDraft> _complete(
     ArticleModelSession session,
     String prompt,
@@ -1056,13 +1115,19 @@ class ArticleMetadataJobs extends ChangeNotifier {
     Map<String, Object?> schema,
     List<String> labels,
     String? language,
-    String title, {
+    String title,
+    String article, {
     int most = 384,
   }) async {
-    return ArticleDraft.fromJson(
-      await session.complete(prompt, articleMetadataBody(text, language: language, title: title), schema, most: most),
-      allowedTags: labels,
-    );
+    Future<ArticleDraft> ask(String prompt) async => ArticleDraft.fromJson(
+          await session.complete(prompt, articleMetadataBody(text, language: language, title: title), schema, most: most),
+          allowedTags: labels,
+        );
+    final whole = '$title\n\n$article';
+    final draft = await ask(prompt);
+    final made = madeUpNames(whole, title: draft.title, summary: draft.summary);
+    if (_cancelled) return draft;
+    return onlyItsNames(made.isEmpty ? draft : await ask('$prompt ${articleNamesPrompt(made)}'), whole);
   }
 
   /// [parts] of an article, marked with their numbers, as many together as

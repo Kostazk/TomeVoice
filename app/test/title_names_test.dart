@@ -30,4 +30,47 @@ void main() {
     expect(keepsNames('Ο Κώστας Παππάς στην Αθήνα', 'Ομιλία του Κώστα Παππά', greek), isTrue);
     expect(keepsNames('Ο Κώστας Παππάς στην Αθήνα', 'Μια ομιλία στην πλατεία', greek), isFalse);
   });
+
+  group('a name the article never gives', () {
+    const coward = 'Ο δειλός\n\nΟ δειλός δεν φοβάται μόνο τους αντιπάλους του. Δειλός είναι ο πρωθυπουργός που κρύβεται από '
+        'τη Βουλή, κι ας του το ζήτησε η Μαρία Καρυστιανού.';
+
+    test('is found, whatever word it was made of', () {
+      expect(madeUpNames(coward, title: 'Κριτική στον Μιχάλη Δειλό'), {'Μιχάλη Δειλό'});
+      expect(madeUpNames(coward, title: 'Μιχάλης Δειλός: μια κριτική'), {'Μιχάλης Δειλός'});
+      expect(madeUpNames(coward, title: 'Ο δειλός πρωθυπουργός', summary: 'Ο συγγραφέας επικρίνει τον Μιχάλη Δειλό.'), {'Μιχάλη Δειλό'});
+    });
+
+    test('is found in Greek as a surname by itself, and wherever it stands', () {
+      const liar = 'Γράμμα σε έναν ψεύτη\n\nΜας είπες ότι θα σχίσεις τα μνημόνια και υπέγραψες ένα τρίτο. Σήμερα επιστρέφεις με βιβλίο.';
+      expect(madeUpNames(liar, title: 'Κριτική στο βιβλίο του Τσίπρα'), {'Τσίπρα'});
+      const summary = 'Ο συγγραφέας επικρίνει τον Αλέξη Τσίπρα. Ο Τσίπρας, λέει, επιστρέφει. Ζητάει την αλήθεια για την Ελλάδα.';
+      final made = madeUpNames(liar, title: 'Γράμμα σε έναν ψεύτη', summary: summary);
+      expect(made, containsAll(['Αλέξη Τσίπρα']));
+      expect(withoutNames(summary, made), 'Ζητάει την αλήθεια για την Ελλάδα.');
+      expect(saysName('Το βιβλίο του Τσίπρα', made), isTrue);
+      expect(madeUpNames(liar, title: 'Γράμμα σε έναν ψεύτη', summary: 'Για την Ελλάδα, τη Βουλή και την Ευρώπη.'), isEmpty);
+    });
+
+    test('is not one the article has, in another form too, or a title’s own capitals', () {
+      expect(madeUpNames(coward, title: 'Ο Δειλός Πρωθυπουργός', summary: 'Το αίτημα της Μαρίας Καρυστιανού έμεινε αναπάντητο.'), isEmpty);
+      expect(madeUpNames(text, title: 'How Senegal Learned Clever Farming', summary: 'Farmer Amina Diallo shared her plan.'), isEmpty);
+      expect(madeUpNames('Farmers in the US and the E.U. sell less.', title: 'Rice', summary: 'Sales fell in the United States and the European Union.'),
+          isEmpty);
+    });
+
+    test('in a title with a capital on every word, is told by the summary', () {
+      expect(madeUpNames(text, title: 'Peter Rivers Brings Water', summary: 'The author praises Peter Rivers for his plan.'), {'Peter Rivers'});
+    });
+
+    test('is judged in the article’s own alphabet only', () {
+      expect(madeUpNames(coward, title: 'Criticism of the Prime Minister', summary: 'The Greek Parliament waits.'), isEmpty);
+    });
+
+    test('goes with its sentence', () {
+      expect(withoutNames('It is about rice. It praises Peter Rivers for it. Water was scarce.', {'Peter Rivers'}),
+          'It is about rice. Water was scarce.');
+      expect(withoutNames('It praises Peter Rivers.', {'Peter Rivers'}), isEmpty);
+    });
+  });
 }

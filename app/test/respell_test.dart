@@ -26,6 +26,15 @@ void main() {
     expect(said.toOriginal(then), text.indexOf('Then'));
   });
 
+  test('emoji are shown but not said, and what follows maps back', () {
+    const text = 'What a save! 🤯🧤 He did it again ❗️ and the end came. ♦';
+    final said = respellUnit(unit(text), const []);
+    expect(said.text, 'What a save! He did it again and the end came.');
+    expect(said.toOriginal(said.text.indexOf('He did')), text.indexOf('He did'));
+    expect(respellUnit(unit('Light → dark, 5 × 3 = 15, © 1968.'), const []).text, 'Light → dark, 5 × 3 = 15, © 1968.');
+    expect(respellUnit(unit('I ♥ it.'), const [SayRule(from: '♥', to: 'love')]).text, 'I love it.');
+  });
+
   test('a long link is said as its site; a name like Amazon.com as written', () {
     const text = 'Watch it at https://youtu.be/Vg_HBVOvVWk?t=44 tonight, or buy it on Amazon.com today.';
     final said = respellUnit(unit(text), const []);

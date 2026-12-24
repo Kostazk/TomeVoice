@@ -509,7 +509,7 @@ final _capital = RegExp(r'\p{Lu}', unicode: true);
 /// [presets] pass over ([quiet]: an author's note, a row of symbols; see
 /// quietStretches), a web address said as its site while [presets] say so
 /// (spelled out, a link went on letter by letter), a bracketed citation
-/// left out, then the reader's own [rules]. Positions map back to the page
+/// and emoji left out, then the reader's own [rules]. Positions map back to the page
 /// as for [respell]. A sentence the presets leave with nothing to say is
 /// said as nothing, and so passed over; one left so by its marks and
 /// citations alone is left as it is, for the lines-with-nothing-to-say rule
@@ -537,10 +537,23 @@ Respelled respellUnit(
     };
     if (say != null) hits.add((start, h.end, say));
   }
+  for (final m in _pictures.allMatches(text)) {
+    // One a rule of the reader's own says something for is theirs to say.
+    if (_overlaps(hits, m.start, m.end) || rules.any((r) => !r.regex && r.from.contains(_pictures))) continue;
+    hits.add((m.start, m.end, ''));
+  }
   final said = _respell(text, hits, rules);
   if (said.text.contains(_sayable) || left.isNotEmpty) return said;
   return _respell(text, const [], rules);
 }
+
+/// Emoji and the like, with the space before them: some voices say their
+/// names ("face with tears of joy"), in the middle of a sentence.
+final _pictures = RegExp(
+  r'[ \u00A0]?[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{25A0}-\u{25FF}\u{2B00}-\u{2BFF}]'
+  r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{25A0}-\u{25FF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]*',
+  unicode: true,
+);
 
 /// The longest paragraph passed over whole when it contains a skipped
 /// line's words: a line such as "Support me on Patreon". In a longer one

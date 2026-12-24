@@ -134,9 +134,10 @@ void main() {
     // What can still be changed is in the menu.
     await tester.tap(find.byTooltip('Book options'));
     await tester.pump(const Duration(milliseconds: 600));
-    for (final kept in ['Open the original', 'Voice…', 'Write in the journal']) {
+    for (final kept in ['Open the original', 'Write in the journal']) {
       expect(find.text(kept), findsOneWidget, reason: kept);
     }
+    expect(find.text('Voice…'), findsNothing, reason: 'an article is read in the voice of its language');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

@@ -376,6 +376,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
     try {
       await ArticleMetadataJobs.instance.titlesUnder(_store);
+      await ArticleMetadataJobs.instance.checkNames(_store);
     } on Object {
       // At the next start.
     }

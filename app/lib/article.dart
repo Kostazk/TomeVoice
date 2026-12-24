@@ -365,6 +365,193 @@ final creditLine = RegExp(
   unicode: true,
 );
 
+/// What a picture is called before its credit: "Lead image: …", "All images ©".
+final _whichPicture = RegExp(r'^(lead|main|top|cover|header|banner|featured?|all|article)\s+(?=(photo|image|picture|illustration))', caseSensitive: false);
+
+/// Lines that credit a picture, away from it (at the article's end, often),
+/// made captions: shown, and not read out.
+void _markCredits(HtmlNode root) {
+  for (final e in root.elements.toList()) {
+    if (!const {'p', 'div'}.contains(e.tag) || e.parent == null || e.elements.any((d) => _blockTags.contains(d.tag) || d.tag == 'img')) continue;
+    final says = _clean(e.textContent).replaceFirst(_whichPicture, '');
+    if (says.isEmpty || says.length > 160 || !creditLine.hasMatch(says) || _inside(e, 'figure')) continue;
+    _wrap(e.parent!, [e], HtmlNode.element('figcaption'));
+  }
+}
+
+/// [some] of [parent]'s children, one after the other, put in [box] where
+/// the first of them stood.
+void _wrap(HtmlNode parent, List<HtmlNode> some, HtmlNode box) {
+  final at = parent.children.indexOf(some.first);
+  for (final n in some.toList()) {
+    n.remove();
+    box.append(n);
+  }
+  box.parent = parent;
+  parent.children.insert(at, box);
+}
+
+/// Who a post from a social network is by and when, under its words: "— NASA
+/// (@NASA) December 23, 2026".
+final _signature = RegExp(r'^[—–-]\s*.{1,80}\(@\w{1,30}\).{0,40}$');
+
+/// The short address a post ends in, of itself or of its picture.
+final _shortLink = RegExp(r'^(https?://t\.co/\S+|pic\.(twitter|x)\.com/\S+)$', caseSensitive: false);
+
+/// Posts from a social network set in the article: who each is by is shown
+/// as a caption is, and the short addresses go.
+void _markPosts(HtmlNode root) {
+  for (final a in root.elements.where((e) => e.tag == 'a').toList()) {
+    if (_shortLink.hasMatch(a.textContent.trim())) a.remove();
+  }
+  for (final q in root.elements.where((e) => e.tag == 'blockquote').toList()) {
+    final after = <HtmlNode>[];
+    for (final c in q.children.reversed) {
+      if (c.isElement && _blockTags.contains(c.tag)) break;
+      after.insert(0, c);
+    }
+    if (after.isEmpty || after.length == q.children.length) continue;
+    if (_signature.hasMatch(_clean([for (final n in after) n.textContent].join()))) _wrap(q, after, HtmlNode.element('figcaption'));
+  }
+}
+
+/// A class or id that says a note is within the words it is a note to, and
+/// one that says it is only its mark or what holds both.
+final _noteName = RegExp(r'(foot|side|margin|end)[-_]?note', caseSensitive: false);
+final _noteMark = RegExp(r'ref|link|anchor|wrap|trigger|number|marker|toggle|term|contain', caseSensitive: false);
+
+/// A note's mark: "1", "[2]", "*".
+final _mark = RegExp(r'^[\[(]?(\d{1,3}|[*†‡§]{1,3})[\])]?$');
+
+/// Notes some pages keep within the sentence they belong to, often hidden
+/// until a tap, marked before what is hidden goes: [_notesAfter] puts them
+/// after their paragraph.
+void _findNotes(HtmlNode doc) {
+  for (final e in doc.elements.toList().reversed) {
+    if (!const {'span', 'small', 'div', 'aside', 'cite'}.contains(e.tag)) continue;
+    final parent = e.parent;
+    if (parent == null || !parent.isElement) continue;
+    final name = '${e.attr('class') ?? ''} ${e.attr('id') ?? ''}';
+    final tip = e.attr('role') == 'tooltip' || name.toLowerCase().contains('tooltip');
+    if (!tip && !_noteName.hasMatch(name)) continue;
+    if (countWords(_clean(e.textContent)) < 3 || e.elements.any((d) => d.attrs.containsKey(_noteAttr))) continue;
+    // A word with its meaning in a bubble is no note: it has no mark.
+    final before = parent.children.take(parent.children.indexOf(e)).where((c) => !c.isText || c.text.trim().isNotEmpty).lastOrNull;
+    final marked = before != null && _mark.hasMatch(_clean(before.textContent));
+    if (!marked && (tip || _noteMark.hasMatch(name))) continue;
+    if (marked && before.isText && parent.children.length <= 3) {
+      // The mark and its note in one: what is left of it is a mark.
+      final sup = HtmlNode.element('sup')..parent = parent;
+      parent.children[parent.children.indexOf(before)] = sup;
+      before.parent = null;
+      sup.append(before);
+    }
+    e.attrs.clear();
+    e.attrs[_noteAttr] = '';
+  }
+}
+
+const _noteAttr = 'data-tv-note';
+
+/// A tag some sites leave in a note as "(<)em(>)".
+final _tagInWords = RegExp(r'\(<\)/?\w+.*?\(>\)');
+
+/// The notes [_findNotes] marked, each put after its paragraph, where notes
+/// are shown and do not break into a sentence that is read out.
+void _notesAfter(HtmlNode root) {
+  for (final e in root.elements.where((e) => e.attrs.containsKey(_noteAttr)).toList()) {
+    // The paragraph it is in; else the loose words it is among.
+    HtmlNode? block;
+    HtmlNode? within;
+    for (var p = e; p.parent != null && block == null; p = p.parent!) {
+      final up = p.parent!;
+      if (_textBlocks.contains(up.tag)) block = up;
+      if (within == null && (identical(up, root) || _blockTags.contains(up.tag))) within = p;
+      if (identical(up, root)) break;
+    }
+    final after = block != null && !identical(block, root) ? block : within;
+    final parent = after?.parent;
+    if (after == null || parent == null) continue;
+    final beside = parent.children;
+    var at = beside.indexOf(after) + (identical(after, e) ? 0 : 1);
+    e.remove();
+    final aside = HtmlNode.element('div', {'role': 'doc-footnote'});
+    for (final c in e.children) {
+      aside.append(c);
+    }
+    for (final n in aside.descendants.where((n) => n.isText)) {
+      n.text = n.text.replaceAll(_tagInWords, '');
+    }
+    aside.parent = parent;
+    if (!identical(after, block)) {
+      while (at < beside.length && !_blockTags.contains(beside[at].tag)) {
+        at++;
+      }
+    }
+    while (at < beside.length && beside[at].attr('role') == 'doc-footnote') {
+      at++;
+    }
+    beside.insert(at, aside);
+  }
+}
+
+/// Which of [blocks], an article's paragraphs in order, only say again what
+/// another says within it: a sentence set in large letters beside the text
+/// (a pull quote), which nobody wants to hear twice. Not one the longer
+/// paragraph quotes in its turn, or that is led up to ("he wrote:"), unless
+/// it is known to be one ([pulled]).
+Set<int> saidAgain(List<String> blocks, {Set<int> pulled = const {}}) {
+  final keys = [for (final b in blocks) _norm(b)];
+  final words = [for (final b in blocks) countWords(b)];
+  final out = <int>{};
+  for (var i = 1; i < blocks.length; i++) {
+    if (words[i] < 6 || words[i] > 80 || keys[i].length < 25) continue;
+    for (var j = 0; j < blocks.length; j++) {
+      if (j == i || words[j] < 25 || keys[j].length < keys[i].length * 1.3 || !keys[j].contains(keys[i])) continue;
+      if (!pulled.contains(i)) {
+        if (RegExp(r'[:,]\s*$').hasMatch(blocks[i - 1])) continue;
+        final first = [for (final w in _aWord.allMatches(blocks[i]).take(5)) RegExp.escape(w[0]!)].join(r'[^\p{L}\p{N}]+');
+        final at = RegExp(first, caseSensitive: false, unicode: true).firstMatch(blocks[j])?.start ?? 0;
+        if (RegExp(r'[“"«‘]\s*$').hasMatch(blocks[j].substring(0, at))) continue;
+      }
+      out.add(i);
+      break;
+    }
+  }
+  return out;
+}
+
+/// The pull quotes of [root] taken out (see [saidAgain]).
+void _dropPullQuotes(HtmlNode root) {
+  final blocks = [
+    for (final e in root.elements)
+      if (const {'p', 'div', 'blockquote', 'h2', 'h3', 'h4', 'h5', 'h6'}.contains(e.tag) &&
+          !e.elements.any((d) => _blockTags.contains(d.tag)) &&
+          !_inside(e, 'li') &&
+          e.textContent.trim().isNotEmpty)
+        e,
+  ];
+  final pulled = <int>{};
+  for (final (i, e) in blocks.indexed) {
+    HtmlNode? p = e;
+    for (var up = 0; up < 4 && p != null && p.isElement && !identical(p, root); up++, p = p.parent) {
+      final name = '${p.attr('class') ?? ''} ${p.attr('id') ?? ''}'.toLowerCase();
+      if (name.contains('pull') && name.contains('quote')) pulled.add(i);
+    }
+  }
+  for (final i in saidAgain([for (final e in blocks) _clean(e.textContent)], pulled: pulled)) {
+    // A heading that the text says again is still a heading.
+    if (_headingTags.contains(blocks[i].tag) && !pulled.contains(i)) continue;
+    var top = blocks[i];
+    while (true) {
+      final up = top.parent;
+      if (up == null || !up.isElement || identical(up, root) || _clean(up.textContent) != _clean(top.textContent) || up.elements.any((d) => d.tag == 'img')) break;
+      top = up;
+    }
+    top.remove();
+  }
+}
+
 /// Whether all [e] says is set small or slanted, as a picture's words are.
 bool _allSlanted(HtmlNode e) {
   for (final t in e.descendants.where((n) => n.isText && n.text.trim().isNotEmpty)) {
@@ -635,6 +822,7 @@ Article extractArticle(String page, {
   _placeStreamed(doc);
   _placeEmbeds(doc, canonical, pictures: includeImages);
   _markCaptions(doc);
+  _findNotes(doc);
   _prune(doc, (e) => _never.contains(e.tag) ||
       (!includeImages && (e.tag == 'img' || e.tag == 'picture')));
   final fair = _fairNames(doc);
@@ -1281,7 +1469,8 @@ double _nameFactor(HtmlNode e) {
 /// Lines that are site furniture wherever they stand.
 final _boilerplate = RegExp(
   r'^(advertisement|advert|sponsored|continue reading( below)?|story continues( below)?( advertisement)?|'
-  r'read more|related( articles| stories| posts)?|share( this)?( article| story| post)?|'
+  r'read more|related( articles| stories| posts| content)?|print( this)?( article| page| story)|'
+  r'scroll through the whole page to download all images before printing|share( this)?( article| story| post)?|'
   r'δείτε επίσης|σχετικά άρθρα|διαβάστε επίσης|διαβάστε περισσότερα|δείτε αυτή τη δημοσίευση στο Instagram\.?|'
   r'sign up( for)?.{0,40}newsletter.*|subscribe( now| today)?|follow us( on)?.{0,40}|'
   r'this article is more than \d+ (years?|months?) old)[.:!]?$',
@@ -1298,6 +1487,8 @@ final _plugs = [
   r'(?=.*\b(newsletters?|daily|weekly|briefing|inbox)\b).{0,140}[.!?] (sign up|subscribe)( (here|now|today)| (for|to) (our|the) .{0,50})',
   r'if you( have|’ve|\x27ve)? (enjoy(ed)?|like[ds]?|love[ds]?|value) (this|our|what|reading) .{0,80}\b(subscrib|donat|support|becom)ing\b.*',
   r'(thanks|thank you) for reading\b(?=.*\b(subscri(be|bers?|ptions?)|supporters)\b).*',
+  r'sign up for (the )?.{0,40}\bnewsletters?\b.{0,160}',
+  r'if you( have|’ve|\x27ve)? (enjoy(ed)?|like[ds]?|love[ds]?|value) (this|our|my|what) .{0,60}\b(you should|please|consider|why not)\b.{0,40}\b(subscrib|donat|support|becom)e?\b.*',
   r'we welcome your (comments|letters|thoughts)\b.*',
   r'(sign|log) in or (subscribe|register|sign up|create)\b.{0,60}',
   r'follow .{2,50} on (google news|facebook|twitter|x|instagram|bluesky|threads|linkedin|whatsapp|youtube|tiktok)\b.{0,60}',
@@ -1387,6 +1578,10 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
     stats.subtract(e);
     e.remove();
   }
+  _notesAfter(root);
+  _markPosts(root);
+  _markCredits(root);
+  _dropPullQuotes(root);
   _boldHeadings(root);
   _dropBareHeadings(root);
 }
@@ -1720,24 +1915,61 @@ String? _fromHeadline(HtmlNode doc) {
 /// Where a copied page with no address of its own is taken to be.
 final nowhere = Uri.parse('https://pasted.invalid/');
 
+/// What a link that shares a page is called, or its site.
+final _sharing = RegExp(
+    r'(^|[./_-])(share|sharer|sharing|sharearticle|intent|tweet|submit|submitlink|pin|send|save)([./_-]|$)|'
+    r'^(api\.whatsapp|wa\.me|t\.me)',
+    caseSensitive: false);
+
+/// What is added to an address to tell where it was followed from.
+final _tracking = RegExp(r'^(utm_.*|fbclid|gclid|igshid|mc_[ce]id|ref|ref_src|share|smid|via|source|src|cmpid)$', caseSensitive: false);
+
 /// The page [doc] was copied from, told by the links within it; null when
-/// none says.
+/// none says for sure. A wrong one is worse than none: it is what Open the
+/// original opens, and what the article is said to be from.
 Uri? copiedFrom(HtmlNode doc) {
-  final pages = <String, int>{};
-  void count(String? address) {
-    final u = Uri.tryParse(address?.trim() ?? '');
+  final pages = <String, ({Uri at, Set<String> says})>{};
+  final weights = <String, int>{};
+  // [what] says it, once each, for [weight].
+  void count(String address, String what, int weight) {
+    var u = Uri.tryParse(address.trim());
     if (u == null || !const {'http', 'https'}.contains(u.scheme) || u.host.isEmpty) return;
-    final page = '${u.removeFragment()}';
-    pages[page] = (pages[page] ?? 0) + 1;
+    // A site's front page, and Cloudflare's stand-in for an e-mail address.
+    if (u.path.length < 2 || u.path.startsWith('/cdn-cgi/')) return;
+    u = u.removeFragment();
+    if (u.hasQuery) {
+      final kept = {for (final e in u.queryParametersAll.entries) if (!_tracking.hasMatch(e.key)) e.key: e.value};
+      u = kept.isEmpty ? Uri(scheme: u.scheme, host: u.host, port: u.hasPort ? u.port : null, path: u.path) : u.replace(queryParameters: kept);
+    }
+    final page = '${u.host.replaceFirst('www.', '')}${u.path.endsWith('/') ? u.path.substring(0, u.path.length - 1) : u.path}?${u.query}';
+    if (pages.putIfAbsent(page, () => (at: u!, says: {})).says.add(what)) weights[page] = (weights[page] ?? 0) + weight;
   }
 
+  final ids = {for (final e in doc.elements) ...[e.attr('id'), if (e.tag == 'a') e.attr('name')]};
   for (final e in doc.elements) {
-    // A link within the page ("…/article#note-1") names the page.
-    if (e.tag == 'a' && (e.attr('href') ?? '').contains('#')) count(e.attr('href'));
-    if (_blockTags.contains(e.tag)) count(_leadingAddress.firstMatch(e.textContent)?[1]);
+    if (_blockTags.contains(e.tag)) {
+      if (_leadingAddress.firstMatch(e.textContent)?[1] case final address?) count(address, 'line', 1);
+    }
+    final to = e.tag == 'a' ? Uri.tryParse(e.attr('href')?.trim() ?? '') : null;
+    if (to == null) continue;
+    // A link within the page ("…/article#note-1") names it, more so when
+    // what it leads to was copied too.
+    if (to.hasFragment && to.fragment.isNotEmpty) {
+      ids.contains(to.fragment) ? count('$to', to.fragment, 2) : count('$to', 'within', 1);
+    }
+    // And so does a button that shares it.
+    if (to.scheme != 'mailto' && !_sharing.hasMatch(to.host) && !_sharing.hasMatch(to.path)) continue;
+    try {
+      for (final v in to.queryParametersAll.values.expand((v) => v)) {
+        if (RegExp(r'https?://[^\s"<>]+').firstMatch(v)?[0] case final address?) count(address, 'share ${to.host}', 2);
+      }
+    } on FormatException {
+      // An address escaped badly.
+    }
   }
-  final named = pages.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-  return named.isEmpty || (named.length > 1 && named[0].value == named[1].value) ? null : Uri.parse(named.first.key);
+  final named = weights.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  if (named.isEmpty || named[0].value < 2 || (named.length > 1 && named[0].value == named[1].value)) return null;
+  return pages[named[0].key]!.at;
 }
 
 /// The videos of an article's [html] as [pastedDocument] will know them.
@@ -1746,9 +1978,9 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
 /// Words copied from a page with their look ([html]), called [title], made
 /// ready as an article is: its pictures named to be fetched, addresses
 /// pulled apart from their links gone. [url] is the page they came from,
-/// told by the links within it, when there is one. A whole page copied
-/// starts at its headline, which is its title.
-({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed}) pastedDocument(String html, String title) {
+/// [from] or else told by the links within it, when there is one. A whole
+/// page copied starts at its headline, which is its title.
+({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed}) pastedDocument(String html, String title, {Uri? from}) {
   final doc = parseHtml(html);
   final before = _visibleText(doc);
   for (final n in doc.descendants.where((n) => n.isText)) {
@@ -1756,8 +1988,9 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
   }
   _placeEmbeds(doc, nowhere, pictures: true);
   _markCaptions(doc);
+  _findNotes(doc);
   _prune(doc, (e) => _never.contains(e.tag));
-  final source = copiedFrom(doc);
+  final source = from ?? copiedFrom(doc);
   final headline = _fromHeadline(doc);
   if (headline != null) title = headline;
   final base = source ?? nowhere;
@@ -1770,6 +2003,10 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
     }
   }
   dropBareLinks(doc);
+  _notesAfter(doc);
+  _markPosts(doc);
+  _markCredits(doc);
+  _dropPullQuotes(doc);
   final images = <String, Uri>{};
   final body = _xhtml(doc, base, images: images);
   final language = articleLanguage(_plainText(doc), null);
@@ -2049,8 +2286,9 @@ String? _ldPicture(Object? v) => switch (v) {
     };
 
 String? _ldName(Object? v) {
-  if (v is String) return v;
-  if (v is Map) return v['name'] is String ? v['name'] as String : null;
+  // Some have the name's link in it, as HTML.
+  if (v is String) return v.contains('<') ? v.replaceAll(RegExp('<[^>]*>'), ' ') : v;
+  if (v is Map) return v['name'] is String ? _ldName(v['name']) : null;
   if (v is List && v.isNotEmpty) return _ldName(v.first);
   return null;
 }
