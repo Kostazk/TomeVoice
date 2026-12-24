@@ -77,9 +77,10 @@ import 'dart:typed_data';
 
 /// Whether [b] is an AVIF picture: a "ftyp" box that names it, first or
 /// among the kinds it is also good for.
-bool isAvif(Uint8List b) {
+bool isAvif(List<int> b) {
   if (b.length < 16 || String.fromCharCodes(b, 4, 8) != 'ftyp') return false;
-  final end = ByteData.sublistView(b).getUint32(0).clamp(16, b.length < 64 ? b.length : 64);
+  final box = b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3];
+  final end = box.clamp(16, b.length < 64 ? b.length : 64);
   for (var i = 8; i + 4 <= end; i += 4) {
     if (i != 12 && String.fromCharCodes(b, i, i + 4) == 'avif') return true;
   }
