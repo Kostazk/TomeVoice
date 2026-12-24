@@ -174,7 +174,7 @@ void main() {
       expect('${link.scheme}://${link.host}${link.path}', issuesUrl);
     }
     final mail = mailLink(report).toString();
-    expect(mail, startsWith('mailto:$reportEmail?subject=Problem%20in%20TomeVoice%202.2.0&body='));
+    expect(mail, startsWith('mailto:$reportEmail?subject=Problem%20in%20Anagnost%202.2.0&body='));
     expect(mail, contains('Line%20one%0AA%20%26%20B%20%2B%20C'));
     expect(mail, isNot(contains('+')));
   });

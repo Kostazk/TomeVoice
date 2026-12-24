@@ -287,7 +287,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Privacy'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Report a problem'));
+      await tester.scrollUntilVisible(find.text('Report a problem'), 200, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Report a problem'));
       await tester.pumpAndSettle();
