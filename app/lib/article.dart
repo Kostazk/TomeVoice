@@ -497,19 +497,20 @@ void _notesAfter(HtmlNode root) {
 
 /// Which of [blocks], an article's paragraphs in order, only say again what
 /// another says within it: a sentence set in large letters beside the text
-/// (a pull quote), which nobody wants to hear twice. Not one the longer
-/// paragraph quotes in its turn, or that is led up to ("he wrote:"), unless
-/// it is known to be one ([pulled]).
-Set<int> saidAgain(List<String> blocks, {Set<int> pulled = const {}}) {
+/// (a pull quote), which nobody wants to hear twice. Those the page calls
+/// so ([pulled]), and those it sets as a quotation ([quoted]) that are not
+/// led up to ("he wrote:") nor quoted by the longer paragraph in its turn.
+/// A plain paragraph that comes back is the writer's own doing.
+Set<int> saidAgain(List<String> blocks, {required Set<int> pulled, required Set<int> quoted}) {
   final keys = [for (final b in blocks) _norm(b)];
   final words = [for (final b in blocks) countWords(b)];
   final out = <int>{};
-  for (var i = 1; i < blocks.length; i++) {
+  for (final i in {...pulled, ...quoted}) {
     if (words[i] < 6 || words[i] > 80 || keys[i].length < 25) continue;
+    if (!pulled.contains(i) && i > 0 && RegExp(r'[:,]\s*$').hasMatch(blocks[i - 1])) continue;
     for (var j = 0; j < blocks.length; j++) {
       if (j == i || words[j] < 25 || keys[j].length < keys[i].length * 1.3 || !keys[j].contains(keys[i])) continue;
       if (!pulled.contains(i)) {
-        if (RegExp(r'[:,]\s*$').hasMatch(blocks[i - 1])) continue;
         final first = [for (final w in _aWord.allMatches(blocks[i]).take(5)) RegExp.escape(w[0]!)].join(r'[^\p{L}\p{N}]+');
         final at = RegExp(first, caseSensitive: false, unicode: true).firstMatch(blocks[j])?.start ?? 0;
         if (RegExp(r'[“"«‘]\s*$').hasMatch(blocks[j].substring(0, at))) continue;
@@ -532,16 +533,17 @@ void _dropPullQuotes(HtmlNode root) {
         e,
   ];
   final pulled = <int>{};
+  final quoted = <int>{};
   for (final (i, e) in blocks.indexed) {
+    if (e.tag == 'blockquote' || _inside(e, 'blockquote')) quoted.add(i);
     HtmlNode? p = e;
     for (var up = 0; up < 4 && p != null && p.isElement && !identical(p, root); up++, p = p.parent) {
       final name = '${p.attr('class') ?? ''} ${p.attr('id') ?? ''}'.toLowerCase();
       if (name.contains('pull') && name.contains('quote')) pulled.add(i);
     }
   }
-  for (final i in saidAgain([for (final e in blocks) _clean(e.textContent)], pulled: pulled)) {
-    // A heading that the text says again is still a heading.
-    if (_headingTags.contains(blocks[i].tag) && !pulled.contains(i)) continue;
+  if (pulled.isEmpty && quoted.isEmpty) return;
+  for (final i in saidAgain([for (final e in blocks) _clean(e.textContent)], pulled: pulled, quoted: quoted)) {
     var top = blocks[i];
     while (true) {
       final up = top.parent;
