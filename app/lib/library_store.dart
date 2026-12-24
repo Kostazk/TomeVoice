@@ -684,9 +684,9 @@ class LibraryStore {
     await _change((entries) => [for (final e in entries) e.id == id ? e.copyWith(tags: named) : e]);
   }
 
-  /// Books [ids] favourites, or with [on] false not any more.
-  Future<void> setFavourite(Set<String> ids, bool on) => _change((entries) => [
-        for (final e in entries) ids.contains(e.id) && e.favourite != on ? e.copyWith(favourite: on) : e,
+  /// Books [ids] into the anthology, or with [on] false out of it.
+  Future<void> setAnthology(Set<String> ids, bool on) => _change((entries) => [
+        for (final e in entries) ids.contains(e.id) && e.anthology != on ? e.copyWith(anthology: on) : e,
       ]);
 
   /// [tag] put on the books [ids], or taken off them with [on] false.
@@ -830,7 +830,7 @@ class LibraryStore {
         novelPath: novel.path,
         chapterCount: novel.chapters.length,
         tags: previous?.tags ?? const [],
-        favourite: previous?.favourite ?? false,
+        anthology: previous?.anthology ?? false,
         series: previous?.series,
         seriesIndex: previous?.seriesIndex,
         // The name the reader gave it stays; the source's is its own.
@@ -4225,7 +4225,7 @@ class LibraryEntry {
     this.drawnFrom,
     this.site,
     this.siteIcon,
-    this.favourite = false,
+    this.anthology = false,
   });
 
   final String id;
@@ -4311,9 +4311,9 @@ class LibraryEntry {
   /// cover made for it.
   final String? siteIcon;
 
-  /// Worth more to its reader than only having been read: a star on its
-  /// tile, and first among the topics of what is finished.
-  final bool favourite;
+  /// Put in the anthology: worth more to its reader than only having been
+  /// read. A star on its tile, and first among the topics of what is finished.
+  final bool anthology;
 
   /// The reader's own words for the book ("Fantasy", "To lend"): as many
   /// as they like, each once (see organise.dart).
@@ -4375,7 +4375,7 @@ class LibraryEntry {
 
   /// This book, made again (imported again, read by OCR, or its file
   /// replaced), with what the reader gave [previous]: its name, its tags,
-  /// that it is a favourite, its
+  /// its place in the anthology, its
   /// series or that it has none, the chapters it is cut into, and the columns
   /// its pages are read in. A PDF just read in TomeVoice's own columns, where
   /// [previous] had the reader's, is read again in theirs when it opens.
@@ -4392,7 +4392,7 @@ class LibraryEntry {
         drawnFrom: drawnFrom ?? previous.drawnFrom,
         site: site ?? previous.site,
         siteIcon: siteIcon ?? previous.siteIcon,
-        favourite: previous.favourite,
+        anthology: previous.anthology,
       );
 
   /// This book, made again, keeping the name the reader gave [previous]
@@ -4459,7 +4459,7 @@ class LibraryEntry {
     bool? ocrOver,
     bool clearOcr = false,
     String? title,
-    bool? favourite,
+    bool? anthology,
     String? ownTitle,
     bool clearOwnTitle = false,
     String? drawnFrom,
@@ -4502,7 +4502,7 @@ class LibraryEntry {
         drawnFrom: drawnFrom ?? this.drawnFrom,
         site: site ?? this.site,
         siteIcon: siteIcon ?? this.siteIcon,
-        favourite: favourite ?? this.favourite,
+        anthology: anthology ?? this.anthology,
       );
 
   Map<String, Object?> toJson() => {
@@ -4535,7 +4535,7 @@ class LibraryEntry {
         if (drawnFrom != null) 'drawnFrom': drawnFrom,
         if (site != null) 'site': site,
         if (siteIcon != null) 'siteIcon': siteIcon,
-        if (favourite) 'favourite': true,
+        if (anthology) 'anthology': true,
         if (tags.isNotEmpty) 'tags': tags,
         if (series != null) 'series': series,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
@@ -4585,7 +4585,7 @@ class LibraryEntry {
         drawnFrom: json['drawnFrom'] as String?,
         site: json['site'] as String?,
         siteIcon: json['siteIcon'] as String?,
-        favourite: json['favourite'] == true,
+        anthology: json['anthology'] == true,
         tags: [
           for (final t in json['tags'] is List ? json['tags'] as List : const [])
             if (t is String && t.trim().isNotEmpty) t,

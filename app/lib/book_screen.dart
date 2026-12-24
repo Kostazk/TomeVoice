@@ -662,8 +662,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await moveBook(context, _store, _entry);
                   case 'organise':
                     await editTagsAndSeries(context, _store, _entry);
-                  case 'favourite':
-                    await _store.setFavourite({_entry.id}, !_entry.favourite);
+                  case 'anthology':
+                    await _store.setAnthology({_entry.id}, !_entry.anthology);
                     await _refreshEntry();
                   case 'restart':
                     // One tap from the menu: the place it had is one tap away.
@@ -705,10 +705,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   const PopupMenuItem(value: 'replace', child: Text('Replace the file…')),
                 const PopupMenuItem(value: 'move', child: Text('Move to…')),
                 const PopupMenuItem(value: 'organise', child: Text('Tags and series…')),
-                if (_entry.finished || _entry.favourite)
+                if (_entry.finished || _entry.anthology)
                   PopupMenuItem(
-                    value: 'favourite',
-                    child: Text(_entry.favourite ? 'Remove from favourites' : 'Add to favourites'),
+                    value: 'anthology',
+                    child: Text(_entry.anthology ? 'Remove from anthology' : 'Add to anthology'),
                   ),
                 const PopupMenuItem(value: 'journal', child: Text('Write in the journal')),
                 if (_entry.progress > 0)

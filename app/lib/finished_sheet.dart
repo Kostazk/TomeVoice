@@ -21,15 +21,15 @@ String finishedLine(Duration time, int days) {
   return '$spent listened and read, over $days days';
 }
 
-/// Makes what was read a favourite, or not one any more: a star beside the
+/// Puts what was read in the anthology, or takes it out: a star beside the
 /// word, filled when it is.
-class FavouriteButton extends StatelessWidget {
-  const FavouriteButton({super.key, required this.on, required this.onPressed, this.color, this.onColor});
+class AnthologyButton extends StatelessWidget {
+  const AnthologyButton({super.key, required this.on, required this.onPressed, this.color, this.onColor});
 
   final bool on;
   final VoidCallback onPressed;
 
-  /// Its colour, and that of one that is a favourite; the app's own if null.
+  /// Its colour, and that of one in the anthology; the app's own if null.
   final Color? color;
   final Color? onColor;
 
@@ -46,7 +46,7 @@ class FavouriteButton extends StatelessWidget {
           },
           style: TextButton.styleFrom(foregroundColor: ink),
           icon: Icon(on ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: ink),
-          label: Text('Favourite', style: Skin.ui(size: 14, weight: FontWeight.w500, color: ink)),
+          label: Text('Anthology', style: Skin.ui(size: 14, weight: FontWeight.w500, color: ink)),
         ),
       ),
     );
@@ -63,8 +63,8 @@ class FinishedCard extends StatelessWidget {
     this.cover,
     this.time = Duration.zero,
     this.days = 0,
-    this.favourite,
-    this.onFavourite,
+    this.anthology,
+    this.onAnthology,
     required this.onChoice,
   });
 
@@ -78,10 +78,10 @@ class FinishedCard extends StatelessWidget {
   final Duration time;
   final int days;
 
-  /// Whether it is a favourite, and what changes that; null where it cannot
+  /// Whether it is in the anthology, and what changes that; null where it cannot
   /// be one (a book not in the library).
-  final ValueListenable<bool>? favourite;
-  final VoidCallback? onFavourite;
+  final ValueListenable<bool>? anthology;
+  final VoidCallback? onAnthology;
   final ValueChanged<FinishedChoice> onChoice;
 
   @override
@@ -132,11 +132,11 @@ class FinishedCard extends StatelessWidget {
             const SizedBox(height: Gap.s),
             lineIn(Text(line.toUpperCase(), textAlign: TextAlign.center, style: Skin.meta(context))),
           ],
-          if ((favourite, onFavourite) case (final favourite?, final onFavourite?)) ...[
+          if ((anthology, onAnthology) case (final anthology?, final onAnthology?)) ...[
             const SizedBox(height: Gap.xs),
             lineIn(ValueListenableBuilder<bool>(
-              valueListenable: favourite,
-              builder: (context, on, _) => FavouriteButton(on: on, onPressed: onFavourite),
+              valueListenable: anthology,
+              builder: (context, on, _) => AnthologyButton(on: on, onPressed: onAnthology),
             )),
           ],
           const SizedBox(height: Gap.l),
@@ -179,8 +179,8 @@ Future<FinishedChoice?> showFinishedSheet(
   String? cover,
   Duration time = Duration.zero,
   int days = 0,
-  ValueListenable<bool>? favourite,
-  VoidCallback? onFavourite,
+  ValueListenable<bool>? anthology,
+  VoidCallback? onAnthology,
 }) =>
     showModalBottomSheet<FinishedChoice>(
       context: context,
@@ -194,8 +194,8 @@ Future<FinishedChoice?> showFinishedSheet(
           cover: cover,
           time: time,
           days: days,
-          favourite: favourite,
-          onFavourite: onFavourite,
+          anthology: anthology,
+          onAnthology: onAnthology,
           onChoice: (c) => Navigator.of(ctx).pop(c),
         ),
       ),

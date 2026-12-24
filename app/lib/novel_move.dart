@@ -472,7 +472,7 @@ Future<LibraryEntry> _swapIn(LibraryStore store, LibraryEntry entry, MovePlan pl
       chapterCount: count,
       // How the reader organised it goes with it, the name they gave it too.
       tags: entry.tags,
-      favourite: entry.favourite,
+      anthology: entry.anthology,
       series: entry.series,
       seriesIndex: entry.seriesIndex,
     ).namedAs(entry);

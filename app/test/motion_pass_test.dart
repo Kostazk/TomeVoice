@@ -107,23 +107,23 @@ void main() {
       expect(chose, FinishedChoice.journal);
     });
 
-    testWidgets('makes the book a favourite, and stays', (tester) async {
-      final favourite = ValueNotifier<bool>(false);
-      addTearDown(favourite.dispose);
+    testWidgets('puts the book in the anthology, and stays', (tester) async {
+      final anthology = ValueNotifier<bool>(false);
+      addTearDown(anthology.dispose);
       FinishedChoice? chose;
       await tester.pumpWidget(_page(SingleChildScrollView(
         child: FinishedCard(
           title: 'Short',
-          favourite: favourite,
-          onFavourite: () => favourite.value = !favourite.value,
+          anthology: anthology,
+          onAnthology: () => anthology.value = !anthology.value,
           onChoice: (c) => chose = c,
         ),
       )));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
-      await tester.tap(find.text('Favourite'));
+      await tester.tap(find.text('Anthology'));
       await tester.pumpAndSettle();
-      expect(favourite.value, isTrue);
+      expect(anthology.value, isTrue);
       expect(find.byIcon(Icons.star_rounded), findsOneWidget);
       expect(chose, isNull);
     });

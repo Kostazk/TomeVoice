@@ -335,7 +335,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: layout, store: store)));
       await work(() => find.byType(ScrollablePositionedList).evaluate().isNotEmpty);
       final button = find.text('Mark as finished');
-      final star = find.text('Favourite');
+      final star = find.text('Anthology');
       expect(button, findsNothing, reason: 'only at the foot');
       for (var i = 0; i < 40 && button.evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ScrollablePositionedList), const Offset(0, -900));
@@ -353,12 +353,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.getRect(star).bottom, lessThan(tester.getRect(find.text('Marked as finished.')).top));
       await tester.tap(star);
-      Future<bool> favourite() async => (await tester.runAsync(store.list))!.singleWhere((e) => e.id == id).favourite;
-      for (var i = 0; i < 100 && !await favourite(); i++) {
+      Future<bool> kept() async => (await tester.runAsync(store.list))!.singleWhere((e) => e.id == id).anthology;
+      for (var i = 0; i < 100 && !await kept(); i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
         await tester.pump(const Duration(milliseconds: 5));
       }
-      expect(await favourite(), isTrue);
+      expect(await kept(), isTrue);
       expect(await finished(), isTrue);
       // A look back up the page leaves it finished.
       await tester.drag(find.byType(ScrollablePositionedList), const Offset(0, 500));
