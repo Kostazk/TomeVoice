@@ -8,6 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show imageSize, isAv
 
 import 'article.dart';
 import 'sources/net.dart';
+import 'x_thread.dart' show wordsPlace;
 
 /// A picture fetched for an article: its bytes, and what they are.
 typedef ArticlePicture = ({Uint8List bytes, String extension, String type, int width, int height});
@@ -132,7 +133,17 @@ Uint8List? pngInIcon(Uint8List b) {
 /// An article is kept with its pictures as a small EPUB. The existing book
 /// importer extracts its image files, and backup/sync carry the same source.
 /// Unavailable images are dropped so the saved book has no remote requests.
-Future<({String extension, Uint8List bytes})> articleFile(Article article, {required bool download}) => packPage(
+///
+/// [words] reads the text in a picture, for an article whose pictures are of
+/// text; it goes where the page has a place for it (see wordsPlace).
+Future<({String extension, Uint8List bytes})> articleFile(
+  Article article, {
+  required bool download,
+  int most = 12,
+  Future<List<String>> Function(Uint8List picture, int nth, int of)? words,
+}) => packPage(
+      most: most,
+      words: words,
       html: article.html,
       images: article.images,
       spare: article.spare,
@@ -145,7 +156,8 @@ Future<({String extension, Uint8List bytes})> articleFile(Article article, {requ
 /// [html], a page whose pictures are named by the keys of [images], as a
 /// file to import: an EPUB with the pictures that could be fetched, or the
 /// page alone when there are none. [spare] stand in, in turn, for the one
-/// over the text (article-0) when that cannot be had.
+/// over the text (article-0) when that cannot be had. At [most] so many are
+/// fetched; [words] as in [articleFile].
 Future<({String extension, Uint8List bytes})> packPage({
   required String html,
   required Map<String, Uri> images,
@@ -154,8 +166,11 @@ Future<({String extension, Uint8List bytes})> packPage({
   required String identifier,
   String? language,
   required bool download,
+  int most = 12,
+  Future<List<String>> Function(Uint8List picture, int nth, int of)? words,
 }) async {
   final archive = Archive();
+  final readable = <String, Uint8List>{};
   final manifest = StringBuffer();
   const maxTotal = 15 * 1024 * 1024;
   final deadline = DateTime.now().add(const Duration(seconds: 45));
@@ -166,7 +181,7 @@ Future<({String extension, Uint8List bytes})> packPage({
     final lead = entry.key == 'images/article-0';
     for (final url in [entry.value, if (lead) ...spare]) {
       final left = deadline.difference(DateTime.now());
-      if (!download || count >= 12 || total >= maxTotal || left <= Duration.zero) break;
+      if (!download || count >= most || total >= maxTotal || left <= Duration.zero) break;
       count++;
       picture = await fetchPicture(
         url,
@@ -184,7 +199,19 @@ Future<({String extension, Uint8List bytes})> packPage({
     manifest.write('<item id="img$count" href="$path" media-type="${picture.type}"/>');
     html = html.replaceAll('src="${entry.key}"', 'src="$path"');
     total += picture.bytes.length;
+    if (words != null && html.contains(wordsPlace(entry.key))) readable[entry.key] = picture.bytes;
   }
+  if (words != null) {
+    var nth = 0;
+    for (final MapEntry(key: key, value: bytes) in readable.entries) {
+      final said = await words(bytes, ++nth, readable.length);
+      html = html.replaceFirst(
+        wordsPlace(key),
+        said.isEmpty ? '' : '<blockquote>\n${[for (final p in said) '<p>${escapeHtml(p)}</p>'].join('\n')}\n</blockquote>',
+      );
+    }
+  }
+  html = html.replaceAll(RegExp(r'<!--words [^>]*-->\n?'), '');
   html = html.replaceAll('<figure></figure>', '');
   if (manifest.isEmpty) return (extension: 'html', bytes: Uint8List.fromList(utf8.encode(html)));
   String esc(String s) => const HtmlEscape().convert(s);

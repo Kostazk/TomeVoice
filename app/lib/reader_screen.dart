@@ -33,6 +33,7 @@ import 'dictionary/lookup_sheet.dart';
 import 'chapter_finder.dart';
 import 'export_audio_sheet.dart';
 import 'fast_scroller.dart';
+import 'found_via.dart';
 import 'highlights.dart';
 import 'hyphenation.dart';
 import 'interview.dart';
@@ -78,6 +79,7 @@ import 'ui.dart';
 import 'voice_glow.dart';
 import 'vocabulary.dart';
 import 'voices.dart';
+import 'x_thread.dart' show xPostOf;
 import 'web_reader.dart';
 import 'motion.dart' show TapOrigin;
 
@@ -3101,12 +3103,21 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }));
   }
 
+  /// This article, as where another was found; null for a book of any other
+  /// kind.
+  FoundVia? _asVia() {
+    final address = Uri.tryParse(addressOf(_book) ?? '');
+    if (address == null || address.host.isEmpty) return null;
+    final by = _book.metadata.authorLine;
+    return FoundVia(xPostOf(address) != null && by.isNotEmpty ? '$by on X' : _book.metadata.title, address);
+  }
+
   /// A tap on words that lead to a page on the web: where to, and what to do
   /// about it.
   void _onLink(Block block, TextLink link) {
     if (_tapStopsScroll) return;
     final words = block.text.substring(link.start, link.end);
-    unawaited(showLinkSheet(context, link.href, words: words));
+    unawaited(showLinkSheet(context, link.href, words: words, via: _asVia()));
   }
 
   // ------------------------------------------------------------ bookmarks

@@ -589,6 +589,14 @@ copied with them. An article of 1,200 words or more has its own headings as chap
 (`articleChapters` in the documents package); one saved before is cut as it is opened, its
 place carried across.
 
+A post on X is read as its whole thread (`x_thread.dart`). X shows threads only on its own pages, so
+they come from FxTwitter's public API, which is sent the post's number; when that fails, X's own
+embed service gives the words of the one post, and the box before saving says so. A lone post that
+only points to a page is that page, with the post kept as where it was found (`found_via.dart`, in
+the book's `via.json`). Words that are only in a thread's pictures are read by the comics' OCR
+(`picture_words.dart`) and made into paragraphs (`picture_text.dart`): a photograph or a chart, whose
+words stand about it one or two together, gives none.
+
 **Shared files.** Open with and Share land on `OpenActivity`; `MainActivity.kt` copies
 each file in and tells Dart of them together (the `openFiles` event, and `pendingOpen` for
 a share that started the app). Since 2.11.0 pictures can be shared too, one (`SEND`) or

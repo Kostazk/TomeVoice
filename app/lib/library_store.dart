@@ -12,6 +12,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'audiobook.dart' show audiobookLayout;
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
 import 'djvu_scan.dart';
+import 'found_via.dart';
 import 'comic_archive.dart';
 import 'index_file.dart';
 import 'journal.dart';
@@ -1986,10 +1987,32 @@ class LibraryStore {
       (_pasted[entry.id] ??= File('${bookDir(entry.id)}/pasted').existsSync()) ||
       (entry.site == null && (entry.ownTitle ?? entry.title).endsWith('…'));
 
-  /// Whether [entry] is pasted and has no title but its first line: it is
-  /// called by the one written for it.
+  /// Where the reader came by article [id], noted beside it; with null, no
+  /// longer known.
+  Future<void> noteFoundVia(String id, FoundVia? via) async {
+    _refuseWhileHeld();
+    final note = File('${bookDir(id)}/via.json');
+    if (via == null) {
+      if (await note.exists()) await note.delete();
+    } else {
+      await writeSafely(note, jsonEncode(via.toJson()));
+    }
+    changes.value++;
+  }
+
+  FoundVia? foundVia(String id) {
+    try {
+      final note = File('${bookDir(id)}/via.json');
+      return note.existsSync() ? FoundVia.fromJson(jsonDecode(note.readAsStringSync())) : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Whether [entry] is pasted, or a thread, and has no title but its first
+  /// line: it is called by the one written for it.
   bool wantsTitle(LibraryEntry entry) {
-    if (!isPasted(entry)) return false;
+    if (!isPasted(entry)) return entry.site == 'X' && (entry.ownTitle ?? entry.title).endsWith('…');
     try {
       final note = File('${bookDir(entry.id)}/pasted');
       return !note.existsSync() || note.readAsStringSync() != 'titled';

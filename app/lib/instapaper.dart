@@ -17,6 +17,7 @@ import 'article_browser.dart' show articleOnWifi;
 import 'article_metadata.dart';
 import 'html_tree.dart';
 import 'library_store.dart';
+import 'picture_words.dart';
 import 'prefs.dart';
 import 'safe_file.dart';
 import 'secrets.dart';
@@ -372,7 +373,8 @@ class Instapaper extends ChangeNotifier {
     final url = k.url;
     if (url != null) {
       return readKept(store, url,
-          title: k.title, copy: () => _copy(k), downloadImages: images, mayDownloadImages: mayDownload);
+          title: k.title, copy: () => _copy(k), downloadImages: images, mayDownloadImages: mayDownload,
+          words: PhonePictureReader(store.root));
     }
     final page = await _copy(k);
     if (page == null) throw const ArticleProblem('Instapaper has no text of it to give.');
