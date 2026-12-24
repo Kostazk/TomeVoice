@@ -118,6 +118,64 @@ void main() {
     expect(controller.range!.$1, first);
   });
 
+  testWidgets('a tap on a link’s words is the link’s, and anywhere else the page’s', (tester) async {
+    phone(tester);
+    const words = 'He wrote about it in a recent essay that few have read. ';
+    final para = words * 4;
+    final from = words.indexOf('recent essay');
+    final link = (start: from, end: from + 'recent essay'.length, href: 'https://example.org/essay');
+    final plain = ingestString('# One\n\n$para\n\n$para', filename: 'book.md');
+    final first = plain.sections.first;
+    layout = ReadingLayout.build(Book(
+      id: plain.id,
+      metadata: plain.metadata,
+      sections: [
+        Section(id: first.id, index: 0, title: first.title, blocks: [
+          for (final b in first.blocks) b.role == BlockRole.paragraph ? b.withLinks([link]) : b,
+        ]),
+      ],
+      toc: plain.toc,
+      source: plain.source,
+    ));
+    final tapped = <String>[];
+    var middle = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: PagedBook(
+          layout: layout,
+          look: look(19),
+          controller: controller,
+          startUnit: 0,
+          marked: marked,
+          word: word,
+          chapterName: (c) => 'One',
+          onPage: (unit, {required byHand}) {},
+          onTapMiddle: () => middle++,
+          onHold: (item, offset) {},
+          pictureOf: (block, size) => SizedBox.fromSize(size: size),
+          turn: PageTurn.none,
+          tapToTurn: false,
+          onLink: (block, l) => tapped.add('${block.text.substring(l.start, l.end)} ${l.href}'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    // The paragraph as the page lays it out, to know where the words are.
+    final shown = find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').startsWith('He wrote')).first;
+    final box = tester.renderObject<RenderBox>(shown);
+    final tp = TextPainter(text: TextSpan(style: look(19).text, text: para.trim()), textDirection: TextDirection.ltr)
+      ..layout(maxWidth: box.size.width);
+    final at = tp.getBoxesForSelection(TextSelection(baseOffset: link.start + 1, extentOffset: link.start + 3)).first;
+    await tester.tapAt(box.localToGlobal(at.toRect().center));
+    await tester.pumpAndSettle();
+    expect(tapped, ['recent essay https://example.org/essay']);
+    expect(middle, 0);
+    final off = tp.getBoxesForSelection(TextSelection(baseOffset: link.end + 90, extentOffset: link.end + 92)).first;
+    await tester.tapAt(box.localToGlobal(off.toRect().center));
+    await tester.pumpAndSettle();
+    expect((tapped.length, middle), (1, 1));
+  });
+
   testWidgets('a text size tapped up and up is cut once it rests, on the same sentence', (tester) async {
     phone(tester);
     await pump(tester, look(19));

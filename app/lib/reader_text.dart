@@ -8,6 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'highlights.dart';
 import 'hyphenation.dart';
 import 'marks.dart';
+import 'reader_links.dart';
 import 'scheduler.dart';
 import 'theme.dart';
 
@@ -37,6 +38,7 @@ class BlockText extends StatefulWidget {
     this.wordInk,
     this.headingInk,
     this.hyphenator,
+    this.onLink,
   });
 
   final LayoutItem item;
@@ -66,6 +68,9 @@ class BlockText extends StatefulWidget {
 
   /// A tap on a paragraph holding a saved quote: the sentence tapped.
   final ValueChanged<int>? onTapAt;
+
+  /// A tap on words that are a link; null draws and takes none.
+  final ValueChanged<TextLink>? onLink;
 
   /// A heading being spoken turns amber rather than sitting in a box.
   final bool heading;
@@ -159,7 +164,7 @@ class _BlockTextState extends State<BlockText> {
 
   /// The sentence under [global], and the offset in the paragraph's text.
   (int, int)? _hit(Offset global) {
-    final render = _paragraphOf(_key.currentContext?.findRenderObject());
+    final render = paragraphOf(_key.currentContext?.findRenderObject());
     if (render == null) return null;
     final at = render.getPositionForOffset(render.globalToLocal(global)).offset;
     // The indent is one placeholder before the text; a hyphenated
@@ -179,13 +184,16 @@ class _BlockTextState extends State<BlockText> {
     if (hit != null) widget.onLongPressUnit(hit.$1, wordAt(widget.item.block!.text, hit.$2));
   }
 
-  /// Text may wrap its paragraph in semantics or selection render objects.
-  static RenderParagraph? _paragraphOf(RenderObject? r) {
-    if (r == null) return null;
-    if (r is RenderParagraph) return r;
-    RenderParagraph? found;
-    r.visitChildren((child) => found ??= _paragraphOf(child));
-    return found;
+  List<TextLink> get _links => widget.onLink == null ? const [] : widget.item.block!.links;
+
+  TextLink? _linkAt(Offset global) {
+    final render = paragraphOf(_key.currentContext?.findRenderObject());
+    if (render == null) return null;
+    final lead = widget.indent > 0 ? 1 : 0;
+    final set = _hyphenated;
+    int shown(int o) => lead + (set?.shown(o) ?? o);
+    return linkUnder(_links, render.globalToLocal(global),
+        (s, e) => render.getBoxesForSelection(TextSelection(baseOffset: shown(s), extentOffset: shown(e))));
   }
 
   @override
@@ -214,7 +222,9 @@ class _BlockTextState extends State<BlockText> {
                 final hit = _hit(d.globalPosition);
                 if (hit != null) tap(hit.$1);
               },
-        child: body,
+        child: _links.isEmpty
+            ? body
+            : LinkTaps(linkAt: (_, global) => _linkAt(global), onLink: (l) => widget.onLink?.call(l), child: body),
       ),
     );
   }
@@ -229,11 +239,21 @@ class _BlockTextState extends State<BlockText> {
     // A stretch of the book's text, as set.
     String part(int start, int end) =>
         set == null ? text.substring(start, end) : set.text.substring(set.shown(start), set.shown(end));
+    final links = _links;
+    final line = linkStyle(widget.style.color);
     if (_current < 0 && _quotes.isEmpty) {
       return _hyphens(
           context,
           set,
-          Text.rich(TextSpan(children: [...lead, TextSpan(text: set?.text ?? text)]),
+          Text.rich(
+              TextSpan(children: [
+                ...lead,
+                if (links.isEmpty)
+                  TextSpan(text: set?.text ?? text)
+                else
+                  for (final (s, e, linked) in cutAtLinks(links, 0, text.length))
+                    TextSpan(text: part(s, e), style: linked ? line : null),
+              ]),
               key: _key, style: widget.style, textAlign: align, semanticsLabel: set == null ? null : text));
     }
     // Saved quotes in their colours, and the voice's sentence and word over
@@ -256,18 +276,19 @@ class _BlockTextState extends State<BlockText> {
     final spans = <InlineSpan>[
       ...lead,
       for (final r in runs)
-        TextSpan(
-          text: part(r.start, r.end),
-          style: r.wash == null && r.line == null && !(r.spoken && spoken != null)
-              ? null
-              : TextStyle(
-                  backgroundColor: r.wash,
-                  color: r.word ? widget.wordInk ?? spoken : (r.spoken ? spoken : null),
-                  decoration: r.line == null ? null : TextDecoration.underline,
-                  decorationColor: r.line,
-                  decorationThickness: r.line == null ? null : 2,
-                ),
-        ),
+        for (final (s, e, linked) in cutAtLinks(links, r.start, r.end))
+          TextSpan(
+            text: part(s, e),
+            style: r.wash == null && r.line == null && !(r.spoken && spoken != null)
+                ? (linked ? line : null)
+                : TextStyle(
+                    backgroundColor: r.wash,
+                    color: r.word ? widget.wordInk ?? spoken : (r.spoken ? spoken : null),
+                    decoration: r.line == null && !linked ? null : TextDecoration.underline,
+                    decorationColor: r.line ?? (linked ? line.decorationColor : null),
+                    decorationThickness: r.line != null ? 2 : (linked ? line.decorationThickness : null),
+                  ),
+          ),
     ];
     return _hyphens(
         context,
@@ -324,7 +345,7 @@ class _HyphenPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final render = _BlockTextState._paragraphOf(paragraph.currentContext?.findRenderObject());
+    final render = paragraphOf(paragraph.currentContext?.findRenderObject());
     if (render == null || !render.hasSize) return;
     final c = spots;
     if (!identical(render, c.from) || render.size != c.size || c.text != text || !identical(c.hyphen, hyphen)) {

@@ -59,6 +59,8 @@ class ListeningPrefs {
     Map<String, double>? pitchByVoice,
     Map<String, double>? speedByBook,
     Map<String, double>? speedByLanguage,
+    Set<String>? quickBooks,
+    Map<String, double>? quickSpeedByLanguage,
     Map<String, int>? highlightOffsetMs,
     this.skipBy = SkipBy.sentence,
     Map<String, bool>? newestFirstByNovel,
@@ -169,6 +171,8 @@ class ListeningPrefs {
         pitchByVoice = pitchByVoice ?? {},
         speedByBook = speedByBook ?? {},
         speedByLanguage = speedByLanguage ?? {},
+        quickBooks = quickBooks ?? {},
+        quickSpeedByLanguage = quickSpeedByLanguage ?? {},
         highlightOffsetMs = highlightOffsetMs ?? {},
         newestFirstByNovel = newestFirstByNovel ?? {},
         autoDownloadByNovel = autoDownloadByNovel ?? {},
@@ -249,16 +253,49 @@ class ListeningPrefs {
     return code.length >= 2 ? code : 'en';
   }
 
-  /// A book's override takes precedence over its language and the default.
+  /// The books read quickly, at a speed of its own for all of them: most
+  /// articles, where some want the careful speed.
+  final Set<String> quickBooks;
+
+  /// Primary language -> the speed for what is read quickly.
+  final Map<String, double> quickSpeedByLanguage;
+
+  bool isQuick(String? book) => book != null && quickBooks.contains(book);
+
+  /// The speed for what is read quickly: faster by a third than [language] is
+  /// read otherwise, until it is changed.
+  double quickSpeed({String? language}) {
+    final own = quickSpeedByLanguage[_speedLanguage(language ?? 'en')];
+    if (own != null) return own;
+    return ((speedFor(null, language: language) * 1.3 * 20).round() / 20).clamp(0.5, 3.0).toDouble();
+  }
+
+  void setQuick(String book, bool quick) {
+    if (quick) {
+      quickBooks.add(book);
+    } else {
+      quickBooks.remove(book);
+    }
+  }
+
+  /// A book's override takes precedence over its language and the default;
+  /// one read quickly has the speed for that.
   double speedFor(String? book, {String? language}) =>
+      (isQuick(book) ? quickSpeed(language: language) : null) ?? carefulSpeedFor(book, language: language);
+
+  /// The speed for [book] when it is not read quickly.
+  double carefulSpeedFor(String? book, {String? language}) =>
       (book == null ? null : speedByBook[book]) ??
       (language == null ? null : speedByLanguage[_speedLanguage(language)]) ??
       settings.speedScale;
 
-  /// Change the book's own speed, otherwise the speed for its language.
+  /// Change the speed [book] is read at: the quick one when it is read
+  /// quickly, the book's own, otherwise the speed for its language.
   /// Without a language, change the general default.
   void setSpeed(double speed, {String? book, String? language}) {
-    if (book != null && speedByBook.containsKey(book)) {
+    if (isQuick(book)) {
+      quickSpeedByLanguage[_speedLanguage(language ?? 'en')] = speed;
+    } else if (book != null && speedByBook.containsKey(book)) {
       speedByBook[book] = speed;
     } else if (language != null) {
       speedByLanguage[_speedLanguage(language)] = speed;
@@ -271,7 +308,7 @@ class ListeningPrefs {
   /// its language's speed.
   void setOwnSpeed(String book, bool own, {String? language}) {
     if (own) {
-      speedByBook[book] = speedFor(book, language: language);
+      speedByBook[book] = carefulSpeedFor(book, language: language);
     } else {
       speedByBook.remove(book);
     }
@@ -770,6 +807,8 @@ class ListeningPrefs {
         'pitchByVoice': pitchByVoice,
         'speedByBook': speedByBook,
         'speedByLanguage': speedByLanguage,
+        if (quickBooks.isNotEmpty) 'quickBooks': [...quickBooks],
+        if (quickSpeedByLanguage.isNotEmpty) 'quickSpeedByLanguage': quickSpeedByLanguage,
         'highlightOffsetMs': highlightOffsetMs,
         'skipBy': skipBy.name,
         'newestFirstByNovel': newestFirstByNovel,
@@ -904,6 +943,15 @@ class ListeningPrefs {
         },
         speedByLanguage: {
           for (final e in (json['speedByLanguage'] is Map ? json['speedByLanguage'] as Map : const {}).entries)
+            if (e.key is String && e.value is num)
+              _speedLanguage(e.key as String): (e.value as num).toDouble().clamp(0.5, 3.0).toDouble(),
+        },
+        quickBooks: {
+          for (final id in (json['quickBooks'] is List ? json['quickBooks'] as List : const []))
+            if (id is String) id,
+        },
+        quickSpeedByLanguage: {
+          for (final e in (json['quickSpeedByLanguage'] is Map ? json['quickSpeedByLanguage'] as Map : const {}).entries)
             if (e.key is String && e.value is num)
               _speedLanguage(e.key as String): (e.value as num).toDouble().clamp(0.5, 3.0).toDouble(),
         },

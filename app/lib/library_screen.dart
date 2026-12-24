@@ -29,6 +29,7 @@ import 'ocr.dart';
 import 'ocr_jobs.dart';
 import 'ocr_sheet.dart';
 import 'paste_sheet.dart';
+import 'pulled_down.dart';
 import 'pictures.dart';
 import 'pictures_sheet.dart';
 import 'organise.dart';
@@ -170,6 +171,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     super.initState();
     unawaited(VoiceCatalog.instance.ensureLoaded());
     _events = SpeechService.events.listen(_onPlatformEvent);
+    _links = linksToSave.listen(_saveLink);
     _store.changes.addListener(_refresh);
     _store.placeChanges.addListener(_placeSaved);
     ListeningPrefs.revision.addListener(_onPrefs);
@@ -184,6 +186,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   @override
   void dispose() {
     unawaited(_events?.cancel());
+    unawaited(_links?.cancel());
     _tending?.cancel();
     _store.changes.removeListener(_refresh);
     _store.placeChanges.removeListener(_placeSaved);
@@ -401,6 +404,20 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     if (mounted) setState(() {});
   }
 
+  /// A link in a book's words, kept to read: fetched with the book still
+  /// open, and asked about over it as any page is.
+  StreamSubscription<String>? _links;
+
+  void _saveLink(String address) {
+    if (!mounted) return;
+    if (_index == null || _importing != null) {
+      showSnack(context, 'Still adding something else. Try again in a moment.');
+      return;
+    }
+    showSnack(context, 'Fetching the page…');
+    unawaited(_readShared(address, quietly: true));
+  }
+
   void _onPlatformEvent(Map<String, Object?> e) {
     if (e['type'] == 'openFiles') {
       // "Open with TomeVoice" or a share while the app is running: come back
@@ -457,7 +474,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// A link or words, shared or pasted: a page read as an article, a link
   /// to a book file imported as that book, anything else made a book; then
   /// shown as an opened file is, on its shelf and with its page open.
-  Future<void> _readShared(String text, {String? subject, String? html}) async {
+  /// With [quietly], nothing is opened when it was here already: a book is
+  /// being read over the shelf.
+  Future<void> _readShared(String text, {String? subject, String? html, bool quietly = false}) async {
     final link = sharedLink(tidyShared(text));
     final job = _Importing(shareName(text), note: link == null ? null : 'Fetching the page…');
     setState(() => _importing = job);
@@ -521,7 +540,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _importAll([file], openAfter: true);
       case SharedBook(:final entry, :final existing):
         if (!existing) unawaited(ArticleMetadataJobs.instance.summariseNew(_store, entry));
-        await _arrive(entry, open: existing);
+        if (quietly) {
+          _placeSaved();
+          if (mounted) showSnack(context, existing ? '“${entry.title}” is in your library already.' : 'Added “${entry.title}”.');
+        } else {
+          await _arrive(entry, open: existing);
+        }
       case SharedCancelled():
         break;
       case null:
@@ -1574,12 +1598,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   final page = _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl,
                       since: since,
                       groupDone: articles,
+                      pulls: c.stage == ReadState.finished,
                       // Mostly articles: tiles of their size.
                       small: articles || (c.stage != null && books.where(_isArticle).length * 2 >= books.length));
                   if (c.stage != ReadState.finished || (topics.isEmpty && doneBooks == 0 && anthology == 0)) return page;
-                  return Column(
-                    children: [
-                      _TopicRow(
+                  return PulledDown(
+                      // One picked stays in sight, so it can be let go.
+                      keep: topic != null || onlyBooks || onlyAnthology,
+                      row: _TopicRow(
                         topics: topics,
                         chosen: topic,
                         // A topic of its own among articles, not in a library
@@ -1603,8 +1629,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                           _topic = null;
                         }),
                       ),
-                      Expanded(child: page),
-                    ],
+                      child: page,
                   );
                 },
               ),
@@ -1802,6 +1827,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     DateTime? since,
     bool groupDone = false,
     bool small = false,
+    bool pulls = false,
   }) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final narrow = MediaQuery.sizeOf(context).width < 600;
@@ -1890,6 +1916,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     final unfinished = done.isEmpty ? books : books.where((e) => !e.finished).toList();
     return CustomScrollView(
       key: PageStorageKey('shelf-$shelf-${_prefs.gridView}'),
+      // A few covers that all fit can be pulled down too.
+      physics: pulls ? const AlwaysScrollableScrollPhysics() : null,
       slivers: [
         if (header != null)
           SliverPadding(

@@ -33,6 +33,7 @@ class ReaderPlayerBar extends StatelessWidget {
     this.progressOf,
     required this.onSeekInChapter,
     required this.onSpeed,
+    this.quick = false,
     required this.onVoice,
     required this.onExpand,
     this.dock = false,
@@ -71,6 +72,9 @@ class ReaderPlayerBar extends StatelessWidget {
   final ValueListenable<int> cursor;
   final PlaybackScheduler player;
   final double speed;
+
+  /// Read quickly: the speed's pill says so.
+  final bool quick;
   final String voiceLabel;
   final String? sleepNote;
   final VoidCallback onPlay;
@@ -371,7 +375,7 @@ class ReaderPlayerBar extends StatelessWidget {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: [
-                                _chip(context, '${trimSpeed(speed)}×', Icons.speed_rounded, onSpeed, tooltip: 'Speed'),
+                                _chip(context, '${trimSpeed(speed)}×', quick ? Icons.bolt_rounded : Icons.speed_rounded, onSpeed, tooltip: 'Speed'),
                                 if (onSleep != null && box.maxWidth >= 208)
                                   _small(context, sleepNote == null ? Icons.bedtime_outlined : Icons.bedtime_rounded,
                                       'Sleep timer', onSleep!, lit: sleepNote != null),
@@ -448,7 +452,7 @@ class ReaderPlayerBar extends StatelessWidget {
                       above: 15,
                       child: Row(
                         children: [
-                          _chip(context, '${trimSpeed(speed)}×', Icons.speed_rounded, onSpeed,
+                          _chip(context, '${trimSpeed(speed)}×', quick ? Icons.bolt_rounded : Icons.speed_rounded, onSpeed,
                               tooltip: 'Speed'),
                           Expanded(
                             // A tap here is the handle's.

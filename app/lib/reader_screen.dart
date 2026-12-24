@@ -58,6 +58,7 @@ import 'prefs.dart';
 import 'quote_sheet.dart';
 import 'reader_chrome.dart';
 import 'reader_controller.dart';
+import 'reader_links.dart';
 import 'reader_player_bar.dart';
 import 'reader_sheets.dart';
 import 'reader_text.dart';
@@ -2590,6 +2591,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       cursor: voice?.player.unit ?? _cursor,
       player: voice?.player ?? _player,
       speed: _speed,
+      quick: _prefs.isQuick(_book.id),
       // A scan not read has no voice yet: OCR is what it needs.
       voiceLabel: _scan ? 'OCR to listen' : _voiceLabel(),
       sleepNote: voice == null ? _reader.sleepNote : null,
@@ -3097,6 +3099,14 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }));
   }
 
+  /// A tap on words that lead to a page on the web: where to, and what to do
+  /// about it.
+  void _onLink(Block block, TextLink link) {
+    if (_tapStopsScroll) return;
+    final words = block.text.substring(link.start, link.end);
+    unawaited(showLinkSheet(context, link.href, words: words));
+  }
+
   // ------------------------------------------------------------ bookmarks
 
   List<Mark> get _bookmarks => [
@@ -3574,6 +3584,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             endButton: widget.onReachedEnd == null ? null : _more(context),
             marks: _markedUnits,
             highlights: _highlights,
+            onLink: _onLink,
             textDirection: _direction,
           )))),
         ),
@@ -4074,7 +4085,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           if (label != null) label,
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(item.block!.text, style: noteStyle(look)),
+            child: LinkedText(
+              text: item.block!.text,
+              links: item.block!.links,
+              style: noteStyle(look),
+              onLink: (l) => _onLink(item.block!, l),
+            ),
           ),
         ],
       );
@@ -4117,6 +4133,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             onLongPressUnit: _onLongPress,
             highlights: _highlights,
             onTapAt: _onTapText,
+            onLink: (l) => _onLink(item.block!, l),
           ),
           ),
         ),
@@ -4214,6 +4231,33 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           -0.2126, -0.7152, -0.0722, 1, 0,
         ]),
         child: image,
+      );
+    }
+    final video = block.links.firstOrNull;
+    if (video != null) {
+      // A picture that stands for a video: a tap plays it where it is.
+      return GestureDetector(
+        onTap: () => unawaited(openOriginal(context, video.href)),
+        child: Semantics(
+          button: true,
+          label: 'Video. Double tap to open it',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                image,
+                DecoratedBox(
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: 0.6)),
+                  child: const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: Icon(Icons.play_arrow_rounded, size: 34, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
     return GestureDetector(

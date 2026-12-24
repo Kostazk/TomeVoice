@@ -275,4 +275,51 @@ void main() {
       expect(_texts(blocks), ['Chapter One', 'The lamp was lit at dusk.']);
     });
   });
+
+  group('links to the web', () {
+    List<(String, String)> linksOf(Block b) => [for (final l in b.links) (b.text.substring(l.start, l.end), l.href)];
+
+    test('are kept with the words they stand on, which are read as before', () {
+      final blocks = blocksFromHtml('<p>In a <a href="https://a.example/x?a=1&amp;b=2"> recent <i>essay</i> </a>, he said so. '
+          'See <a href="http://b.example/">this</a>.</p>');
+      expect(blocks.single.text, 'In a recent essay , he said so. See this.');
+      expect(linksOf(blocks.single), [('recent essay', 'https://a.example/x?a=1&b=2'), ('this', 'http://b.example/')]);
+      expect(blocks.single.sentences, hasLength(2));
+      final again = Block.fromJson(blocks.single.toJson());
+      expect(again.links, blocks.single.links);
+      expect(again.withRole(BlockRole.quote).links, blocks.single.links);
+    });
+
+    test('not one within the book, or with no words, or that is a note’s number', () {
+      final blocks = blocksFromHtml('<p>Words<a href="#n1">1</a> and <a href="chapter2.html">more</a>'
+          '<a href="https://a.example/"><img src="x.png" alt=""/></a>.</p>'
+          '<p><a href="https://a.example/"> </a></p><p id="n1">1 The note.</p>', href: 'c.xhtml');
+      expect([for (final b in blocks) if (b.role != BlockRole.figure) b.text], ['Words1 and more.', '1 The note.']);
+      expect(blocks.expand((b) => b.links), isEmpty);
+      expect(blocks.first.sentences.first.silent, isNotEmpty, reason: 'the number is still not said');
+    });
+
+    test('over a line break each paragraph has its own part or none', () {
+      final blocks = blocksFromHtml('<p>One <a href="https://a.example/">two<br/><br/>three</a> four.</p>');
+      expect([for (final b in blocks) b.text], ['One two', 'three four.']);
+      expect(linksOf(blocks.first), [('two', 'https://a.example/')]);
+      expect(blocks.last.links, isEmpty);
+    });
+
+    test('a picture that stands for a video leads to it', () {
+      final blocks = blocksFromHtml('<figure><img src="i.jpg" alt="" data-href="https://v.example/1"/>'
+          '<figcaption><a href="https://v.example/1">Video on V</a></figcaption></figure>', href: 'c.xhtml');
+      expect(blocks.first.role, BlockRole.figure);
+      expect(blocks.first.links.single.href, 'https://v.example/1');
+      expect(blocks.last.role, BlockRole.caption);
+      expect(linksOf(blocks.last), [('Video on V', 'https://v.example/1')]);
+    });
+  });
+
+  test('a caption is one by its class too', () {
+    final blocks = blocksFromHtml('<div class="wp-caption"><img src="a.jpg" alt=""/><p class="wp-caption-text">The bridge.</p></div>'
+        '<p class="Caption">The river.</p><p class="captioned">Words of the text.</p>', href: 'c.xhtml');
+    expect([for (final b in blocks) if (b.role == BlockRole.caption) b.text], ['The bridge.', 'The river.']);
+    expect(blocks.last.role, BlockRole.paragraph);
+  });
 }

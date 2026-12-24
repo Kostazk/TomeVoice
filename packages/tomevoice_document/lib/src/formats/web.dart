@@ -70,6 +70,7 @@ Block _resplit(Block b) {
     image: b.image,
     imageWidth: b.imageWidth,
     imageHeight: b.imageHeight,
+    links: b.links,
   );
 }
 

@@ -10,6 +10,7 @@ import 'highlights.dart';
 import 'hyphenation.dart';
 import 'marks.dart';
 import 'page_curl.dart';
+import 'reader_links.dart';
 import 'scheduler.dart';
 import 'theme.dart';
 
@@ -263,6 +264,7 @@ class PagedBook extends StatefulWidget {
     this.bottomInset = 0,
     this.marks,
     this.highlights,
+    this.onLink,
     this.textDirection = TextDirection.ltr,
   });
 
@@ -330,6 +332,9 @@ class PagedBook extends StatefulWidget {
   /// Saved quotes by sentence, washed in their colours (painted only: the
   /// pages are cut the same with or without them).
   final ValueListenable<Map<int, Mark>>? highlights;
+
+  /// A tap on words of a block that are a link; null draws and takes none.
+  final void Function(Block block, TextLink link)? onLink;
 
   @override
   State<PagedBook> createState() => _PagedBookState();
@@ -1176,6 +1181,20 @@ class _PagedBookState extends State<PagedBook> {
       case _Kind.title:
       case _Kind.text:
         final laid = _lay(p.item);
+        final block = _l.items[p.item].block;
+        final onLink = widget.onLink;
+        final links = p.kind == _Kind.title || onLink == null ? const <TextLink>[] : block?.links ?? const [];
+        Widget slice(Widget page) => links.isEmpty
+            ? page
+            : LinkTaps(
+                linkAt: (local, _) => linkUnder(
+                    links,
+                    local + Offset(0, p.top),
+                    (s, e) => laid.painter.getBoxesForSelection(
+                        TextSelection(baseOffset: laid.toPainter(s), extentOffset: laid.toPainter(e)))),
+                onLink: (l) => onLink?.call(block!, l),
+                child: page,
+              );
         return Padding(
           padding: EdgeInsets.only(bottom: last ? 0 : p.gapAfter),
           child: Semantics(
@@ -1187,7 +1206,7 @@ class _PagedBookState extends State<PagedBook> {
                     final at = laid.painter.getPositionForOffset(d.localPosition + Offset(0, p.top)).offset;
                     widget.onHold(p.item, laid.toText(at));
                   },
-            child: CustomPaint(
+            child: slice(CustomPaint(
               size: Size(_columnWidth, p.height),
               painter: _SlicePainter(
                 laid: laid,
@@ -1200,9 +1219,10 @@ class _PagedBookState extends State<PagedBook> {
                 wordWash: look.wordWash,
                 wordInk: look.wordInk,
                 highlights: widget.highlights,
+                links: links,
                 accent: look.accent,
               ),
-            ),
+            )),
           ),
           ),
         );
@@ -1226,6 +1246,7 @@ class _SlicePainter extends CustomPainter {
     required this.wordWash,
     this.wordInk,
     this.highlights,
+    this.links = const [],
     this.accent = const Color(0x00000000),
   }) : super(repaint: Listenable.merge([marked, word, if (highlights != null) highlights]));
 
@@ -1239,6 +1260,7 @@ class _SlicePainter extends CustomPainter {
   final Color wordWash;
   final Color? wordInk;
   final ValueListenable<Map<int, Mark>>? highlights;
+  final List<TextLink> links;
   final Color accent;
 
   @override
@@ -1317,6 +1339,9 @@ class _SlicePainter extends CustomPainter {
     } else {
       laid.painter.paint(canvas, Offset.zero);
     }
+    for (final l in links) {
+      _underline(canvas, l.start, l.end, linkLine(laid.painter.text?.style?.color), thin: true);
+    }
     for (final (s, e, c) in lines) {
       _underline(canvas, s, e, c);
     }
@@ -1356,9 +1381,9 @@ class _SlicePainter extends CustomPainter {
   }
 
   /// A line under [from] to [to], line by line, just below the words.
-  void _underline(Canvas canvas, int from, int to, Color color) {
+  void _underline(Canvas canvas, int from, int to, Color color, {bool thin = false}) {
     final size = laid.painter.text?.style?.fontSize ?? 18;
-    final thick = underlineThickness(size);
+    final thick = thin ? 1.0 : underlineThickness(size);
     final paint = Paint()..color = color;
     for (final b in _boxes(from, to)) {
       final r = b.outerRect;
@@ -1380,6 +1405,7 @@ class _SlicePainter extends CustomPainter {
       old.marked != marked ||
       old.word != word ||
       old.highlights != highlights ||
+      old.links != links ||
       old.accent != accent;
 }
 

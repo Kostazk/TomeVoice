@@ -6,8 +6,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 ## Unreleased
 
 - **A library by where you are.** It opens on what you have started, with To read and Finished
-  either side, instead of shelves you sort things onto. What is finished has its tags as topics
-  above it: tap one to see only that, with Books as one of them when there are any. What is worth
+  either side, instead of shelves you sort things onto. Pull what is finished down a little and its
+  tags are topics above it: tap one to see only that, with Books as one of them when there are any.
+  What is worth
   keeping goes in your anthology once it is finished: a star on its tile, and first of the topics.
   The covers of the rest fade a little once they are finished. Books can be marked as finished from
   the library, and sorted by the shortest first. Your own shelves are still there, in Settings under
@@ -27,6 +28,14 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   A page pasted whole starts at its headline, not its menu. The browser finds the author too.
   Articles left with no picture are looked at again for one, on Wi-Fi if that is when pictures are
   fetched.
+
+- **Links, videos and captions in articles.** Words that were a link still are: tap them to open the
+  page, or to save it to read here. A video in an article from YouTube, Vimeo and the like has its
+  picture in its place, or a line that says what it is; a tap plays it where it is. The words under
+  a picture are set small and no longer read out.
+
+- **Quick reading.** The speed has two sides, Careful and Quick, each with a speed of its own, and
+  each book or article keeps the one you chose for it.
 
 - **Chapters in long articles.** Their own headings become chapters, and so do lines
   in bold that stand in for them. Short articles stay whole. One with no headings has its chapters
