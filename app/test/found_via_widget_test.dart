@@ -88,13 +88,17 @@ void main() {
     await until(tester, find.byTooltip('Article options'));
     for (var i = 0; i < 100 && find.text('Found via…').evaluate().isEmpty; i++) {
       await tester.tap(find.byTooltip('Article options'));
+      // One frame for the menu to come, the next for it to be all there.
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       if (find.text('Found via…').evaluate().isNotEmpty) break;
       await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     }
     await tester.tap(find.text('Found via…'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.enterText(find.byKey(const Key('via-words')), 'Maria');
