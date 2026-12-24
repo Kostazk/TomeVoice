@@ -323,6 +323,12 @@ void main() {
       expect(between('<p>$words</p>'), [(BlockRole.paragraph, words)]);
     });
 
+    test('a notice to those who print goes, and leaves its picture', () {
+      final blocks = read('<div class="wrap"><img src="/a.jpg" alt="The gate."><span>Scroll through the whole page to download all images before printing.</span></div>');
+      expect(blocks.where((b) => b.role == BlockRole.figure), hasLength(1));
+      expect(blocks.where((b) => b.text.contains('before printing')), isEmpty);
+    });
+
     test('a note kept inside a sentence is shown after its paragraph', () {
       const said = 'By then she was no longer president of the union.1 She writes about it often.';
       const note = 'Annie Levin, “The Rise and Fall,” June 4 2026.';
@@ -347,6 +353,7 @@ void main() {
       for (final large in ['<p class="pullquote">$quote</p>', '<blockquote><p>“$quote”</p></blockquote>', '<p>$quote.</p>']) {
         expect(between('$large$whole').where((b) => b.$2.contains('Evolution has')), hasLength(1), reason: large);
       }
+      expect(between('$whole<ul><div><p>„$quote“</p></div></ul>').where((b) => b.$2.contains('Evolution has')), hasLength(2), reason: 'a list');
       // One that is led up to, and one the text quotes, stay.
       for (final kept in ['<p>He wrote:</p><blockquote><p>$quote.</p></blockquote>$whole', '<p>$quote.</p>${whole.replaceFirst(quote, '“$quote”')}']) {
         expect(between(kept).where((b) => b.$2.contains('Evolution has')), hasLength(2), reason: kept);
