@@ -905,8 +905,8 @@ Future<int> _addKeptMemories(Directory root, String from, Set<Object?> ids) asyn
 
 /// A book in both libraries, [mine] as it is here and [theirs] in the
 /// backup, with what the reader gave it on either phone; null when that
-/// changes nothing. Tags: both phones' (one tag once, as spelled here). A
-/// favourite: on either phone. A
+/// changes nothing. Tags: both phones' (one tag once, as spelled here). In
+/// the anthology: on either phone. A
 /// series: this phone's when it has one or was told it has none, else the
 /// backup's. A print of its text (made here or there, the same): whichever
 /// has one. A name the reader gave it (Rename): this phone's, else the
@@ -919,7 +919,7 @@ Map<String, Object?>? _organised(Map<String, Object?> mine, Map<String, Object?>
     for (final t in theirs['tags'] is List ? theirs['tags'] as List : const []) if (t is String) t,
   ]);
   if (tags.length != mineTags.length) out['tags'] = tags;
-  if (theirs['favourite'] == true) out['favourite'] = true;
+  if (theirs['anthology'] == true) out['anthology'] = true;
   if (!mine.containsKey('series') && theirs['series'] is String) {
     out['series'] = theirs['series'];
     if (theirs['seriesIndex'] is num) out['seriesIndex'] = theirs['seriesIndex'];

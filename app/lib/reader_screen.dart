@@ -782,7 +782,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     unawaited(known?.then((e) {
       if (!mounted || e == null) return;
       _inLibrary = true;
-      _favourite.value = e.favourite;
+      _anthology.value = e.anthology;
     }));
     _aiLater = Timer(const Duration(seconds: 2), () async {
       if (!mounted) return;
@@ -922,8 +922,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       cover: _cover,
       time: totals.time,
       days: totals.days,
-      favourite: _favourite,
-      onFavourite: _inLibrary ? () => unawaited(_toggleFavourite()) : null,
+      anthology: _anthology,
+      onAnthology: _inLibrary ? () => unawaited(_toggleAnthology()) : null,
     );
     if (!mounted) return;
     switch (choice) {
@@ -1267,7 +1267,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         if (open.isActive) nav.removeRoute(open);
       });
     }
-    _favourite.dispose();
+    _anthology.dispose();
     _eyesTimer?.cancel();
     _chapterNoteTimer?.cancel();
     _chapterNote.dispose();
@@ -3923,10 +3923,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                 children: [
                   finish,
                   ValueListenableBuilder<bool>(
-                    valueListenable: _favourite,
-                    builder: (context, on, _) => FavouriteButton(
+                    valueListenable: _anthology,
+                    builder: (context, on, _) => AnthologyButton(
                       on: on,
-                      onPressed: () => unawaited(_toggleFavourite()),
+                      onPressed: () => unawaited(_toggleAnthology()),
                       color: _style.tone.inkSoft,
                       onColor: _style.look.accent,
                     ),
@@ -3938,20 +3938,20 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         ),
       );
 
-  /// Whether this is one of its reader's favourites (LibraryEntry.favourite).
-  final _favourite = ValueNotifier<bool>(false);
+  /// Whether this is in its reader's anthology (LibraryEntry.anthology).
+  final _anthology = ValueNotifier<bool>(false);
 
   /// Whether it is in the library, where that is kept.
   bool _inLibrary = false;
 
-  Future<void> _toggleFavourite() async {
-    final on = !_favourite.value;
-    _favourite.value = on;
+  Future<void> _toggleAnthology() async {
+    final on = !_anthology.value;
+    _anthology.value = on;
     try {
-      await widget.store?.setFavourite({_book.id}, on);
+      await widget.store?.setAnthology({_book.id}, on);
     } on Object catch (e) {
       if (!mounted) return;
-      _favourite.value = !on;
+      _anthology.value = !on;
       _snack('Could not change it: $e');
     }
   }

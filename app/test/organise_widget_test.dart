@@ -404,29 +404,31 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('what is finished can be a favourite: a star, and the first topic', (tester) async {
+    testWidgets('what is finished can go in the anthology: a star, and the first topic', (tester) async {
       await pumpShelf(tester, [...library(), book('A Novel Read', progress: 1)], byProgress: true);
       // One only started is not asked about.
       await tester.longPress(find.widgetWithText(BookRow, 'Begun'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Add to favourites'), findsNothing);
+      expect(find.byTooltip('Add to anthology'), findsNothing);
       await tester.tap(find.byTooltip('Cancel'));
       await tester.pumpAndSettle();
 
       await goTo(tester, 'Finished');
-      expect(find.textContaining('Favourites'), findsNothing, reason: 'none yet');
+      expect(find.textContaining('Anthology'), findsNothing, reason: 'none yet');
       expect(find.byIcon(Icons.star_rounded), findsNothing);
       await tester.longPress(find.widgetWithText(BookRow, 'Read Through'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Add to favourites'));
-      await io(tester, until: () => find.text('Favourites 1').evaluate().isNotEmpty);
+      await tester.tap(find.byTooltip('Add to anthology'));
+      await io(tester, until: () => find.text('Anthology 1').evaluate().isNotEmpty);
       expect(find.byIcon(Icons.star_rounded), findsOneWidget, reason: 'on its row');
-      expect(tester.getTopLeft(find.text('Favourites 1')).dx, lessThan(tester.getTopLeft(find.text('Politics 1')).dx));
+      expect(tester.getTopLeft(find.text('Anthology 1')).dx, lessThan(tester.getTopLeft(find.text('Politics 1')).dx));
       late List<LibraryEntry> listed;
       await tester.runAsync(() async => listed = await LibraryStore(tmp).list());
-      expect([for (final e in listed) if (e.favourite) e.title], ['Read Through'], reason: 'kept in the library');
+      expect([for (final e in listed) if (e.anthology) e.title], ['Read Through'], reason: 'kept in the library');
+      expect([for (final e in listed) if (BookCover.fadedCover(e)) e.title], ['A Novel Read'],
+          reason: 'finished and no more');
 
-      await tester.tap(find.text('Favourites 1'));
+      await tester.tap(find.text('Anthology 1'));
       await tester.pumpAndSettle();
       expect(shelf(tester), ['Read Through']);
       // The tests' font is wide: the row's end can be past the edge.
@@ -435,16 +437,16 @@ void main() {
       await tester.tap(find.text('Books 1'));
       await tester.pumpAndSettle();
       expect(shelf(tester), ['A Novel Read'], reason: 'one topic at a time');
-      await tester.ensureVisible(find.text('Favourites 1'));
+      await tester.ensureVisible(find.text('Anthology 1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Favourites 1'));
+      await tester.tap(find.text('Anthology 1'));
       await tester.pumpAndSettle();
 
       // Not one any more: the topic goes, and all that is finished is back.
       await tester.longPress(find.widgetWithText(BookRow, 'Read Through'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Remove from favourites'));
-      await io(tester, until: () => find.text('Favourites 1').evaluate().isEmpty);
+      await tester.tap(find.byTooltip('Remove from anthology'));
+      await io(tester, until: () => find.text('Anthology 1').evaluate().isEmpty);
       expect(shelf(tester), unorderedEquals(['Read Through', 'A Novel Read']));
       await finish(tester);
     });

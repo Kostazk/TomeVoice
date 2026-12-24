@@ -120,8 +120,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// Only the books, of a library of articles (the Books topic).
   bool _onlyBooks = false;
 
-  /// Only the favourites of what is finished (the first of its topics).
-  bool _onlyFavourites = false;
+  /// Only what is in the anthology (the first topic of what is finished).
+  bool _onlyAnthology = false;
 
   /// The topic picked on Finished (a tag's key), which narrows that page
   /// alone.
@@ -1183,21 +1183,21 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     );
   }
 
-  /// The books chosen when each of them can be a favourite (it is finished)
+  /// The books chosen when each of them can go in the anthology (it is finished)
   /// or is one; none otherwise.
   List<LibraryEntry> get _starrable {
     final chosen = [
       for (final e in _index?.entries ?? const <LibraryEntry>[])
         if (_selected.contains(e.id)) e,
     ];
-    return chosen.every((e) => e.finished || e.favourite) ? chosen : const [];
+    return chosen.every((e) => e.finished || e.anthology) ? chosen : const [];
   }
 
-  /// [books] favourites, or not any more.
-  Future<void> _favourite(List<LibraryEntry> books, {required bool on}) async {
+  /// [books] into the anthology, or out of it.
+  Future<void> _anthology(List<LibraryEntry> books, {required bool on}) async {
     if (!await _attached() || !mounted) return;
     try {
-      await _store.setFavourite({for (final e in books) e.id}, on);
+      await _store.setAnthology({for (final e in books) e.id}, on);
     } on Object catch (e) {
       _snack('Could not change it: $e');
       return;
@@ -1285,11 +1285,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   label: e.finished ? 'Back to To read' : 'Mark as finished',
                   onTap: () => Navigator.pop(ctx, 'mark'),
                 ),
-              if (e.finished || e.favourite)
+              if (e.finished || e.anthology)
                 SheetAction(
-                  icon: e.favourite ? Icons.star_rounded : Icons.star_outline_rounded,
-                  label: e.favourite ? 'Remove from favourites' : 'Add to favourites',
-                  onTap: () => Navigator.pop(ctx, 'favourite'),
+                  icon: e.anthology ? Icons.star_rounded : Icons.star_outline_rounded,
+                  label: e.anthology ? 'Remove from anthology' : 'Add to anthology',
+                  onTap: () => Navigator.pop(ctx, 'anthology'),
                 ),
               if (_movable)
                 SheetAction(
@@ -1347,8 +1347,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await renameBook(context, _store, e);
       case 'mark':
         await _mark([e], to: !e.finished);
-      case 'favourite':
-        await _favourite([e], on: !e.favourite);
+      case 'anthology':
+        await _anthology([e], on: !e.anthology);
       case 'move':
         await moveBook(context, _store, e);
       case 'organise':
@@ -1472,18 +1472,18 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     final topic = topics.any((t) => tagKey(t.name) == _topic) ? _topic : null;
     final doneBooks = done.any(_isArticle) ? done.where((e) => !_isArticle(e)).length : 0;
     final onlyBooks = _onlyBooks && doneBooks > 0;
-    final favourites = done.where((e) => e.favourite).length;
-    final onlyFavourites = _onlyFavourites && favourites > 0;
+    final anthology = done.where((e) => e.anthology).length;
+    final onlyAnthology = _onlyAnthology && anthology > 0;
     bool shows(ShelfPage p, LibraryEntry e) =>
         filter.matches(e) &&
         (p.stage != ReadState.finished ||
             ((topic == null || e.tags.any((t) => tagKey(t) == topic)) &&
                 (!onlyBooks || !_isArticle(e)) &&
-                (!onlyFavourites || e.favourite)));
+                (!onlyAnthology || e.anthology)));
 
     // A new sort, view or filter fades the books round, rather than
     // swapping them under the finger.
-    final arrangement = (_prefs.sort, _prefs.gridView, filter, topic, onlyBooks, onlyFavourites, byProgress);
+    final arrangement = (_prefs.sort, _prefs.gridView, filter, topic, onlyBooks, onlyAnthology, byProgress);
     final String mode;
     Widget body;
     if (idx == null) {
@@ -1576,7 +1576,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                       groupDone: articles,
                       // Mostly articles: tiles of their size.
                       small: articles || (c.stage != null && books.where(_isArticle).length * 2 >= books.length));
-                  if (c.stage != ReadState.finished || (topics.isEmpty && doneBooks == 0 && favourites == 0)) return page;
+                  if (c.stage != ReadState.finished || (topics.isEmpty && doneBooks == 0 && anthology == 0)) return page;
                   return Column(
                     children: [
                       _TopicRow(
@@ -1586,19 +1586,19 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                         // of nothing else.
                         books: doneBooks > 0 ? doneBooks : null,
                         onlyBooks: onlyBooks,
-                        favourites: favourites,
-                        onlyFavourites: onlyFavourites,
+                        anthology: anthology,
+                        onlyAnthology: onlyAnthology,
                         onPick: (key) => setState(() {
-                          _onlyBooks = _onlyFavourites = false;
+                          _onlyBooks = _onlyAnthology = false;
                           _topic = key == topic ? null : key;
                         }),
                         onBooks: () => setState(() {
                           _onlyBooks = !onlyBooks;
-                          _onlyFavourites = false;
+                          _onlyAnthology = false;
                           _topic = null;
                         }),
-                        onFavourites: () => setState(() {
-                          _onlyFavourites = !onlyFavourites;
+                        onAnthology: () => setState(() {
+                          _onlyAnthology = !onlyAnthology;
                           _onlyBooks = false;
                           _topic = null;
                         }),
@@ -2070,17 +2070,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         ),
       ),
       if (_starrable case final books when books.isNotEmpty) ...[
-        if (books.any((e) => !e.favourite))
+        if (books.any((e) => !e.anthology))
           RoundButton(
             icon: Icons.star_outline_rounded,
-            tooltip: 'Add to favourites',
-            onTap: () => unawaited(_favourite(books, on: true)),
+            tooltip: 'Add to anthology',
+            onTap: () => unawaited(_anthology(books, on: true)),
           )
         else
           RoundButton(
             icon: Icons.star_rounded,
-            tooltip: 'Remove from favourites',
-            onTap: () => unawaited(_favourite(books, on: false)),
+            tooltip: 'Remove from anthology',
+            onTap: () => unawaited(_anthology(books, on: false)),
           ),
         const SizedBox(width: Gap.s),
       ],
@@ -2450,11 +2450,11 @@ class _TopicRow extends StatelessWidget {
     required this.chosen,
     required this.books,
     required this.onlyBooks,
-    required this.favourites,
-    required this.onlyFavourites,
+    required this.anthology,
+    required this.onlyAnthology,
     required this.onPick,
     required this.onBooks,
-    required this.onFavourites,
+    required this.onAnthology,
   });
 
   final List<({String name, int count})> topics;
@@ -2466,12 +2466,12 @@ class _TopicRow extends StatelessWidget {
   final int? books;
   final bool onlyBooks;
 
-  /// How many here are favourites: they come first, when there are any.
-  final int favourites;
-  final bool onlyFavourites;
+  /// How many here are in the anthology: they come first, when there are any.
+  final int anthology;
+  final bool onlyAnthology;
   final ValueChanged<String> onPick;
   final VoidCallback onBooks;
-  final VoidCallback onFavourites;
+  final VoidCallback onAnthology;
 
   @override
   Widget build(BuildContext context) {
@@ -2516,8 +2516,8 @@ class _TopicRow extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: Gap.page),
         children: [
-          if (favourites > 0) ...[
-            topic('Favourites', favourites, onlyFavourites, onFavourites),
+          if (anthology > 0) ...[
+            topic('Anthology', anthology, onlyAnthology, onAnthology),
             const SizedBox(width: 6),
           ],
           for (final t in topics) ...[

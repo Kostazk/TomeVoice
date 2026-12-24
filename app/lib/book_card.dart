@@ -28,6 +28,7 @@ class BookCover extends StatelessWidget {
     this.siteIcon = true,
     this.decodeWidth,
     this.corners,
+    this.faded = false,
   });
 
   final LibraryEntry entry;
@@ -52,6 +53,22 @@ class BookCover extends StatelessWidget {
 
   /// Its corners when they are not its own: a tile's, which it fills.
   final BorderRadius? corners;
+
+  /// Most of its colour gone, as a print left in the sun: what has been read
+  /// (see [fadedCover]).
+  final bool faded;
+
+  /// Whether [entry]'s cover has faded: it is finished, and not one its
+  /// reader put in the anthology, which keeps its colours.
+  static bool fadedCover(LibraryEntry entry) => entry.finished && !entry.anthology;
+
+  /// A quarter of the colour left, at the same brightness.
+  static const _fade = [
+    0.4095, 0.5364, 0.0541, 0.0, 0.0, //
+    0.1595, 0.7864, 0.0541, 0.0, 0.0, //
+    0.1595, 0.5364, 0.3041, 0.0, 0.0, //
+    0.0, 0.0, 0.0, 1.0, 0.0,
+  ];
 
   double get height => width * 1.5;
 
@@ -96,6 +113,7 @@ class BookCover extends StatelessWidget {
               // A full-size cover is megabytes of pixels for a thumbnail.
               decodeWidth: ((decodeWidth ?? width) * dpr).round(),
               under: generated,
+              faded: faded,
             ),
     );
     if (scene == null) return cover;
@@ -103,7 +121,8 @@ class BookCover extends StatelessWidget {
   }
 
   Widget _generated(BuildContext context, BorderRadius radius) {
-    final color = _palette[entry.title.hashCode.abs() % _palette.length];
+    final own = _palette[entry.title.hashCode.abs() % _palette.length];
+    final color = faded ? HSLColor.fromColor(own).withSaturation(0.07).toColor() : own;
     if (!titled) {
       final t = entry.title.trim();
       return Container(
@@ -245,12 +264,14 @@ class _TileLayout extends MultiChildLayoutDelegate {
 /// memory already, and once it shows, [under] is no longer drawn beneath
 /// it. A new picture takes the old one's place without a blink.
 class _CoverPicture extends StatefulWidget {
-  const _CoverPicture({required this.path, required this.radius, required this.decodeWidth, required this.under});
+  const _CoverPicture(
+      {required this.path, required this.radius, required this.decodeWidth, required this.under, this.faded = false});
 
   final String path;
   final BorderRadius radius;
   final int decodeWidth;
   final Widget under;
+  final bool faded;
 
   @override
   State<_CoverPicture> createState() => _CoverPictureState();
@@ -323,7 +344,7 @@ class _CoverPictureState extends State<_CoverPicture> with SingleTickerProviderS
           fit: StackFit.passthrough,
           children: [
             if (t < 1) KeyedSubtree(key: const ValueKey('under'), child: widget.under),
-            CustomPaint(key: const ValueKey('picture'), painter: _RoundedPicture(info.image, widget.radius, t)),
+            CustomPaint(key: const ValueKey('picture'), painter: _RoundedPicture(info.image, widget.radius, t, widget.faded)),
           ],
         );
       },
@@ -332,11 +353,12 @@ class _CoverPictureState extends State<_CoverPicture> with SingleTickerProviderS
 }
 
 class _RoundedPicture extends CustomPainter {
-  _RoundedPicture(this.image, this.radius, this.opacity);
+  _RoundedPicture(this.image, this.radius, this.opacity, this.faded);
 
   final ui.Image image;
   final BorderRadius radius;
   final double opacity;
+  final bool faded;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -352,12 +374,13 @@ class _RoundedPicture extends CustomPainter {
       radius.toRRect(Offset.zero & size),
       Paint()
         ..color = Color.fromRGBO(0, 0, 0, opacity)
+        ..colorFilter = faded ? const ColorFilter.matrix(BookCover._fade) : null
         ..shader = ImageShader(image, TileMode.clamp, TileMode.clamp, place.storage, filterQuality: FilterQuality.medium),
     );
   }
 
   @override
-  bool shouldRepaint(_RoundedPicture old) => old.image != image || old.radius != radius || old.opacity != opacity;
+  bool shouldRepaint(_RoundedPicture old) => old.image != image || old.radius != radius || old.opacity != opacity || old.faded != faded;
 }
 
 /// A cover that flies between the shelf and the book's own page, so opening
@@ -419,7 +442,12 @@ class CoverHero extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) {
         Widget cover(bool titled) =>
-            BookCover(entry: entry, width: c.maxWidth, titled: titled, decodeWidth: decode > 0 ? decode : null);
+            BookCover(
+                entry: entry,
+                width: c.maxWidth,
+                titled: titled,
+                decodeWidth: decode > 0 ? decode : null,
+                faded: BookCover.fadedCover(entry));
         final upperTitled = upper?.titled ?? true;
         final lowerTitled = lower?.titled ?? true;
         // A real picture looks the same either way; only a made cover
@@ -718,7 +746,14 @@ class BookTile extends StatelessWidget {
                     entry: e,
                     titled: false,
                     child: BookCover(
-                        entry: e, width: w, shadow: false, titled: false, framed: false, siteIcon: false, corners: radius),
+                        entry: e,
+                        width: w,
+                        shadow: false,
+                        titled: false,
+                        framed: false,
+                        siteIcon: false,
+                        corners: radius,
+                        faded: BookCover.fadedCover(e)),
                   ),
                   // The band: clear at the top, dark enough at the foot for
                   // white text on any cover.
@@ -817,8 +852,8 @@ class BookTile extends StatelessWidget {
                       top: inset,
                       child: _TileLabel(tileTime((e.wordCount * (1 - e.progress)).round(), speed: speedOf(e))),
                     )
-                  else if (e.favourite)
-                    Positioned(right: inset, top: inset, child: const _FavouriteMark()),
+                  else if (e.anthology)
+                    Positioned(right: inset, top: inset, child: const _AnthologyMark()),
                   Positioned.fill(
                     child: _Chosen(
                       selected: selected,
@@ -877,15 +912,15 @@ class _TileLabel extends StatelessWidget {
       );
 }
 
-/// The star of a favourite, at the top right of its tile.
-class _FavouriteMark extends StatelessWidget {
-  const _FavouriteMark();
+/// The star of what is in the anthology, at the top right of its tile.
+class _AnthologyMark extends StatelessWidget {
+  const _AnthologyMark();
 
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), shape: BoxShape.circle),
-        child: Icon(Icons.star_rounded, size: 14, color: Skin.accentSoftOf(context), semanticLabel: 'Favourite'),
+        child: Icon(Icons.star_rounded, size: 14, color: Skin.accentSoftOf(context), semanticLabel: 'In your anthology'),
       );
 }
 
@@ -900,16 +935,19 @@ class _SelectableCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Stack(
         children: [
-          CoverHero(entry: entry, titled: titled, child: BookCover(entry: entry, width: width, titled: titled)),
-          if (entry.finished || entry.favourite)
+          CoverHero(
+              entry: entry,
+              titled: titled,
+              child: BookCover(entry: entry, width: width, titled: titled, faded: BookCover.fadedCover(entry))),
+          if (entry.finished || entry.anthology)
             Positioned(
               right: 4,
               top: 4,
               child: Container(
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(color: Skin.accentFillOf(context), shape: BoxShape.circle),
-                child: entry.favourite
-                    ? Icon(Icons.star_rounded, size: 12, color: Skin.onAccentOf(context), semanticLabel: 'Favourite')
+                child: entry.anthology
+                    ? Icon(Icons.star_rounded, size: 12, color: Skin.onAccentOf(context), semanticLabel: 'In your anthology')
                     : Icon(Icons.check_rounded, size: 12, color: Skin.onAccentOf(context)),
               ),
             ),
