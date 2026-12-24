@@ -259,7 +259,7 @@ class _ArticleOverviewState extends State<ArticleOverview> {
     final d = Motion.of(context, Motion.standard);
     // Slimmer where it lies over the words.
     final wide = box.maxWidth >= 600;
-    final width = wide ? 68.0 : 50.0;
+    final width = wide ? 68.0 : 44.0;
     final track = math.max(1.0, box.maxHeight - 2 * _padding);
     final inks = widget.inks;
     final edge = BorderSide(color: inks.ink.withValues(alpha: 0.14));
@@ -326,7 +326,7 @@ class _ArticleOverviewState extends State<ArticleOverview> {
                       border: Border(left: edge),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(9, _padding, 9, _padding),
+                      padding: const EdgeInsets.fromLTRB(9, _padding, 7, _padding),
                       child: ValueListenableBuilder<double>(
                         valueListenable: widget.place,
                         builder: (context, place, frame) => RepaintBoundary(

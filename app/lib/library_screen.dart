@@ -1438,7 +1438,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   label: e.anthology ? 'Remove from anthology' : 'Add to anthology',
                   onTap: () => Navigator.pop(ctx, 'anthology'),
                 ),
-              if (_prefs.byProgress && !e.finished)
+              if (_prefs.byProgress && groupable(e))
                 SheetAction(
                   icon: Icons.splitscreen_rounded,
                   label: 'Change its group…',

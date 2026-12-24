@@ -2021,7 +2021,9 @@ void main() {
               1;
       Future<void> drag(WidgetTester tester, double by) async {
         await tester.drag(find.byType(ScrollablePositionedList), Offset(0, -by));
-        await tester.pump(const Duration(milliseconds: 60));
+        // The list says where it is once it is drawn there: seen a frame on.
+        await tester.pump(const Duration(milliseconds: 30));
+        await tester.pump(const Duration(milliseconds: 30));
       }
 
       testWidgets('it comes with a scroll by hand, its headings’ names once scrolled far, and both go by themselves',

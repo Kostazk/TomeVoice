@@ -405,7 +405,8 @@ void main() {
       ], byProgress: true);
       expect(find.text('Essays'), findsOneWidget);
       await tester.tap(find.descendant(of: find.widgetWithText(BookRow, 'One'), matching: find.byIcon(Icons.more_vert_rounded)));
-      await tester.pumpAndSettle();
+      // The menu waits for what is kept of the book.
+      await io(tester, until: () => find.text('Change its group…').evaluate().isNotEmpty);
       await tester.ensureVisible(find.text('Change its group…'));
       await tester.pumpAndSettle();
       expect(find.text('In Essays'), findsOneWidget);

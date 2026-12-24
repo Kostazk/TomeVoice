@@ -26,6 +26,7 @@ import 'fast_scroller.dart';
 import 'journal.dart' show JournalStamp, JournalStore;
 import 'journal_page.dart';
 import 'journal_screen.dart';
+import 'library_groups.dart' show groupable;
 import 'library_store.dart';
 import 'novel_move.dart' show chapterNumberOf;
 import 'listening_session.dart' show BackgroundReading;
@@ -761,7 +762,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 // A file's book only: a web novel's chapters are the site's.
                 if (!_entry.isWeb && !_comic && !_article && _entry.sourcePath.isNotEmpty)
                   const PopupMenuItem(value: 'replace', child: Text('Replace the file…')),
-                if ((ListeningPrefs.loaded ?? ListeningPrefs.memory).byProgress && !_entry.finished)
+                if ((ListeningPrefs.loaded ?? ListeningPrefs.memory).byProgress && groupable(_entry))
                   const PopupMenuItem(value: 'group', child: Text('Change its group…')),
                 const PopupMenuItem(value: 'move', child: Text('Move to…')),
                 const PopupMenuItem(value: 'organise', child: Text('Tags and series…')),
