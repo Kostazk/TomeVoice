@@ -70,6 +70,12 @@ void main() {
       expect(kindOf(_entry(kind: SaveKind.short), papers: {'Aeon': true}), SaveKind.short);
     });
 
+    test('it can be changed while it is still to read, but not for what is a book in any case', () {
+      expect(groupable(_entry()), isTrue);
+      expect(groupable(_entry().copyWith(progress: 0.2)), isFalse);
+      expect(groupable(_entry(source: SourceKind.audiobook)), isFalse);
+    });
+
     test('only a move to or from the papers says something of the site', () {
       expect(tellsOfSite(_entry(), SaveKind.essay, SaveKind.paper), isTrue);
       expect(tellsOfSite(_entry(), SaveKind.paper, SaveKind.short), isTrue);

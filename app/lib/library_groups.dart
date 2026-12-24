@@ -46,6 +46,11 @@ SaveKind kindOf(LibraryEntry e, {Map<String, bool> papers = const {}, bool artic
   return e.wordCount < shortWords ? SaveKind.short : SaveKind.essay;
 }
 
+/// Whether the group [e] goes in is its reader's to change: while it is
+/// still to read, and not a web novel or an audiobook, which are books
+/// whatever is said of them.
+bool groupable(LibraryEntry e) => !e.finished && e.progress <= 0 && !e.isWeb && !e.isAudiobook;
+
 /// The formats that only books come in.
 const _books = {SourceKind.epub, SourceKind.mobi, SourceKind.fb2, SourceKind.comic, SourceKind.djvu};
 
