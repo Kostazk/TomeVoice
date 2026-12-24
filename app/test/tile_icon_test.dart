@@ -22,12 +22,12 @@ void main() {
   });
 
   test('the list says how long an article takes, as its tile does, to its last words', () {
-    LibraryEntry at(double progress) => LibraryEntry(
+    LibraryEntry at(double progress, {int words = 3300}) => LibraryEntry(
           id: 'a',
           title: 'Rice',
           authors: const [],
           source: SourceKind.html,
-          wordCount: 3300,
+          wordCount: words,
           sourcePath: '/a/book.html',
           addedAt: DateTime.now(),
           progress: progress,
@@ -35,8 +35,9 @@ void main() {
     expect(articleLine(at(0)), '20 min · added today');
     expect(articleLine(at(0), speed: 2), startsWith('10 min'));
     expect(articleLine(at(0.5)), '50% · 10 min left');
-    expect(wordsLeft(at(0.99995)), 1, reason: 'not over yet');
-    expect(tileTime(wordsLeft(at(0.99995))), '1 min');
+    final nearly = at(0.994, words: 60);
+    expect((nearly.finished, wordsLeft(nearly)), (false, 1), reason: 'not over yet');
+    expect(articleLine(nearly), endsWith('1 min left'));
   });
 
   test('a count says what was counted', () {

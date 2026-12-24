@@ -258,7 +258,7 @@ class _RenameDialogState extends State<_RenameDialog> {
   Widget build(BuildContext context) {
     final own = widget.entry.ownTitle;
     return AlertDialog(
-      title: const Text('Rename'),
+      title: const Text('New name'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

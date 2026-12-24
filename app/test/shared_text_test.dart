@@ -281,7 +281,7 @@ void main() {
       thread([post('1', 'Worth reading: ${site.base}/news')]);
       final got = await readShared(store, 'https://x.com/ada/status/1') as SharedBook;
       expect(got.entry.id, articleIdOf(Uri.parse('${site.base}/news')));
-      expect(got.entry.site, '127.0.0.1');
+      expect(got.entry.site, 'The Daily Planet');
       final via = store.foundVia(got.entry.id)!;
       expect((via.name, '${via.url}'), ('Ada Field on X', 'https://x.com/ada/status/1'));
       // Shared again by another, it keeps where it was first found.
