@@ -39,8 +39,15 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   Settings, under Keep reading with the screen off; the summary then goes on from the part it was
   at when you are back. It can be turned off there too.
 
-- **An article's headings on its page**, between its summary and its journal: tap one to read from
-  there. The article's place moves with you, with a way back to where you were.
+- **An article's contents on its page**, under its summary: tap a heading to read from there. The
+  article's place moves with you, with a way back to where you were, and the part you are in is
+  marked.
+
+- **A plainer page for articles.** Its title whole, who wrote it, where it is from (tap that to open
+  the original), its tags, and how long is left. What says nothing about an article is gone: its
+  format and language, its shelf, a day to finish it by, the voice's card, the empty journal. What
+  can still be changed is in the menu. The models that write tags and summaries are managed in
+  Settings, under Article models.
 
 - **Fewer articles missed or cut short.** Tried on 1,050 web pages whose text is known, the reader
   no longer throws out articles for the names some sites give their blocks (Elementor's "widget",

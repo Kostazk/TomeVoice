@@ -110,7 +110,7 @@ void main() {
     expect(picked, 110);
   });
 
-  testWidgets('on the article’s page, over its journal', (tester) async {
+  testWidgets('on the article’s page, which leaves out what is said of books', (tester) async {
     tester.view.physicalSize = const Size(1080, 6000);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
@@ -119,14 +119,22 @@ void main() {
     await tester.runAsync(() async =>
         (store, entry) = await article('${para(1)}<h2>The first field</h2>${para(2)}<h3>Water</h3>${para(3)}'));
     await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: entry)));
-    for (var i = 0; i < 100 && find.text('In this article').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 100 && find.text('Contents').evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.text('In this article'), findsOneWidget);
+    expect(find.text('Contents'), findsOneWidget);
     expect(find.text('Water'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Water')).dy, lessThan(tester.getTopLeft(find.text('Journal')).dy));
-    expect(find.text('Chapters'), findsNothing);
+    expect(find.text('On rice'), findsOneWidget);
+    for (final gone in ['Journal', 'Chapters', 'VOICE FOR THIS BOOK', 'Set a day to finish by', 'Add tags', 'HTML']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
+    // What can still be changed is in the menu.
+    await tester.tap(find.byTooltip('Book options'));
+    await tester.pump(const Duration(milliseconds: 600));
+    for (final kept in ['Open the original', 'Voice…', 'Write in the journal']) {
+      expect(find.text(kept), findsOneWidget, reason: kept);
+    }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

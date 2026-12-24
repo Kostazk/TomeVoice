@@ -12,6 +12,7 @@ import 'ads/ads.dart';
 import 'ads/ads_lab_screen.dart';
 import 'app_update.dart';
 import 'article_browser.dart';
+import 'article_models_screen.dart';
 import 'auto_backup.dart';
 import 'backup_flow.dart';
 import 'book_folders.dart';
@@ -850,10 +851,18 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           SwitchRow(
                             title: 'Tag and summarise articles',
                             subtitle: 'Tags for all, a summary and a second title for long ones, a title for pasted text: written on '
-                                'the phone once its models are downloaded (from any article’s page)',
+                                'the phone, once its models are downloaded',
                             value: _prefs.articleSummaries,
                             padding: EdgeInsets.zero,
                             onChanged: (v) => _change(() => _prefs.articleSummaries = v),
+                          ),
+                          _Link(
+                            icon: Icons.memory_rounded,
+                            title: 'Article models',
+                            subtitle: 'Download or remove what writes the tags and summaries',
+                            onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+                              builder: (_) => ArticleModelsScreen(store: widget.store),
+                            ))),
                           ),
                         ],
                         const SizedBox(height: Gap.s),
