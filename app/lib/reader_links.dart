@@ -7,6 +7,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 import 'book_actions.dart' show openOriginal;
 import 'prefs.dart';
 import 'shared_text.dart' show copiedLinkAt, saveLink, savesLinks;
+import 'theme.dart';
 import 'ui.dart';
 
 // The links in an article's words: drawn with a thin line under them, and
