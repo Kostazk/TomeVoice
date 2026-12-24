@@ -24,6 +24,7 @@ import 'folders.dart' show Folders, PickedFolder;
 import 'greek_text.dart';
 import 'import_screen.dart';
 import 'instapaper.dart';
+import 'library_groups.dart';
 import 'library_store.dart';
 import 'listening_session.dart';
 import 'novel_link.dart';
@@ -135,6 +136,21 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// The topic picked on Finished (a tag's key), which narrows that page
   /// alone.
   String? _topic;
+
+  /// The group of To read or Started opened by its All: the page's id, and
+  /// the group's.
+  (String page, String group)? _openGroup;
+
+  /// What kind [e] is, for its group in To read.
+  SaveKind _kindOf(LibraryEntry e) => kindOf(e, papers: _prefs.papersBySite, article: _isArticle(e));
+
+  /// The groups [books], what is on [page], are laid out in; none where they
+  /// are one list.
+  List<SaveGroup> _groupsOf(ShelfPage page, List<LibraryEntry> books) => switch (page.stage) {
+        ReadState.unread => groupsByKind(books, _kindOf),
+        ReadState.reading => groupsByRecency(books, DateTime.now()),
+        _ => const [],
+      };
 
   /// How the library was last laid out, to see when that is changed.
   bool? _laidByProgress;
@@ -255,6 +271,25 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       _index = idx;
       _page = _page.clamp(0, _pagesOf(idx).length - 1);
     });
+    unawaited(_notePapers());
+  }
+
+  /// Whether the start is over, and what comes can be looked at as it comes.
+  bool _settled = false;
+  bool _noting = false;
+
+  /// What has come since the last time is looked at for whether it is a
+  /// paper, which decides its group.
+  Future<void> _notePapers() async {
+    if (!_settled || _noting) return;
+    _noting = true;
+    try {
+      await _store.notePapers();
+    } on Object {
+      // Looked at with the next that comes, or at the next start.
+    } finally {
+      _noting = false;
+    }
   }
 
   /// Book folders (book_folders.dart): looked through a moment after the
@@ -372,6 +407,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// app was closed on, and, for those with no picture, the site each is
   /// from and another try at one.
   Future<void> _tendArticles() async {
+    if (!mounted) return;
+    _settled = true;
+    await _notePapers();
     if (!mounted) return;
     final shelf = [for (final c in _index?.categories ?? const <Category>[]) if (isArticlesShelf(c)) c.id];
     final images = _prefs.articleImages;
@@ -1400,6 +1438,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   label: e.anthology ? 'Remove from anthology' : 'Add to anthology',
                   onTap: () => Navigator.pop(ctx, 'anthology'),
                 ),
+              if (_prefs.byProgress && !e.finished)
+                SheetAction(
+                  icon: Icons.splitscreen_rounded,
+                  label: 'Change its group…',
+                  detail: 'In ${_kindOf(e).label}',
+                  onTap: () => Navigator.pop(ctx, 'group'),
+                ),
               if (_movable)
                 SheetAction(
                   icon: Icons.drive_file_move_outline,
@@ -1458,6 +1503,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         await _mark([e], to: !e.finished);
       case 'anthology':
         await _anthology([e], on: !e.anthology);
+      case 'group':
+        await changeGroup(context, _store, e, now: _kindOf(e));
       case 'move':
         await moveBook(context, _store, e);
       case 'organise':
@@ -1593,7 +1640,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
     // A new sort, view or filter fades the books round, rather than
     // swapping them under the finger.
-    final arrangement = (_prefs.sort, _prefs.gridView, filter, topic, onlyBooks, onlyAnthology, byProgress);
+    final arrangement = (_prefs.sort, _prefs.gridView, filter, topic, onlyBooks, onlyAnthology, byProgress, _openGroup);
+    // One whose last book has gone is no longer open.
+    final groupOpen = idx != null &&
+        !searching &&
+        pages.any((p) =>
+            p.id == _openGroup?.$1 &&
+            _groupsOf(p, p.booksIn(idx).where((e) => shows(p, e)).toList()).any((g) => g.id == _openGroup?.$2));
     final String mode;
     Widget body;
     if (idx == null) {
@@ -1674,14 +1727,28 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                 key: const PageStorageKey('shelves'),
                 controller: _pages,
                 itemCount: pages.length,
-                onPageChanged: (p) => _page = p,
+                onPageChanged: (p) {
+                  _page = p;
+                  // A group opened is closed by going to another page.
+                  if (_openGroup != null) setState(() => _openGroup = null);
+                },
                 itemBuilder: (context, p) {
                   final c = pages[p];
                   final books = _sorted(c.booksIn(idx).where((e) => shows(c, e)));
                   final since = _introduced.putIfAbsent('${c.id}/${_prefs.gridView}', DateTime.now);
                   if (books.isEmpty) return _emptyPage(context, c, filtered: !filter.isEmpty);
                   final articles = c.shelf != null && isArticlesShelf(c.shelf!);
-                  final page = _books(context, books, shelf: c.id, bottomPad: showDock ? 120 : Gap.xl,
+                  final groups = _groupsOf(c, books);
+                  final open = groups.where((g) => (c.id, g.id) == _openGroup).firstOrNull;
+                  final page = _books(context, open?.books ?? books,
+                      shelf: open == null ? c.id : '${c.id}-${open.id}',
+                      header: open == null
+                          ? null
+                          : _GroupTitle(open.name,
+                              count: open.books.length, onBack: () => setState(() => _openGroup = null)),
+                      groups: open == null ? groups : const [],
+                      onAll: (g) => setState(() => _openGroup = (c.id, g.id)),
+                      bottomPad: showDock ? 120 : Gap.xl,
                       since: since,
                       groupDone: articles,
                       pulls: c.stage == ReadState.finished,
@@ -1739,13 +1806,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     return SnackFloor(
       lift: showDock ? 84 : null,
       child: shownGate(PopScope(
-      canPop: !_selecting && !_searching && !secretOpen,
+      canPop: !_selecting && !_searching && !secretOpen && !groupOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_selecting) {
           _clearSelection();
         } else if (_searching) {
           _closeSearch();
+        } else if (groupOpen) {
+          setState(() => _openGroup = null);
         } else if (secretOpen) {
           final shown = _shownPage;
           if (shown < pages.length && pages[shown].secret) {
@@ -1903,7 +1972,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   /// The books as covers or rows. With [since], the first rows ease in (see
   /// [Entrance]). [shelf] keeps each shelf's place apart (a category, or the
-  /// search), and kept when a book comes or goes.
+  /// search), and kept when a book comes or goes. In [groups], the first few
+  /// of each show, and [onAll] opens one whole.
   Widget _books(
     BuildContext context,
     List<LibraryEntry> books, {
@@ -1914,6 +1984,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     bool groupDone = false,
     bool small = false,
     bool pulls = false,
+    List<SaveGroup> groups = const [],
+    ValueChanged<SaveGroup>? onAll,
   }) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final narrow = MediaQuery.sizeOf(context).width < 600;
@@ -1996,6 +2068,35 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           },
         ),
       );
+    }
+
+    if (groups.isNotEmpty) {
+      return LayoutBuilder(builder: (context, box) {
+        // Of each group, one row of covers, or three in the list. What is
+        // being read now is there to be gone on with: all of it.
+        final row = _prefs.gridView
+            ? ((box.maxWidth - 2 * Gap.page) / (small ? (narrow ? 142 : 178) : (landscape ? 184 : 204))).ceil().clamp(1, 12)
+            : 3;
+        return CustomScrollView(
+          key: PageStorageKey('shelf-$shelf-${_prefs.gridView}'),
+          slivers: [
+            for (final (i, g) in groups.indexed) ...[
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+                sliver: SliverToBoxAdapter(
+                  child: _GroupTitle(
+                    g.name,
+                    key: ValueKey('group-${g.id}'),
+                    count: g.books.length,
+                    onAll: g.id == 'now' || g.books.length <= row || onAll == null ? null : () => onAll(g),
+                  ),
+                ),
+              ),
+              tiles(g.id == 'now' ? g.books : g.books.take(row).toList(), i == groups.length - 1 ? bottomPad : Gap.m),
+            ],
+          ],
+        );
+      });
     }
 
     final done = groupDone ? books.where((e) => e.finished).toList() : const <LibraryEntry>[];
@@ -2555,6 +2656,57 @@ class _CategoryTabsState extends State<_CategoryTabs> {
           ),
         ),
       )),
+    );
+  }
+}
+
+/// The name over a group of To read or Started: with [onAll], a tap opens
+/// all of it; with [onBack], it is open, and a tap closes it.
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle(this.name, {super.key, required this.count, this.onAll, this.onBack});
+
+  final String name;
+  final int count;
+  final VoidCallback? onAll;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = Skin.inkSoftOn(context);
+    final act = onBack ?? onAll;
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          if (onBack != null) ...[
+            Icon(Icons.arrow_back_rounded, size: 20, color: soft),
+            const SizedBox(width: Gap.s),
+          ],
+          Expanded(child: Text(name, style: Skin.heading(context, size: 20))),
+          if (onAll != null) ...[
+            Text('All $count', style: Skin.ui(size: 14, weight: FontWeight.w600, color: soft)),
+            Icon(Icons.chevron_right_rounded, size: 20, color: soft),
+          ] else if (onBack != null)
+            Text('$count', style: Skin.ui(size: 14, weight: FontWeight.w600, color: soft)),
+        ],
+      ),
+    );
+    if (act == null) return Semantics(header: true, child: row);
+    return Semantics(
+      button: true,
+      header: true,
+      hint: onBack == null ? null : 'Back to all the groups',
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.row),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            act();
+          },
+          child: row,
+        ),
+      ),
     );
   }
 }

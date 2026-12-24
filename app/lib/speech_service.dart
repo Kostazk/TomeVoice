@@ -231,6 +231,12 @@ class SpeechService {
   /// (PlaybackScheduler.resume).
   static int streamStops = 0;
 
+  /// A short sound of the app's own (16-bit mono), over whatever plays.
+  /// [heard]: after listening, it comes the way the voice did; otherwise it
+  /// is one of the phone's small sounds, silent when the phone is.
+  Future<void> chime(Uint8List pcm, int sampleRate, {required bool heard}) =>
+      _quiet('chime', {'pcm': pcm, 'sampleRate': sampleRate, 'heard': heard});
+
   /// The player's volume, 0 to 1, on top of the phone's (the sleep fade).
   Future<void> setVolume(double volume) => _quiet('playerVolume', {'volume': volume});
 

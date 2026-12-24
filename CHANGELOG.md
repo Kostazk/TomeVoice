@@ -20,6 +20,22 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   it takes, as its tile does. Your own shelves are still there, in Settings under Library; there,
   finished articles are grouped below those still to read.
 
+- **To read and Started in groups.** To read is laid out as Short (threads, news and posts of under
+  ten minutes), Essays, Papers and Books, a few of each with the rest a tap away, and Started as
+  what you are reading now and what you left off more than two weeks ago. Papers are known by their
+  site, or by an abstract, references and the way they cite. "Change its group…" in an item's menu
+  moves it; moved to Papers, or out of them, it takes along the rest from its site.
+
+- **A long article seen whole.** From a quarter of an hour's reading up, an article (or a paper in a
+  PDF) has an overview at its edge while you scroll by hand: its paragraphs as fine lines, headings
+  and pictures where they lie, what you have read darker, and a frame around what is on the screen.
+  Hold it to move along the article. Scroll far in one go and its headings' names slide out beside
+  it, each a tap away, and go again by themselves.
+
+- **A sound at the end.** Three quiet notes when something has been read to its end, or marked as
+  finished on its page. Not while the sleep timer is on; it can be turned off in Settings, under
+  Listening.
+
 - **Find voices more easily.** Voice pickers group voices by their engine, with speakers folded away
   until opened. Natural voice downloads show speed control and the measured generation rate.
 

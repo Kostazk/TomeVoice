@@ -5,6 +5,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'audiobook_player.dart' show AudiobookSession;
 import 'cast.dart';
+import 'finish_sound.dart';
 import 'library_store.dart';
 import 'listen_sheet.dart';
 import 'marks.dart';
@@ -816,7 +817,13 @@ class BackgroundReading {
     playingNow.value = playing || _rollingOn;
     _updateCard();
     final carried = await _intoNext();
-    if (carried == false) await stop();
+    if (carried == false) {
+      // Read to its end with no page open: heard, if nothing else says so.
+      if (!web && _prefs.finishSound && _sleep == SleepChoice.off) {
+        unawaited(const SpeechService().chime(finishSound, finishSoundRate, heard: true));
+      }
+      await stop();
+    }
     return carried;
   }
 

@@ -925,6 +925,7 @@ Map<String, Object?>? _organised(Map<String, Object?> mine, Map<String, Object?>
     if (theirs['seriesIndex'] is num) out['seriesIndex'] = theirs['seriesIndex'];
   }
   if (mine['print'] == null && theirs['print'] is String) out['print'] = theirs['print'];
+  if (mine['kind'] == null && theirs['kind'] is String) out['kind'] = theirs['kind'];
   if (mine['ownTitle'] == null && theirs['ownTitle'] is String && theirs['title'] is String) {
     out['ownTitle'] = theirs['ownTitle'];
     out['title'] = theirs['title'];

@@ -7,8 +7,10 @@ import 'ai/memory/memory_db.dart' show MemoryDb;
 import 'ai/memory/memory_service.dart' show MemoryService;
 import 'book_card.dart';
 import 'greek_text.dart';
+import 'library_groups.dart';
 import 'library_store.dart';
 import 'listening_session.dart' show BackgroundReading;
+import 'prefs.dart' show ListeningPrefs;
 import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -200,6 +202,80 @@ class _RemoveDialogState extends State<_RemoveDialog> {
       ],
     );
   }
+}
+
+/// Which group of To read [e] goes in, picked by its reader ([now] is the one
+/// it is in, when that is known). Moved to the papers, or out of them, it
+/// says so of its site too, and what else comes from there goes by it. True
+/// when it moved.
+Future<bool> changeGroup(BuildContext context, LibraryStore store, LibraryEntry e, {SaveKind? now}) async {
+  final prefs = ListeningPrefs.loaded ?? ListeningPrefs.memory;
+  final from = now ?? kindOf(e, papers: prefs.papersBySite, article: store.isArticle(e));
+  final to = await showModalBottomSheet<SaveKind>(
+    context: context,
+    sheetAnimationStyle: sheetMotion(context),
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetHeader('Group in To read', subtitle: e.title),
+            for (final k in SaveKind.values)
+              SheetAction(
+                icon: k == from ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                label: k.label,
+                detail: switch (k) {
+                  SaveKind.short => 'Threads, news and posts of under ten minutes',
+                  SaveKind.essay => 'Magazines, zines, newsletters',
+                  SaveKind.paper => 'Journal articles, chapters, theses',
+                  SaveKind.book => 'Whole books',
+                },
+                onTap: () => Navigator.pop(ctx, k),
+              ),
+            const SizedBox(height: Gap.s),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (to == null || to == from || !context.mounted) return false;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final site = tellsOfSite(e, from, to) ? e.site : null;
+  final said = site == null ? null : prefs.papersBySite[site];
+  try {
+    await store.setKind(e.id, to);
+  } on Object catch (x) {
+    showSnackOn(messenger, 'Could not move it: $x');
+    return false;
+  }
+  if (site != null) {
+    prefs.papersBySite[site] = to == SaveKind.paper;
+    prefs.save();
+  }
+  showSnackOn(
+    messenger,
+    site == null
+        ? 'Moved to ${to.label}.'
+        : to == SaveKind.paper
+            ? 'Moved to Papers. The rest from $site goes there too.'
+            : 'Moved to ${to.label}. The rest from $site is no longer taken for papers.',
+    long: site != null,
+    actionLabel: 'Undo',
+    onAction: () async {
+      await store.setKind(e.id, e.kind);
+      if (site == null) return;
+      if (said == null) {
+        prefs.papersBySite.remove(site);
+      } else {
+        prefs.papersBySite[site] = said;
+      }
+      prefs.save();
+    },
+  );
+  return true;
 }
 
 /// Rename [e]: the name it goes by everywhere in TomeVoice, kept in the

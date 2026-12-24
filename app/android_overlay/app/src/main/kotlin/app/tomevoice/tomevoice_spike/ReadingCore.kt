@@ -8,7 +8,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -313,6 +315,12 @@ object ReadingCore {
                     else -> "failed"
                 }
             )
+            "chime" -> {
+                call.argument<ByteArray>("pcm")?.let {
+                    chime(it, call.argument<Int>("sampleRate") ?: 44100, call.argument<Boolean>("heard") == true)
+                }
+                result.success(null)
+            }
             "playerVolume" -> {
                 player.setVolume((call.argument<Double>("volume") ?: 1.0).toFloat())
                 result.success(null)
@@ -851,6 +859,39 @@ object ReadingCore {
             noisyRegistered = true
         }
         return answer
+    }
+
+    /**
+     * A short sound of the app's own, over whatever plays. Heard after the
+     * voice, it goes where the voice went; otherwise it is one of the phone's
+     * small sounds, which a silenced phone keeps to itself.
+     */
+    private fun chime(pcm: ByteArray, rate: Int, heard: Boolean) {
+        try {
+            val usage = if (heard) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_ASSISTANCE_SONIFICATION
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(usage)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(rate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.size)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            main.postDelayed({ track.release() }, pcm.size / 2 * 1000L / rate + 1000)
+        } catch (e: Exception) {
+            // Nothing is lost by its silence.
+        }
     }
 
     /** Whether a Bluetooth output is connected, for when nothing is playing to ask. */

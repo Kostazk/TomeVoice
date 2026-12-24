@@ -66,16 +66,22 @@ void main() {
     String shelf = 'reading',
     String source = 'epub',
     String language = 'en',
+    int words = 50000,
+    String? site,
+    bool? paper,
+    DateTime? opened,
   }) =>
       {
         'id': 'b${(++n).toString().padLeft(15, '0')}',
         'title': title,
         'authors': authors,
         'source': source,
-        'wordCount': 50000,
+        'wordCount': words,
+        if (site != null) 'site': site,
+        if (paper != null) 'paper': paper,
         'sourcePath': '',
         'addedAt': DateTime(2026, 1, n).toIso8601String(),
-        if (progress > 0) 'openedAt': DateTime(2026, 2, n).toIso8601String(),
+        if (progress > 0) 'openedAt': (opened ?? DateTime(2026, 2, n)).toIso8601String(),
         'cursor': {'sectionIndex': 0, 'blockIndex': 0, 'sentenceIndex': 0},
         'progress': progress,
         'language': language,
@@ -365,6 +371,68 @@ void main() {
       expect(shelf(tester), ['Waiting Two', 'Waiting One'], reason: 'the newest first');
       await goTo(tester, 'Finished');
       expect(shelf(tester), ['Read Through']);
+      await finish(tester);
+    });
+
+    testWidgets('To read is grouped by kind: a few of each, all of one with a tap, and Back to the groups', (tester) async {
+      await pumpShelf(tester, [
+        book('A Thread', shelf: 'articles', site: 'X', source: 'html', words: 400),
+        for (var i = 1; i <= 5; i++) book('Essay $i', shelf: 'articles', site: 'Aeon', source: 'html', words: 4000),
+      ], byProgress: true);
+      expect(find.text('Short'), findsOneWidget);
+      expect(find.text('Papers'), findsNothing, reason: 'there are none');
+      expect(shelf(tester), ['A Thread', 'Essay 5', 'Essay 4', 'Essay 3']);
+      await tester.tap(find.text('All 5'));
+      await tester.pumpAndSettle();
+      expect(find.text('Short'), findsNothing);
+      expect(shelf(tester), containsAll(['Essay 5', 'Essay 4', 'Essay 3', 'Essay 2', 'Essay 1']));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(shelf(tester), hasLength(4), reason: 'back at the groups');
+      await tester.tap(find.text('All 5'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Essays'));
+      await tester.pumpAndSettle();
+      expect(find.text('Short'), findsOneWidget, reason: 'its name closes it too');
+      await finish(tester);
+    });
+
+    testWidgets('one moved to the papers takes the rest from its site along, and Undo brings them back', (tester) async {
+      await pumpShelf(tester, [
+        book('A Thread', shelf: 'articles', site: 'X', source: 'html', words: 400),
+        book('One', shelf: 'articles', site: 'Hegel Bulletin', source: 'html', words: 4000, paper: false),
+        book('Two', shelf: 'articles', site: 'Hegel Bulletin', source: 'html', words: 4000, paper: false),
+      ], byProgress: true);
+      expect(find.text('Essays'), findsOneWidget);
+      await tester.tap(find.descendant(of: find.widgetWithText(BookRow, 'One'), matching: find.byIcon(Icons.more_vert_rounded)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Change its group…'));
+      await tester.pumpAndSettle();
+      expect(find.text('In Essays'), findsOneWidget);
+      await tester.tap(find.text('Change its group…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Papers'));
+      final said = find.text('Moved to Papers. The rest from Hegel Bulletin goes there too.');
+      await io(tester, until: () => said.evaluate().isNotEmpty, settle: false, frame: const Duration(milliseconds: 16));
+      await io(tester, until: () => find.text('Essays').evaluate().isEmpty, settle: false, frame: const Duration(milliseconds: 16));
+      expect(find.text('Papers'), findsOneWidget);
+      expect(ListeningPrefs.loaded!.papersBySite, {'Hegel Bulletin': true});
+      await tester.tap(find.text('Undo'));
+      await io(tester, until: () => find.text('Essays').evaluate().isNotEmpty);
+      expect(find.text('Papers'), findsNothing);
+      expect(ListeningPrefs.loaded!.papersBySite, isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('Started is what is being read now, and what was left off', (tester) async {
+      await pumpShelf(tester, [
+        book('Today', progress: 0.3, opened: DateTime.now()),
+        for (var i = 1; i <= 4; i++) book('Old $i', progress: 0.3),
+      ], byProgress: true);
+      expect(find.text('Reading now'), findsOneWidget);
+      expect(find.text('Left off'), findsOneWidget);
+      expect(shelf(tester), ['Today', 'Old 4', 'Old 3', 'Old 2']);
+      expect(find.text('All 4'), findsOneWidget);
       await finish(tester);
     });
 

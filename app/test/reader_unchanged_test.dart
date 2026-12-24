@@ -21,7 +21,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
+import 'package:tomevoice_spike/article_overview.dart';
 import 'package:tomevoice_spike/contrast.dart' show readAloudInks;
+import 'package:tomevoice_spike/fast_scroller.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/listening_session.dart';
 import 'package:tomevoice_spike/marks.dart';
@@ -1656,6 +1658,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.text(finished), findsOneWidget);
+      final sounds = _calls.where((c) => c.method == 'chime');
+      expect(sounds, hasLength(1), reason: 'the end is heard');
+      expect((sounds.single.arguments as Map)['heard'], isTrue);
       final t = StatsStore.instance.totals();
       expect(t.words, layout.wordsBefore[layout.units.length - 1] - layout.wordsBefore[1]);
       expect(t.chapters, 1);
@@ -1982,6 +1987,91 @@ void main() {
       expect(await saved(tester, store, layout), 2, reason: 'saved at once, not after the usual wait');
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await finish(tester);
+    });
+
+    group('a long article seen whole at its edge', () {
+      /// Ten parts, each with a name and [paragraphs] of a hundred words.
+      ReadingLayout article({int paragraphs = 6}) {
+        String para(int p) => [for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s runs on for a while here.'].join(' ');
+        final book = ingestString(
+          [
+            for (var h = 0; h < 10; h++) ...[
+              '<h2>Heading ${h + 1}</h2>',
+              for (var p = 0; p < paragraphs; p++) '<p>${para(h * paragraphs + p)}</p>',
+            ],
+          ].join(),
+          filename: 'long.html',
+          title: 'Long',
+        );
+        return ReadingLayout.build(book.copyWith(
+          metadata: const BookMetadata(title: 'Long', identifier: 'https://example.org/long', description: 'From Example'),
+        ));
+      }
+
+      double shown(WidgetTester tester) => tester
+          .widget<AnimatedOpacity>(
+              find.ancestor(of: find.byKey(const ValueKey('overview')), matching: find.byType(AnimatedOpacity)).first)
+          .opacity;
+      final names = find.descendant(of: find.byType(ArticleOverview), matching: find.byType(ListView));
+      bool named(WidgetTester tester) =>
+          names.evaluate().isNotEmpty &&
+          tester
+                  .widget<AnimatedOpacity>(find.ancestor(of: names, matching: find.byType(AnimatedOpacity)).first)
+                  .opacity ==
+              1;
+      Future<void> drag(WidgetTester tester, double by) async {
+        await tester.drag(find.byType(ScrollablePositionedList), Offset(0, -by));
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+
+      testWidgets('it comes with a scroll by hand, its headings’ names once scrolled far, and both go by themselves',
+          (tester) async {
+        await open(tester, article());
+        expect(find.byType(FastScroller), findsNothing);
+        expect(shown(tester), 0);
+        await drag(tester, 200);
+        expect(shown(tester), 1);
+        expect(named(tester), isFalse, reason: 'a page read on is not a search');
+        for (var i = 0; i < 6; i++) {
+          await drag(tester, 500);
+        }
+        expect(named(tester), isTrue);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        expect(shown(tester), 0);
+        expect(named(tester), isFalse);
+        await finish(tester);
+      });
+
+      testWidgets('held, it carries the page along, and a name goes to its part', (tester) async {
+        await open(tester, article());
+        await drag(tester, 200);
+        await tester.pumpAndSettle();
+        final strip = tester.getRect(find.byKey(const ValueKey('overview')));
+        final finger = await tester.startGesture(Offset(strip.center.dx, strip.top + strip.height * 0.3));
+        await finger.moveBy(const Offset(0, 30));
+        await tester.pump();
+        await finger.moveBy(Offset(0, strip.height * 0.4));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(named(tester), isTrue);
+        expect(find.textContaining(RegExp('Paragraph (3[5-9]|4[0-9]) ')), findsWidgets,
+            reason: 'about seven tenths of the way');
+        await finger.up();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.descendant(of: names, matching: find.text('Heading 8')));
+        await tester.pumpAndSettle();
+        expect(named(tester), isFalse);
+        expect(find.textContaining('Paragraph 42 sentence 0'), findsWidgets);
+        await tester.pump(const Duration(seconds: 3));
+        await finish(tester);
+      });
+
+      testWidgets('a short article has none', (tester) async {
+        await open(tester, article(paragraphs: 1));
+        expect(find.byType(ArticleOverview), findsNothing);
+        await finish(tester);
+      });
     });
 
     testWidgets("the fast scroller's thumb moves the place, as a scroll by hand does", (tester) async {

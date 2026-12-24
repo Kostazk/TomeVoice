@@ -64,6 +64,7 @@ class ListeningPrefs {
     Map<String, int>? highlightOffsetMs,
     this.skipBy = SkipBy.sentence,
     Map<String, bool>? newestFirstByNovel,
+    Map<String, bool>? papersBySite,
     Map<String, String>? autoDownloadByNovel,
     this.newestFirst = false,
     this.engineId,
@@ -90,6 +91,7 @@ class ListeningPrefs {
     this.swipeRight = 'nothing',
     this.fullScreen = false,
     this.keepReading = true,
+    this.finishSound = true,
     this.notesAloud = false,
     this.keepScreenOn = false,
     this.pageBrightness,
@@ -177,6 +179,7 @@ class ListeningPrefs {
         quickSpeedByLanguage = quickSpeedByLanguage ?? {},
         highlightOffsetMs = highlightOffsetMs ?? {},
         newestFirstByNovel = newestFirstByNovel ?? {},
+        papersBySite = papersBySite ?? {},
         autoDownloadByNovel = autoDownloadByNovel ?? {},
         pdfLookByBook = pdfLookByBook ?? {};
 
@@ -330,6 +333,10 @@ class ListeningPrefs {
   /// Web novel id -> whether its page lists the newest chapter first, as
   /// the reader last turned it.
   final Map<String, bool> newestFirstByNovel;
+
+  /// A site's name -> whether what is saved from it is papers, as the reader
+  /// said by moving something from it in To read (library_groups.dart).
+  final Map<String, bool> papersBySite;
 
   /// The order last chosen on any novel's page: a novel not turned yet
   /// opens this way.
@@ -516,6 +523,9 @@ class ListeningPrefs {
   /// Leaving a book while it is read aloud does not stop it: the voice reads
   /// on, paused from the library's player or the card in the shade.
   bool keepReading;
+
+  /// A few quiet notes when something has been read to its end.
+  bool finishSound;
 
   /// Footnotes and endnotes read aloud where they stand, instead of only
   /// shown. Off by default; their markers in the text are never read.
@@ -820,6 +830,7 @@ class ListeningPrefs {
         'highlightOffsetMs': highlightOffsetMs,
         'skipBy': skipBy.name,
         'newestFirstByNovel': newestFirstByNovel,
+        if (papersBySite.isNotEmpty) 'papersBySite': papersBySite,
         if (autoDownloadByNovel.isNotEmpty) 'autoDownloadByNovel': autoDownloadByNovel,
         'newestFirst': newestFirst,
         'engineId': engineId,
@@ -846,6 +857,7 @@ class ListeningPrefs {
         'swipeRight': swipeRight,
         'fullScreen': fullScreen,
         'keepReading': keepReading,
+        if (!finishSound) 'finishSound': false,
         if (notesAloud) 'notesAloud': true,
         'keepScreenOn': keepScreenOn,
         if (pageBrightness != null) 'pageBrightness': pageBrightness,
@@ -974,6 +986,10 @@ class ListeningPrefs {
           for (final e in (json['newestFirstByNovel'] as Map? ?? const {}).entries)
             if (e.value is bool) e.key.toString(): e.value as bool,
         },
+        papersBySite: {
+          for (final e in (json['papersBySite'] is Map ? json['papersBySite'] as Map : const {}).entries)
+            if (e.value is bool) e.key.toString(): e.value as bool,
+        },
         autoDownloadByNovel: {
           for (final e in (json['autoDownloadByNovel'] is Map ? json['autoDownloadByNovel'] as Map : const {}).entries)
             if (e.value is String) e.key.toString(): e.value as String,
@@ -1006,6 +1022,7 @@ class ListeningPrefs {
         swipeRight: json['swipeRight'] is String ? json['swipeRight'] as String : 'nothing',
         fullScreen: json['fullScreen'] == true,
         keepReading: json['keepReading'] != false,
+        finishSound: json['finishSound'] != false,
         notesAloud: json['notesAloud'] == true,
         keepScreenOn: json['keepScreenOn'] == true,
         pageBrightness: (json['pageBrightness'] as num?)?.toDouble().clamp(0.0, 1.0).toDouble(),
