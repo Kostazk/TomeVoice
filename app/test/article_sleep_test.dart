@@ -28,6 +28,9 @@ class _Model implements ArticleModelSession {
   /// What it was asked for.
   final asked = <String>[];
 
+  /// What it was given to read.
+  final given = <String>[];
+
   @override
   Future<int> tokens(String text) async => countWords(text) * 3;
 
@@ -36,6 +39,7 @@ class _Model implements ArticleModelSession {
     final asked = schema['properties']! as Map;
     if (!asked.containsKey('summary')) return {'tags': <String>['Science']};
     this.asked.add(system);
+    given.add(body);
     if (said.isNotEmpty) {
       final (:title, :summary) = said.removeAt(0);
       return {'title': title, 'summary': summary, 'tags': <String>[]};
@@ -121,7 +125,7 @@ void main() {
     return [for (var c = 0; c < l.chapters.length; c++) l.chapterTitle(c)];
   }
 
-  test('one whose model the phone stopped waits, and goes on when TomeVoice is back', () async {
+  test('one whose model the phone stopped waits, and goes on when Anagnost is back', () async {
     final read = <int>[];
     var stopped = false;
     final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model(read, (part) async {
@@ -365,6 +369,36 @@ void main() {
     expect(jobs.failedId, entry.id);
     expect(jobs.error, contains('stopped the model'));
     expect(jobs.isWaiting(entry.id), isFalse);
+  });
+
+  test('the words an article quotes are given to the model as quoted, in its parts too', () async {
+    String said(int p) => [for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' ');
+    final page = [
+      for (var p = 0; p < 20; p++) p.isOdd ? '<blockquote><p>${said(p)}</p></blockquote>' : '<p>${said(p)}</p>',
+    ].join();
+    final quoting = await store.importMade(
+      id: 'fedcba9876543210',
+      name: 'Quoting.html',
+      bytes: Uint8List.fromList(utf8.encode('<html><body>$page</body></html>')),
+      details: const BookMetadata(
+        title: 'An article that quotes',
+        identifier: 'https://site.test/quoting',
+        publisher: 'Site',
+        description: 'From Site',
+      ),
+    );
+    final models = <_Model>[];
+    final read = <int>[];
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async {
+      models.add(_Model(read, (_) async {}));
+      return models.last;
+    });
+    await jobs.summarise(store, quoting);
+    expect(read, [1, 2, 3, 4], reason: 'in parts');
+    final given = [for (final m in models) ...m.given].join('\n\n');
+    for (var p = 0; p < 20; p++) {
+      expect(given, contains('\n${p.isOdd ? 'Quoted: ' : ''}Paragraph $p sentence 0 '));
+    }
   });
 
   test('nor is the time the model stands still for the voice', () async {

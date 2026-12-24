@@ -52,6 +52,16 @@ void main() {
     expect(withArticleParts(other, named), same(other));
   });
 
+  test('the words of a part can be put another way, block by block', () {
+    final book = _page([for (var i = 0; i < 20; i++) i.isOdd ? '<blockquote>${_words(100)}</blockquote>' : _words(100)].join());
+    final parts = articleParts(book);
+    final plain = articlePartTexts(book, parts).join('\n\n').split('\n\n');
+    final put = articlePartTexts(book, parts, say: (b) => '${b.role.name}: ${b.text}').join('\n\n').split('\n\n');
+    expect(put, hasLength(plain.length));
+    expect(put.where((t) => t.startsWith('quote: ')), hasLength(10));
+    expect([for (final t in put) t.substring(t.indexOf(': ') + 2)], plain);
+  });
+
   test('a short article, or one with its own chapters, is not cut', () {
     expect(articleParts(_page(_words(900))), isEmpty);
     expect(articleParts(articleChapters(_page('${_words(400)}<h2>B</h2>${_words(400)}<h2>C</h2>${_words(500)}'))), isEmpty);

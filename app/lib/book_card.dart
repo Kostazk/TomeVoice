@@ -581,18 +581,32 @@ String relativeDay(DateTime when, {DateTime? now, int startHour = 0}) {
 String percentLabel(double progress) =>
     '${progress <= 0 ? 0 : (progress * 100).round().clamp(1, 100)}%';
 
+/// The chapter the reader is in, by its name. Null when that is only [e]'s own
+/// name again, as it is in an article of one part: whole or cut short, and
+/// whatever [e] has been called since.
+String? placeIn(LibraryEntry e) {
+  String plain(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+  final where = e.where?.trim() ?? '';
+  if (where.isEmpty) return null;
+  final cut = where.endsWith('…');
+  final start = plain(cut ? where.substring(0, where.length - 1) : where);
+  for (final name in [e.title, e.ownTitle ?? e.title].map(plain)) {
+    if (name == plain(where) || (cut && name.startsWith(start))) return null;
+  }
+  return where;
+}
+
 /// Where the reader stands in [e], in words.
 String progressLine(LibraryEntry e) {
   // A backup restored here never brings an audiobook's files.
   if (e.audioAway) return audioFilesAwayText;
   if (e.finished) return 'Finished';
-  final where = e.where;
-  final useful = where != null && where.toLowerCase() != e.title.toLowerCase();
+  final where = placeIn(e);
   if (e.openedAt == null || e.progress <= 0) {
     return 'Not started · added ${relativeDay(e.addedAt)}';
   }
   final pct = percentLabel(e.progress);
-  return useful ? '$pct · $where' : '$pct · read ${relativeDay(e.openedAt!, startHour: dayStartsAtHour)}';
+  return where != null ? '$pct · $where' : '$pct · read ${relativeDay(e.openedAt!, startHour: dayStartsAtHour)}';
 }
 
 /// How long an article takes, or what is left of it, as its tile and its page

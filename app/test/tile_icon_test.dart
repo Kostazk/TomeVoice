@@ -40,6 +40,34 @@ void main() {
     expect(articleLine(nearly), endsWith('1 min left'));
   });
 
+  test('the place in an article is no more than its own name when it has one part', () {
+    const long = 'Cowardly, cynical and a bully on the cheap, he is always overdetermined by it';
+    LibraryEntry at(String title, String? where, {String? own}) => LibraryEntry(
+          id: 'a',
+          title: title,
+          ownTitle: own,
+          authors: const [],
+          source: SourceKind.html,
+          wordCount: 300,
+          sourcePath: '/a/book.html',
+          addedAt: DateTime.now(),
+          openedAt: DateTime.now(),
+          progress: 0.85,
+          where: where,
+        );
+    expect(placeIn(at('Rice', 'Rice')), isNull);
+    expect(placeIn(at('Rice', null)), isNull);
+    // A long name is cut short where the place is kept.
+    expect(placeIn(at(long, 'Cowardly, cynical and a bully on the cheap, he is always…')), isNull);
+    // Called something else since, by its reader or by the model.
+    expect(placeIn(at('On power', 'COWARDLY, cynical and a bully on the cheap, he is always…', own: long)), isNull);
+    expect(progressLine(at('On power', 'Rice', own: 'Rice')), '85% · read today');
+    // A chapter is still named, one that begins as the book does too.
+    expect(progressLine(at('Rice', 'The mill')), '85% · The mill');
+    expect(placeIn(at('Rice and salt', 'Rice')), 'Rice');
+    expect(placeIn(at('On power', 'Part one…', own: long)), 'Part one…');
+  });
+
   test('a count says what was counted', () {
     LibraryEntry one(String id, {String? site}) => LibraryEntry(
           id: id,

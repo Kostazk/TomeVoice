@@ -2830,9 +2830,7 @@ class _ContinueDockState extends State<ContinueDock> {
                     inCapitals(e.audioAway
                             ? audioFilesAwayText
                             : [
-                                // Of one with a single part it is only its name again.
-                                if (e.where != null && e.chapterCount != 1 && e.where!.toLowerCase() != e.title.toLowerCase())
-                                  e.where!,
+                                if (placeIn(e) case final where?) where,
                                 percentLabel(e.progress),
                                 if (left.isNotEmpty) '$left left',
                               ].join(' · ')),
