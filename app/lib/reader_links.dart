@@ -5,7 +5,8 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'book_actions.dart' show openOriginal;
-import 'shared_text.dart' show saveLink, savesLinks;
+import 'prefs.dart';
+import 'shared_text.dart' show copiedLinkAt, saveLink, savesLinks;
 import 'ui.dart';
 
 // The links in an article's words: drawn with a thin line under them, and
@@ -184,6 +185,14 @@ Future<void> showLinkSheet(BuildContext context, String href, {String words = ''
       saveLink(href);
     case 'copy':
       await Clipboard.setData(ClipboardData(text: href));
+      // Not offered back in the library.
+      final at = await copiedLinkAt();
+      final prefs = ListeningPrefs.loaded;
+      if (at != null && prefs != null) {
+        prefs
+          ..copiedLinkSeen = at
+          ..save();
+      }
       if (context.mounted) showSnack(context, 'Copied.');
   }
 }

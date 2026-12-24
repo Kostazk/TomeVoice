@@ -16,7 +16,6 @@ import 'package:tomevoice_spike/main.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/ocr.dart' show OcrData;
 import 'package:tomevoice_spike/ocr_jobs.dart';
-import 'package:tomevoice_spike/paste_sheet.dart' show PasteSheet;
 import 'package:tomevoice_spike/pictures_sheet.dart' show PicturesSheet;
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/shared_text.dart';
@@ -29,6 +28,9 @@ Map<String, Object?>? _pendingShare;
 String? _clipboard;
 String? _clipboardHtml;
 var _clipboardReads = 0;
+
+/// When a link was copied, as the phone tells without the clipboard read.
+int? _copiedLinkAt;
 
 /// Pictures the picker hands back, and the paths and title bound into a PDF.
 List<Map<String, Object?>> _pictures = const [];
@@ -78,6 +80,7 @@ void main() {
     _clipboard = null;
     _clipboardHtml = null;
     _clipboardReads = 0;
+    _copiedLinkAt = null;
     _pictures = const [];
     _bound = null;
     _boundTitle = null;
@@ -109,6 +112,8 @@ void main() {
         case 'clipboard':
           _clipboardReads++;
           return _clipboard == null ? null : {'text': _clipboard, 'html': _clipboardHtml};
+        case 'copiedLinkAt':
+          return _copiedLinkAt;
         case 'pickPictures':
           return _pictures;
         case 'takePhoto':
@@ -211,8 +216,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The paste sheet's field (the shelf may have a search field of its own).
-  Finder pasteField() => find.descendant(of: find.byType(PasteSheet), matching: find.byType(TextField));
+  /// The paste sheet's words (their title has a field of its own).
+  Finder pasteField() => find.byKey(const Key('paste-words'));
 
   String field(WidgetTester tester) => tester.widget<TextField>(pasteField()).controller!.text;
 
@@ -229,7 +234,7 @@ void main() {
     await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();
     expect(field(tester), _clipboard, reason: 'Paste puts the copy in the field, to change');
-    expect(find.textContaining('added as a book'), findsOneWidget);
+    expect(find.textContaining('An article of'), findsOneWidget);
 
     // Closed: nothing made.
     await tester.tapAt(const Offset(20, 20));
@@ -240,7 +245,7 @@ void main() {
     // Changed before it goes in: the book is of the words as changed.
     await tester.enterText(pasteField(), 'Changed words\n\n$_clipboard');
     await tester.pump();
-    await tester.tap(find.text('Add as book'));
+    await tester.tap(find.text('Add'));
     await settle(tester, () => added('Changed words'));
     expect(find.byType(BookScreen), findsNothing, reason: 'a new one is not opened by itself');
     final shelf = await books(tester);
@@ -290,7 +295,7 @@ void main() {
     await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();
     expect(find.textContaining('with the headings, bold and lists'), findsOneWidget);
-    await tester.tap(find.text('Add as book'));
+    await tester.tap(find.text('Add'));
     await settle(tester, () => added('Chapter One'));
     var shelf = await books(tester);
     expect(shelf.single.sourcePath, endsWith('.html'), reason: 'made from the HTML it was copied with');
@@ -304,10 +309,87 @@ void main() {
     await tester.enterText(pasteField(), '${_clipboard!} And one more.');
     await tester.pump();
     expect(find.textContaining('Changed here, so it goes in as plain words.'), findsOneWidget);
-    await tester.tap(find.text('Add as book'));
+    await tester.tap(find.text('Add'));
     await settle(tester, () => added('Second copy'));
     shelf = await books(tester);
     expect(shelf.where((e) => e.title == 'Second copy').single.sourcePath, endsWith('.txt'));
+    await finish(tester);
+  });
+
+  testWidgets('a page copied whole is its article, called by its headline, and can be had whole after all', (tester) async {
+    phone(tester);
+    final body = [
+      for (var i = 0; i < 5; i++)
+        'The rice in the valley was harder this year than the last, said the growers of field $i, who had waited for the '
+            'rain since the spring and had begun to doubt that it would come at all.',
+    ];
+    _clipboard = ['Skip to content', 'News', 'Sport', 'Sign in', 'A hard year for rice in the valley', 'Share', //
+      ...body, 'Related articles', 'A new bridge for the town'].join('\n');
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPaste(tester);
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    String title() => tester.widget<TextField>(find.byKey(const Key('paste-title'))).controller!.text;
+    expect(title(), 'A hard year for rice in the valley');
+    expect(field(tester), body.join('\n\n'));
+    expect(find.textContaining('The page round it is left out'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Keep everything'));
+    await tester.tap(find.text('Keep everything'));
+    await tester.pumpAndSettle();
+    expect(field(tester), _clipboard);
+    expect(title(), isEmpty);
+
+    await tester.ensureVisible(find.text('Paste'));
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('paste-title')), 'Rice, a hard year');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Add'));
+    await tester.tap(find.text('Add'));
+    await settle(tester, () => added('Rice, a hard year'));
+    final entry = (await books(tester)).single;
+    expect(entry.title, 'Rice, a hard year');
+    await tester.runAsync(() async {
+      final store = LibraryStore(_tmp);
+      expect((store.isPasted(entry), store.wantsTitle(entry)), (true, false), reason: 'its title is not to be made up');
+      final layout = await store.loadLayout(entry.id);
+      expect(layout.units.first.text, 'Rice, a hard year');
+      expect(layout.units.map((u) => u.text).join(' '), isNot(contains('bridge')));
+    });
+    await finish(tester);
+  });
+
+  testWidgets('a link copied is offered on coming to the library, once, and read only when it is wanted', (tester) async {
+    phone(tester);
+    _clipboard = 'https://news.example/b';
+    _copiedLinkAt = 1000;
+    await tester.runAsync(() async {
+      final store = LibraryStore(_tmp);
+      const page = '<html><body><h1>Known article</h1>'
+          '<p>Text of an article read before, long enough to be a book of its own.</p></body></html>';
+      await store.importMade(
+        id: articleIdOf(Uri.parse('https://news.example/b')),
+        name: 'Known article.html',
+        bytes: Uint8List.fromList(utf8.encode(page)),
+        category: await articleShelf(store),
+      );
+    });
+    bool offered() => find.text('You copied a link.').evaluate().isNotEmpty;
+    await tester.pumpWidget(const SpikeApp());
+    for (var i = 0; i < 400 && !offered(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(offered(), isTrue);
+    expect(_clipboardReads, 0, reason: 'the phone says it is one: it is not read for that');
+    expect(ListeningPrefs.loaded?.copiedLinkSeen ?? ListeningPrefs.memory.copiedLinkSeen, 1000);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Add it'));
+    await settle(tester, bookOpen);
+    expect(find.text('Known article'), findsWidgets);
+    expect(_clipboardReads, 1);
     await finish(tester);
   });
 
@@ -321,7 +403,7 @@ void main() {
     await tester.tap(find.text('Paste a link or text'));
     await tester.pumpAndSettle();
     expect(field(tester), isEmpty);
-    FilledButton add() => tester.widget<FilledButton>(find.ancestor(of: find.text('Add as book'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
+    FilledButton add() => tester.widget<FilledButton>(find.ancestor(of: find.text('Add'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
     expect(add().onPressed, isNull, reason: 'nothing to add yet');
     await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();

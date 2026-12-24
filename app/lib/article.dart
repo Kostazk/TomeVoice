@@ -358,7 +358,7 @@ bool _inside(HtmlNode e, String tag) {
 }
 
 /// A line that credits a picture ("Photo: Jane Doe/Reuters", "© 1968").
-final _creditLine = RegExp(
+final creditLine = RegExp(
   r'^[(\[]?\s*(©|(photo(graph)?s?|images?|pictures?|illustrations?|graphics?|artwork|cover (image|photo)|credits?|courtesy|'
   r'φωτο(γραφ[ίι]ας?|γρ\.?)?|εικόν?να|πηγή( φωτογραφίας| εικόνας)?)(\s+(by|credit|courtesy|από|via)\b|\s*[:©/]))',
   caseSensitive: false,
@@ -397,7 +397,7 @@ Set<HtmlNode> _captionsAfter(HtmlNode root) {
     if (says.isEmpty) continue;
     final own = n.elements.any((d) => d.tag == 'img');
     if ((own || shown != null) &&
-        ((says.length <= 300 && _creditLine.hasMatch(says)) || (says.length <= (own ? 300 : 160) && _allSlanted(n)))) {
+        ((says.length <= 300 && creditLine.hasMatch(says)) || (says.length <= (own ? 300 : 160) && _allSlanted(n)))) {
       found.add(n);
     }
   }
@@ -1717,20 +1717,12 @@ String? _fromHeadline(HtmlNode doc) {
   return _clean(h1.textContent);
 }
 
-/// Words copied from a page with their look ([html]), called [title], made
-/// ready as an article is: its pictures named to be fetched, addresses
-/// pulled apart from their links gone. [url] is the page they came from,
-/// told by the links within it, when there is one. A whole page copied
-/// starts at its headline, which is its title.
-({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed}) pastedDocument(String html, String title) {
-  final doc = parseHtml(html);
-  final before = _visibleText(doc);
-  for (final n in doc.descendants.where((n) => n.isText)) {
-    n.text = _cleanInvisible(n.text);
-  }
-  _placeEmbeds(doc, Uri.parse('https://pasted.invalid/'), pictures: true);
-  _markCaptions(doc);
-  _prune(doc, (e) => _never.contains(e.tag));
+/// Where a copied page with no address of its own is taken to be.
+final nowhere = Uri.parse('https://pasted.invalid/');
+
+/// The page [doc] was copied from, told by the links within it; null when
+/// none says.
+Uri? copiedFrom(HtmlNode doc) {
   final pages = <String, int>{};
   void count(String? address) {
     final u = Uri.tryParse(address?.trim() ?? '');
@@ -1745,13 +1737,33 @@ String? _fromHeadline(HtmlNode doc) {
     if (_blockTags.contains(e.tag)) count(_leadingAddress.firstMatch(e.textContent)?[1]);
   }
   final named = pages.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-  final source = named.isEmpty || (named.length > 1 && named[0].value == named[1].value) ? null : Uri.parse(named.first.key);
+  return named.isEmpty || (named.length > 1 && named[0].value == named[1].value) ? null : Uri.parse(named.first.key);
+}
+
+/// The videos of an article's [html] as [pastedDocument] will know them.
+String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedHref="');
+
+/// Words copied from a page with their look ([html]), called [title], made
+/// ready as an article is: its pictures named to be fetched, addresses
+/// pulled apart from their links gone. [url] is the page they came from,
+/// told by the links within it, when there is one. A whole page copied
+/// starts at its headline, which is its title.
+({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed}) pastedDocument(String html, String title) {
+  final doc = parseHtml(html);
+  final before = _visibleText(doc);
+  for (final n in doc.descendants.where((n) => n.isText)) {
+    n.text = _cleanInvisible(n.text);
+  }
+  _placeEmbeds(doc, nowhere, pictures: true);
+  _markCaptions(doc);
+  _prune(doc, (e) => _never.contains(e.tag));
+  final source = copiedFrom(doc);
   final headline = _fromHeadline(doc);
   if (headline != null) title = headline;
-  final base = source ?? Uri.parse('https://pasted.invalid/');
+  final base = source ?? nowhere;
   for (final img in doc.elements.where((n) => n.tag == 'img').toList()) {
     final src = articleImageUrl(img, base);
-    if (src == null || src.host == 'pasted.invalid') {
+    if (src == null || src.host == nowhere.host) {
       img.remove();
     } else {
       img.attrs['src'] = src.toString();
@@ -2300,7 +2312,7 @@ String? _elsewhere(String? href, Uri page) {
   if (h.isEmpty || h.startsWith('#') || h.length > 2000) return null;
   try {
     final to = page.resolve(h);
-    return const {'http', 'https'}.contains(to.scheme) && to.host.isNotEmpty && to.host != 'pasted.invalid' ? '$to' : null;
+    return const {'http', 'https'}.contains(to.scheme) && to.host.isNotEmpty && to.host != nowhere.host ? '$to' : null;
   } on FormatException {
     return null;
   }
@@ -2317,6 +2329,12 @@ String _escape(String s, {bool attr = false}) {
   if (attr) t = t.replaceAll('"', '&quot;');
   return t;
 }
+
+/// The words of [root], a line to a block.
+String plainTextOf(HtmlNode root) => _plainText(root);
+
+/// [s] as a page's text.
+String escapeHtml(String s) => _escape(s);
 
 /// The article's words, a block a line.
 String _plainText(HtmlNode root) {

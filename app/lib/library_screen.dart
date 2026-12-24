@@ -181,6 +181,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // Scans read with OCR while the app was away become books now.
     unawaited(OcrJobs.instance.attach(_store));
     _watchFolders();
+    _watchCopies();
   }
 
   @override
@@ -194,6 +195,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     BackgroundReading.current.removeListener(_onBackground);
     AudiobookSession.current.removeListener(_onBackground);
     _folderLife?.dispose();
+    _copyLife?.dispose();
+    _copyLook?.cancel();
     _searchController.dispose();
     _pager?.dispose();
     _shownShelf.dispose();
@@ -476,7 +479,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// shown as an opened file is, on its shelf and with its page open.
   /// With [quietly], nothing is opened when it was here already: a book is
   /// being read over the shelf.
-  Future<void> _readShared(String text, {String? subject, String? html, bool quietly = false}) async {
+  Future<void> _readShared(String text, {String? subject, String? html, String? title, Uri? source, bool quietly = false}) async {
     final link = sharedLink(tidyShared(text));
     final job = _Importing(shareName(text), note: link == null ? null : 'Fetching the page…');
     setState(() => _importing = job);
@@ -505,7 +508,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     try {
       final images = _prefs.articleImages;
       got = await readShared(
-        _store, text, subject: subject, html: html,
+        _store, text, subject: subject, html: html, title: title, source: source,
         preview: (article, problem, url) => mounted
             ? showArticlePreview(context, article, problem, url)
             : Future.value(ArticleAction.cancel),
@@ -663,7 +666,56 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   Future<void> _paste() async {
     final got = await askPaste(context);
     if (got == null || !mounted) return;
-    await _readShared(got.text, html: got.html);
+    await _readShared(got.text, html: got.html, title: got.title, source: got.source);
+  }
+
+  // ------------------------------------------------------- a link copied
+
+  AppLifecycleListener? _copyLife;
+
+  /// On coming to the shelf, now or back from another app: a link copied
+  /// there is offered, once.
+  void _watchCopies() {
+    _copyLife = AppLifecycleListener(onResume: () => _offerCopied());
+    _offerCopied();
+  }
+
+  /// The phone tells what is copied only to the app in front, which this is
+  /// not yet as it comes back: asked a moment later.
+  Timer? _copyLook;
+
+  void _offerCopied([int left = 8]) {
+    _copyLook?.cancel();
+    _copyLook = Timer(const Duration(milliseconds: 700), () {
+      // The shelf is still being read.
+      if (_index == null) {
+        if (left > 0) _offerCopied(left - 1);
+        return;
+      }
+      unawaited(_lookAtCopy());
+    });
+  }
+
+  Future<void> _lookAtCopy() async {
+    if (!mounted || !_uncovered || _importing != null || !_prefs.offerCopiedLinks) return;
+    final at = await copiedLinkAt();
+    if (at == null || at == _prefs.copiedLinkSeen || !mounted || !_uncovered) return;
+    _prefs
+      ..copiedLinkSeen = at
+      ..save();
+    showSnack(context, 'You copied a link.', long: true, actionLabel: 'Add it', onAction: () => unawaited(_addCopied()));
+  }
+
+  /// Nothing over the shelf: no book, no sheet.
+  bool get _uncovered => ModalRoute.of(context)?.isCurrent ?? true;
+
+  /// The link copied, read now that its reader wants it added.
+  Future<void> _addCopied() async {
+    final copied = await clipboardCopy();
+    if (!mounted) return;
+    final text = copied?.text ?? '';
+    if (sharedLink(tidyShared(text)) == null) return _paste();
+    await _readShared(text);
   }
 
   /// Pictures of pages: ones on the phone, or photos taken now.

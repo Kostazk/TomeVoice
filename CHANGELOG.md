@@ -34,6 +34,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   picture in its place, or a line that says what it is; a tap plays it where it is. The words under
   a picture are set small and no longer read out.
 
+- **Pasting a page.** Copy a whole page with Select all and paste it: its article is found, with its
+  headline for a title and its headings, links and pictures, and the menus, comments and other
+  stories round it are left out. Keep everything puts them back, and the title can be changed before
+  it goes in. Come to the library with a link copied, and a button offers to add it.
+
 - **Quick reading.** The speed has two sides, Careful and Quick, each with a speed of its own, and
   each book or article keeps the one you chose for it.
 
