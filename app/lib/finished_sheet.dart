@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'theme.dart';
 import 'ui.dart';
@@ -19,6 +21,38 @@ String finishedLine(Duration time, int days) {
   return '$spent listened and read, over $days days';
 }
 
+/// Makes what was read a favourite, or not one any more: a star beside the
+/// word, filled when it is.
+class FavouriteButton extends StatelessWidget {
+  const FavouriteButton({super.key, required this.on, required this.onPressed, this.color, this.onColor});
+
+  final bool on;
+  final VoidCallback onPressed;
+
+  /// Its colour, and that of one that is a favourite; the app's own if null.
+  final Color? color;
+  final Color? onColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = on ? (onColor ?? Skin.accentInkOf(context)) : (color ?? Skin.inkSoftOn(context));
+    return MergeSemantics(
+      child: Semantics(
+        toggled: on,
+        child: TextButton.icon(
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            onPressed();
+          },
+          style: TextButton.styleFrom(foregroundColor: ink),
+          icon: Icon(on ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: ink),
+          label: Text('Favourite', style: Skin.ui(size: 14, weight: FontWeight.w500, color: ink)),
+        ),
+      ),
+    );
+  }
+}
+
 /// The end of a book, kept calm: its cover, that it is finished, how long
 /// it took, and what next (write what stayed, listen again, or go back to
 /// the library). It fades and rises in, line by line; nothing more.
@@ -29,6 +63,8 @@ class FinishedCard extends StatelessWidget {
     this.cover,
     this.time = Duration.zero,
     this.days = 0,
+    this.favourite,
+    this.onFavourite,
     required this.onChoice,
   });
 
@@ -41,6 +77,11 @@ class FinishedCard extends StatelessWidget {
   /// took, from the first counted to today.
   final Duration time;
   final int days;
+
+  /// Whether it is a favourite, and what changes that; null where it cannot
+  /// be one (a book not in the library).
+  final ValueListenable<bool>? favourite;
+  final VoidCallback? onFavourite;
   final ValueChanged<FinishedChoice> onChoice;
 
   @override
@@ -91,6 +132,13 @@ class FinishedCard extends StatelessWidget {
             const SizedBox(height: Gap.s),
             lineIn(Text(line.toUpperCase(), textAlign: TextAlign.center, style: Skin.meta(context))),
           ],
+          if ((favourite, onFavourite) case (final favourite?, final onFavourite?)) ...[
+            const SizedBox(height: Gap.xs),
+            lineIn(ValueListenableBuilder<bool>(
+              valueListenable: favourite,
+              builder: (context, on, _) => FavouriteButton(on: on, onPressed: onFavourite),
+            )),
+          ],
           const SizedBox(height: Gap.l),
           // The one accent: what stayed with the reader, while it is fresh.
           lineIn(SizedBox(
@@ -131,6 +179,8 @@ Future<FinishedChoice?> showFinishedSheet(
   String? cover,
   Duration time = Duration.zero,
   int days = 0,
+  ValueListenable<bool>? favourite,
+  VoidCallback? onFavourite,
 }) =>
     showModalBottomSheet<FinishedChoice>(
       context: context,
@@ -144,6 +194,8 @@ Future<FinishedChoice?> showFinishedSheet(
           cover: cover,
           time: time,
           days: days,
+          favourite: favourite,
+          onFavourite: onFavourite,
           onChoice: (c) => Navigator.of(ctx).pop(c),
         ),
       ),

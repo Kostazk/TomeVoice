@@ -599,7 +599,10 @@ void main() {
     });
     put(staging, 'library.json', {
       'books': [
-        {...book('both'), 'tags': ['fantasy', 'Theirs'], 'series': 'Other Saga', 'seriesIndex': 5, 'print': 'AAAA'},
+        {
+          ...book('both'), 'tags': ['fantasy', 'Theirs'], 'series': 'Other Saga', 'seriesIndex': 5, 'print': 'AAAA', //
+          'favourite': true,
+        },
         {...book('cleared'), 'series': 'Back Again', 'seriesIndex': 1},
         {...book('bare'), 'series': 'Found There', 'seriesIndex': 3, 'tags': ['Lent']},
         {...book('new'), 'tags': ['Brought'], 'series': 'New Saga', 'seriesIndex': 1},
@@ -612,6 +615,7 @@ void main() {
     expect(byId['both']!['tags'], ['Fantasy', 'Mine', 'Theirs'], reason: 'each tag once, as spelled here');
     expect((byId['both']!['series'], byId['both']!['seriesIndex']), ('Saga', 2));
     expect(byId['both']!['print'], 'AAAA', reason: 'a print of the same text, made there');
+    expect(byId['both']!['favourite'], isTrue, reason: 'a favourite on either phone');
     expect((byId['cleared']!['series'], byId['cleared']!.containsKey('seriesIndex')), ('', false));
     expect((byId['bare']!['series'], byId['bare']!['seriesIndex']), ('Found There', 3));
     expect(byId['bare']!['tags'], ['Lent']);
