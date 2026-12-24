@@ -78,7 +78,8 @@ object ComicOcr {
     /**
      * The lines of the picture [bytes]: "width", "height" (the picture's
      * own pixels) and "lines", each "t" (text), "c" (confidence, 0 to 100)
-     * and its box "l", "tp", "r", "b" in the picture's pixels.
+     * its box "l", "tp", "r", "b" in the picture's pixels, and "g", the
+     * widest space between two of its words.
      */
     @Synchronized
     fun read(bytes: ByteArray, languages: String, dataPath: String): Map<String, Any?> {
@@ -235,6 +236,36 @@ object ComicOcr {
      * come back divided by [scale], in page pixels, whatever the band's own
      * size was.
      */
+    /** Where each word of what was just read is, on the picture given. */
+    private fun wordBoxes(engine: TessBaseAPI): List<IntArray> {
+        val out = ArrayList<IntArray>()
+        val it = engine.resultIterator ?: return out
+        try {
+            it.begin()
+            do {
+                val box = it.getBoundingBox(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                if (box != null && box.size >= 4) out.add(box)
+            } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+        } finally {
+            it.delete()
+        }
+        return out
+    }
+
+    /**
+     * The widest space between two words of the line in [line]: far wider
+     * than a space is, the line was read across two columns.
+     */
+    private fun widestGap(words: List<IntArray>, line: IntArray): Int {
+        val on = words.filter {
+            val middle = (it[1] + it[3]) / 2
+            middle >= line[1] && middle < line[3] && it[0] >= line[0] && it[2] <= line[2]
+        }.sortedBy { it[0] }
+        var gap = 0
+        for (i in 1 until on.size) gap = max(gap, on[i][0] - on[i - 1][2])
+        return gap
+    }
+
     private fun readBand(
         engine: TessBaseAPI,
         band: Bitmap,
@@ -261,6 +292,7 @@ object ComicOcr {
             // Recognised through the call that can be stopped ([stop]); its
             // results stay for the iterator below.
             engine.getHOCRText(0)
+            val words = wordBoxes(engine)
             val it = engine.resultIterator ?: return
             try {
                 it.begin()
@@ -280,6 +312,7 @@ object ComicOcr {
                             "t" to text,
                             "c" to it.confidence(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE).toDouble(),
                             "l" to l, "tp" to t, "r" to r, "b" to b,
+                            "g" to (widestGap(words, box) / scale).roundToInt(),
                         )
                     )
                 } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE))
