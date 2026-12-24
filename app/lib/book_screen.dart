@@ -636,8 +636,6 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 switch (v) {
                   case 'original':
                     if (_address case final address?) await openOriginal(context, address);
-                  case 'voice':
-                    await showVoicePicker(context, _listen);
                   case 'chapters':
                     await _changeChapters();
                   case 'summarise':
@@ -743,7 +741,6 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   const PopupMenuItem(value: 'ownWords', child: Text('Use the PDF’s own words')),
                 // On a book's page, each has its own row.
                 if (_article) ...[
-                  const PopupMenuItem(value: 'voice', child: Text('Voice…')),
                   if (_entry.source == SourceKind.text && !_splitting)
                     const PopupMenuItem(value: 'chapters', child: Text('Chapters…')),
                   if (localArticleBuild && LocalArticleModel.summaries.ready && !_summarised)

@@ -35,6 +35,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   a picture are set small and no longer read out. An article saved before this has them once you
   choose Get it again from the site in its menu; your place and notes stay.
 
+- **Less that is not the article, read aloud.** Notes that some sites hide inside a sentence are shown
+  under their paragraph and passed over, as are credits for pictures and the name and date under a
+  post. A sentence set large beside the text is no longer read a second time, and emoji are not read
+  out by name.
+
 - **Pasting a page.** Copy a whole page with Select all and paste it: its article is found, with its
   headline for a title and its headings, links and pictures, and the menus, comments and other
   stories round it are left out. Keep everything puts them back, and the title can be changed before
@@ -60,7 +65,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Tags for every article, by themselves.** A small model (563 MB) picks them on the phone in
   seconds. Long articles also get a summary from the larger one, with a title that says more shown
   under their own. Pasted text, which has only its first line, is called by the suggested title,
-  unless you named it. Some phones pause this with the screen off until TomeVoice is allowed in
+  unless you named it. A title or summary that names somebody the article does not is written again,
+  and goes without the name if it is there still; those you have already are gone over once. Some phones pause this with the screen off until TomeVoice is allowed in
   Settings, under Keep reading with the screen off; the summary then goes on from the part it was
   at when you are back. It can be turned off there too.
 

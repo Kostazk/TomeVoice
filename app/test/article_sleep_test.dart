@@ -21,6 +21,13 @@ class _Model implements ArticleModelSession {
   final List<int> read;
   final Future<void> Function(int part) before;
 
+  /// The answers to come, of the title and the summary, in place of the
+  /// usual ones.
+  final said = <({String title, String summary})>[];
+
+  /// What it was asked for.
+  final asked = <String>[];
+
   @override
   Future<int> tokens(String text) async => countWords(text) * 3;
 
@@ -28,6 +35,11 @@ class _Model implements ArticleModelSession {
   Future<Map<String, dynamic>> complete(String system, String body, Map<String, Object?> schema, {int most = 384}) async {
     final asked = schema['properties']! as Map;
     if (!asked.containsKey('summary')) return {'tags': <String>['Science']};
+    this.asked.add(system);
+    if (said.isNotEmpty) {
+      final (:title, :summary) = said.removeAt(0);
+      return {'title': title, 'summary': summary, 'tags': <String>[]};
+    }
     final part = int.tryParse(RegExp(r'\[Part (\d+)\]').firstMatch(body)?[1] ?? '');
     if (part != null) {
       await before(part);
@@ -133,6 +145,62 @@ void main() {
     expect(read, [1, 2, 3, 4]);
     expect((await next.read(store, entry.id))!.summary, 'All of it.');
     expect(await chapters(), ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']);
+  });
+
+  group('a name the article never gives', () {
+    late LibraryEntry coward;
+    late _Model model;
+    late ArticleMetadataJobs jobs;
+
+    setUp(() async {
+      final words = List.filled(20, 'Ο δειλός κρύβεται πάντα από τη Βουλή και από όσους τον ρωτούν.').join(' ');
+      coward = await store.importMade(
+          id: 'fedcba9876543210', name: 'Ο δειλός.txt', bytes: Uint8List.fromList(utf8.encode('Ο δειλός\n\n$words')));
+      await store.notePasted(coward.id);
+      model = _Model([], (_) async {});
+      jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => model);
+    });
+
+    Future<LibraryEntry> now() async => (await store.list()).firstWhere((e) => e.id == coward.id);
+
+    test('is asked to be left out, and the next answer taken', () async {
+      model.said.addAll([
+        (title: 'Κριτική στον Μιχάλη Δειλό', summary: 'Ο συγγραφέας επικρίνει τον Μιχάλη Δειλό.'),
+        (title: 'Ένας δειλός πρωθυπουργός', summary: 'Ο συγγραφέας επικρίνει έναν δειλό.'),
+      ]);
+      await jobs.summarise(store, coward);
+      expect(model.asked, hasLength(2));
+      expect(model.asked.last, contains('Μιχάλη Δειλό'));
+      expect((await now()).title, 'Ένας δειλός πρωθυπουργός');
+      expect((await jobs.read(store, coward.id))!.summary, 'Ο συγγραφέας επικρίνει έναν δειλό.');
+    });
+
+    test('said again, goes, and the article keeps its own title', () async {
+      for (var i = 0; i < 2; i++) {
+        model.said.add((
+          title: 'Κριτική στον Μιχάλη Δειλό',
+          summary: 'Ο συγγραφέας επικρίνει τον Μιχάλη Δειλό. Λέει ότι κρύβεται από τη Βουλή.',
+        ));
+      }
+      await jobs.summarise(store, coward);
+      expect((await now()).title, coward.title);
+      expect((await jobs.read(store, coward.id))!.summary, 'Λέει ότι κρύβεται από τη Βουλή.');
+    });
+
+    test('from before names were looked for, is put right at the next start', () async {
+      await jobs.save(store, coward.id,
+          const ArticleDraft('Κριτική στον Μιχάλη Δειλό', 'Για τον Μιχάλη Δειλό.', ['Politics'], titled: true, checked: false));
+      await store.renameBook(coward.id, 'Κριτική στον Μιχάλη Δειλό');
+      await jobs.save(store, entry.id, const ArticleDraft('A title', 'All of it.', [], checked: false));
+      await jobs.checkNames(store);
+      expect((await now()).title, coward.title);
+      expect((await jobs.read(store, entry.id))!.checked, isTrue);
+      expect(jobs.isWaiting(entry.id), isFalse, reason: 'it named nobody');
+      model.said.add((title: 'Ένας δειλός', summary: 'Για έναν δειλό.'));
+      await jobs.resume(store);
+      expect((await now()).title, 'Ένας δειλός');
+      expect((await jobs.read(store, coward.id))!.summary, 'Για έναν δειλό.');
+    });
   });
 
   test('tags from before the small model chose them are gone over once, unless changed by hand', () async {

@@ -225,9 +225,9 @@ Future<SharedOutcome> _readText(
     look = _opensWith(body, named) ? body : '<h1>${escapeHtml(named)}</h1>\n$body';
   }
   final page = look == null ? null : pastedPage(look, title);
-  final made = page == null ? null : await _pasted(page, title);
+  final made = page == null ? null : await _pasted(page, title, from);
   if (made != null && named.isEmpty) title = bookTitle(made.title);
-  final source = made?.source ?? words.source ?? from;
+  final source = from ?? made?.source ?? words.source;
   final fetch = downloadImages && ((made?.images.isNotEmpty ?? false) || source != null) &&
       (mayDownloadImages == null || await mayDownloadImages());
   final details = source == null
@@ -266,8 +266,8 @@ bool _opensWith(String html, String title) {
 }
 
 Future<({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed})> _pasted(
-        String page, String title) =>
-    Isolate.run(() => pastedDocument(page, title));
+        String page, String title, Uri? from) =>
+    Isolate.run(() => pastedDocument(page, title, from: from));
 
 /// [entry], words pasted from the page at [url], with that page's picture
 /// as its cover, or its site's icon on it. As it was when neither can be had.
