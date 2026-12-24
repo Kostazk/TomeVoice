@@ -707,7 +707,7 @@ bool looksLikeStrip(List<({int width, int height})?> sizes) {
 /// A line of text OCR found on a page, where it found it (in the page's
 /// pixels), and how sure it was (0 to 100).
 class ComicLine {
-  const ComicLine(this.text, {required this.left, required this.top, required this.right, required this.bottom, this.confidence = 100});
+  const ComicLine(this.text, {required this.left, required this.top, required this.right, required this.bottom, this.confidence = 100, this.gap = 0});
 
   final String text;
   final int left;
@@ -715,6 +715,9 @@ class ComicLine {
   final int right;
   final int bottom;
   final double confidence;
+
+  /// The widest space between two of its words, where that is known.
+  final int gap;
 
   int get height => bottom - top;
   int get width => right - left;
@@ -724,7 +727,7 @@ class ComicLine {
     final t = j['t'];
     if (t is! String) return null;
     int n(String k) => (j[k] as num?)?.round() ?? 0;
-    return ComicLine(t, left: n('l'), top: n('tp'), right: n('r'), bottom: n('b'), confidence: (j['c'] as num?)?.toDouble() ?? 0);
+    return ComicLine(t, left: n('l'), top: n('tp'), right: n('r'), bottom: n('b'), confidence: (j['c'] as num?)?.toDouble() ?? 0, gap: n('g'));
   }
 }
 
