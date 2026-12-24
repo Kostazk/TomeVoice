@@ -1123,7 +1123,7 @@ class _OpdsBookScreenState extends State<OpdsBookScreen> {
                           ),
                       ],
                     ] else
-                      Text('This catalogue offers no file of this book that TomeVoice opens.',
+                      Text('This catalogue offers no file of this book that Anagnost opens.',
                           style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context))),
                     if (e.description.isNotEmpty) ...[
                       const SizedBox(height: Gap.xl),

@@ -467,7 +467,7 @@ class AiClient {
       req.headers.set(HttpHeaders.acceptHeader, 'application/json, text/event-stream');
       // OpenRouter shows the app's name on its own usage page; nothing of the
       // reader's goes with it.
-      req.headers.set('X-Title', 'TomeVoice');
+      req.headers.set('X-Title', 'Anagnost');
       if (body != null) {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));

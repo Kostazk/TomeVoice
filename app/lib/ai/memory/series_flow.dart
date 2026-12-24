@@ -421,7 +421,7 @@ class _BuildSheetState extends State<_BuildSheet> {
                                   : 'Every chapter up to there is read already.')
                               : '${est.chapters} ${est.chapters == 1 ? 'chapter' : 'chapters'} to read, in about '
                                   '${est.calls} ${est.calls == 1 ? 'call' : 'calls'}: some ${tokenCount(est.tokens)} '
-                                  'tokens. It goes on with TomeVoice behind other apps or the screen off.'
+                                  'tokens. It goes on with Anagnost behind other apps or the screen off.'
                                   '${keys.length == 1 ? ' When ${keys.single.label} has used its quota for now, it waits for it.' : ''}',
                   style: soft,
                 );

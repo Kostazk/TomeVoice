@@ -299,7 +299,7 @@ class WebDav {
       : base = base.path.endsWith('/') ? base : base.replace(path: '${base.path}/') {
     _http
       ..connectionTimeout = const Duration(seconds: 20)
-      ..userAgent = 'TomeVoice (sync)'
+      ..userAgent = 'Anagnost (sync)'
       ..authenticate = _signIn;
   }
 

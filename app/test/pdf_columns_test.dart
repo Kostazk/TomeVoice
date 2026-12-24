@@ -128,7 +128,7 @@ void main() {
     final before = await store.loadLayout(entry.id);
     final found = order(before, down);
     expect(found, everyElement(greaterThanOrEqualTo(0)));
-    expect([...found]..sort(), found, reason: 'TomeVoice reads it down the left, then the right');
+    expect([...found]..sort(), found, reason: 'Anagnost reads it down the left, then the right');
 
     final at = unitOf(before, 'Right line 3');
     await store.saveCursor(entry.id, cursorOf(before.units[at]), 0.6);

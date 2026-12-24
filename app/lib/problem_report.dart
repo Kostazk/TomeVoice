@@ -1,16 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import 'error_log.dart';
+import 'our_app.dart';
 import 'speech_service.dart';
 import 'store_build.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-/// Where a report goes: a new issue on the project's GitHub.
-const issuesUrl = 'https://github.com/Sayandeep1013/TomeVoice/issues/new';
+/// Where a report can be filed: a new issue on the project's GitHub, once it
+/// takes them. Until then a report is shared from the phone, and this only
+/// measures it (see [reportLinkMax]).
+const issuesUrl = '$repositoryUrl/issues/new';
 
 /// Where a report goes from the Play version: an email to the developer,
 /// which the reader sends from their own email app.
@@ -57,10 +61,10 @@ ProblemReport problemReport({
   final olderLine = earlier.isEmpty
       ? null
       : '${earlier.length == 1 ? 'One error' : '${earlier.length} errors'} from '
-          '${versions.length == 1 ? 'TomeVoice ${versions.single}' : 'older versions (${versions.join(', ')})'} '
+          '${versions.length == 1 ? 'Anagnost ${versions.single}' : 'older versions (${versions.join(', ')})'} '
           '${earlier.length == 1 ? 'is' : 'are'} kept on the phone, left out here: '
           'fixed since, or not met again in $version.';
-  final app = version.isEmpty ? 'TomeVoice' : 'TomeVoice $version';
+  final app = version.isEmpty ? 'Anagnost' : 'Anagnost $version';
   final title = 'Problem in $app';
   final name = device == null ? '' : deviceName(device);
   final phone = [
@@ -90,7 +94,7 @@ ProblemReport problemReport({
         'The log on the phone holds ${current.length == 1 ? 'one error' : '${current.length} errors'}, '
             'but even the newest is too long to send this way.'
       else ...[
-        "From the error log TomeVoice keeps on the phone, newest first. It never holds a book's title or text.",
+        "From the error log Anagnost keeps on the phone, newest first. It never holds a book's title or text.",
         '',
         '```',
         for (final (i, e) in shown.indexed) ...[
@@ -144,12 +148,12 @@ Uri mailLink(ProblemReport report) => Uri.parse(
       'mailto:$reportEmail?subject=${Uri.encodeComponent(report.title)}&body=${Uri.encodeComponent(report.body)}',
     );
 
-/// Where Send opens [report]: GitHub, or an email in the Play version.
+/// Where [report] would be opened: GitHub, or an email in the Play version.
 Uri reportLink(ProblemReport report) => playBuild ? mailLink(report) : issueLink(report);
 
 /// About > Report a problem: the whole report, word for word as it would be
-/// sent, and a button that opens it on GitHub, filled in, for the reader to
-/// read again, change and send there themselves. Nothing is sent from the
+/// sent, and a button that shares it, for the reader to send wherever they
+/// choose (the Play version opens it as an email). Nothing is sent from the
 /// app, and nothing at all unless they send it.
 Future<void> showProblemReport(BuildContext context) async {
   const svc = SpeechService();
@@ -167,7 +171,7 @@ Future<void> showProblemReport(BuildContext context) async {
   );
 }
 
-/// The report as it would be sent, with Copy and Open GitHub.
+/// The report as it would be sent, with Copy and Share.
 class ProblemReportSheet extends StatelessWidget {
   const ProblemReportSheet({super.key, required this.report});
 
@@ -183,18 +187,26 @@ class ProblemReportSheet extends StatelessWidget {
     showSnackOn(messenger, 'Copied. Paste it wherever you like to send it.');
   }
 
+  Future<void> _share(BuildContext context) async {
+    const svc = SpeechService();
+    try {
+      final dir = await svc.shareDir();
+      if (dir == null) throw const FileSystemException('there is nowhere to put the file');
+      final file = File('$dir/${report.title}.txt')..writeAsStringSync(_text, flush: true);
+      await svc.shareFile(file.path, mime: 'text/plain', text: report.title);
+      if (context.mounted) Navigator.of(context).pop();
+    } on Object {
+      if (context.mounted) showSnack(context, 'The phone could not share it. Copy the report instead.');
+    }
+  }
+
   Future<void> _open(BuildContext context) async {
     final opened = await const SpeechService().openUrl(reportLink(report).toString());
     if (!context.mounted) return;
     if (opened) {
       Navigator.of(context).pop();
     } else {
-      showSnack(
-        context,
-        playBuild
-            ? 'No email app on this phone would open it. Copy the report and send it to $reportEmail.'
-            : 'No browser on this phone would open it. Copy the report instead.',
-      );
+      showSnack(context, 'No email app on this phone would open it. Copy the report and send it to $reportEmail.');
     }
   }
 
@@ -213,8 +225,8 @@ class ProblemReportSheet extends StatelessWidget {
                   playBuild
                       ? 'This is the whole report, word for word. Open it as an email and it is filled '
                           'in there, for you to read, change and send yourself.'
-                      : 'This is the whole report, word for word. Open GitHub and it is filled in there, '
-                          'for you to read, change and send yourself.',
+                      : 'This is the whole report, word for word. Share it with whoever can help, '
+                          'or copy it to change it first.',
                   style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context))
                       .copyWith(height: 1.4),
                 ),
@@ -251,9 +263,9 @@ class ProblemReportSheet extends StatelessWidget {
                     const SizedBox(width: Gap.m),
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: () => unawaited(_open(context)),
-                        icon: const Icon(playBuild ? Icons.mail_outline_rounded : Icons.open_in_new_rounded, size: 18),
-                        label: const Text(playBuild ? 'Open as email' : 'Open GitHub'),
+                        onPressed: () => unawaited(playBuild ? _open(context) : _share(context)),
+                        icon: const Icon(playBuild ? Icons.mail_outline_rounded : Icons.share_rounded, size: 18),
+                        label: const Text(playBuild ? 'Open as email' : 'Share'),
                       ),
                     ),
                   ],

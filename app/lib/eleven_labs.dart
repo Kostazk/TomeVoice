@@ -423,7 +423,7 @@ class ElevenLabs extends ChangeNotifier {
       req.headers
         ..set('xi-api-key', key)
         ..set(HttpHeaders.acceptHeader, 'application/json')
-        ..set(HttpHeaders.userAgentHeader, 'TomeVoice');
+        ..set(HttpHeaders.userAgentHeader, 'Anagnost');
       if (body != null) {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(body)));

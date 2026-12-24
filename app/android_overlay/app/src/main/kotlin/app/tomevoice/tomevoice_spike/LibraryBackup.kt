@@ -216,7 +216,7 @@ object LibraryBackup {
                 // journal) and the passwords'. One brought in could make a
                 // replace delete the library it was moving aside.
                 val top = entry.name.substringBefore('/')
-                if (top.startsWith(".")) throw IllegalStateException("That backup has files TomeVoice never puts in one")
+                if (top.startsWith(".")) throw IllegalStateException("That backup has files Anagnost never puts in one")
                 // Older backups carried the natural voices: left out, so a
                 // restore keeps the phone's own (and no megabytes are spent).
                 // No backup carries OCR data, and one that did is not trusted.
@@ -247,7 +247,7 @@ object LibraryBackup {
         }
         return manifest ?: run {
             staging.deleteRecursively()
-            throw IllegalStateException("That file is not a TomeVoice backup")
+            throw IllegalStateException("That file is not a backup from Anagnost or TomeVoice")
         }
     }
 }

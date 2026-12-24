@@ -304,7 +304,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       });
     }
     for (final w in got.lost) {
-      say('TomeVoice can no longer read ${w.name}, so its new books cannot appear.', action: 'Pick again', onAction: () {
+      say('Anagnost can no longer read ${w.name}, so its new books cannot appear.', action: 'Pick again', onAction: () {
         if (mounted) unawaited(BookFolders.pickAndOffer(context, _store, replacing: w));
       });
     }
@@ -1327,7 +1327,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       context,
       title: 'Remove $picked?',
       body:
-          'They are deleted from TomeVoice, with their reading places, any downloaded chapters and any '
+          'They are deleted from Anagnost, with their reading places, any downloaded chapters and any '
           'book memory. Your journal and the quotes you saved stay (not for books on a secret shelf). '
           'The original files on your phone are not touched.',
       action: 'Remove',
@@ -2227,7 +2227,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         icon: Icons.auto_stories_outlined,
         title: 'Your shelf is empty',
         body:
-            'Add any book you own. TomeVoice opens it, finds the chapters '
+            'Add any book you own. Anagnost opens it, finds the chapters '
             'and reads it to you, screen on or off.',
         action: FilledButton.icon(
           onPressed: _addMenu,
@@ -2263,7 +2263,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       ),
       const SizedBox(height: Gap.l),
       Text(
-        'Tip: open a book with TomeVoice from any file manager.',
+        'Tip: open a book with Anagnost from any file manager.',
         textAlign: TextAlign.center,
         style: Skin.label(context, size: 13, color: Skin.inkFaintOn(context)),
       ),
@@ -2297,7 +2297,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       else
         Text(
           switch (page.stage) {
-            ReadState.unread => 'Share an article to TomeVoice, or tap + to add one.',
+            ReadState.unread => 'Share an article to Anagnost, or tap + to add one.',
             ReadState.reading => 'What you begin moves here, until you finish it.',
             ReadState.finished => 'What you read to the end, or mark as finished, moves here.',
             null => 'Long-press a book on another shelf, then tap Move.',

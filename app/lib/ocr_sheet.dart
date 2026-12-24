@@ -296,7 +296,7 @@ class _OcrSheetState extends State<_OcrSheet> {
                     ? '${offer.over ? 'If the words of “$title” come out wrong, OCR can read them off its ${pages == 1 ? 'page' : '$pages pages'} instead' : 'OCR can read ${pages == 1 ? 'the page' : 'the $pages pages'} of “$title” again, in another language if the first was wrong'}, '
                         'here on the phone, a few seconds a page, with the screen off too. What it reads may have mistakes'
                         '${offer.over ? ': the PDF’s own words are kept, to go back to from the book’s menu.' : '.'}'
-                    : '$what TomeVoice can read the words in them (OCR) here on the phone, a few seconds a page, '
+                    : '$what Anagnost can read the words in them (OCR) here on the phone, a few seconds a page, '
                 'with the screen off too. What it reads may have mistakes.'
                 // Said plainly: with nothing to read, Not now adds nothing.
                 '${offer.imported ? '' : ' Without it there are no words to read aloud, so Not now leaves it out of your library.'}',

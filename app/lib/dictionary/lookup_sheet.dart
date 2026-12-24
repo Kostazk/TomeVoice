@@ -195,7 +195,7 @@ class _LookUpSheetState extends State<LookUpSheet> {
             _ => [
                 _words(
                   context,
-                  'TomeVoice has no dictionary yet. Add a StarDict dictionary you have in Settings > Dictionaries > Add: '
+                  'Anagnost has no dictionary yet. Add a StarDict dictionary you have in Settings > Dictionaries > Add: '
                   'a .zip, .tar.gz or .tar.bz2, or its .ifo, .idx and .dict files. It then answers here, offline.',
                 ),
                 const SizedBox(height: Gap.m),

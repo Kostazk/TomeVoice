@@ -983,7 +983,7 @@ class BackgroundReading {
     unawaited(_svc.session(
       active: true,
       owner: this,
-      title: secret ? 'TomeVoice' : title,
+      title: secret ? 'Anagnost' : title,
       subtitle: secret ? '' : layout.chapterTitle(chapter),
       // Moving into the next chapters counts as playing: the card (and the
       // phone kept awake) stay with it.

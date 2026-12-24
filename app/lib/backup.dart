@@ -69,7 +69,7 @@ class BackupInfo {
 /// "TomeVoice-backup-2026-10-24.zip".
 String backupFileName(DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
-  return 'TomeVoice-backup-${now.year}-${two(now.month)}-${two(now.day)}.zip';
+  return 'Anagnost-backup-${now.year}-${two(now.month)}-${two(now.day)}.zip';
 }
 
 /// Write the library to a zip where the reader chooses. Null when they
@@ -156,7 +156,7 @@ class RestoreUnsettled implements Exception {
   const RestoreUnsettled();
 
   @override
-  String toString() => 'The restore stopped part way. TomeVoice puts your library back when it next starts.';
+  String toString() => 'The restore stopped part way. Anagnost puts your library back when it next starts.';
 }
 
 /// Finish a swap that got all the way through, or put the library back
@@ -246,7 +246,7 @@ Future<StagedBackup?> pickBackup(LibraryStore store) async {
 /// Make sure [staged] can be used here, and point its paths at [root].
 Future<void> checkStaged(StagedBackup staged, Directory root) async {
   if (staged.info.format > backupFormat) {
-    throw const FormatException('That backup was made by a newer TomeVoice. Update the app first.');
+    throw const FormatException('That backup was made by a newer version. Update the app first.');
   }
   final index = File('${staged.dir.path}/library.json');
   if (!await index.exists()) {
@@ -256,7 +256,7 @@ Future<void> checkStaged(StagedBackup staged, Directory root) async {
   // refuses one too): those are a restore's own, and a ".before-restore"
   // brought in made a replace delete the library it had moved aside.
   await for (final e in staged.dir.list()) {
-    if (_name(e).startsWith('.')) throw const FormatException('That backup is damaged or was not made by TomeVoice.');
+    if (_name(e).startsWith('.')) throw const FormatException('That backup is damaged, or was not made by Anagnost or TomeVoice.');
   }
   // Every book's id becomes a folder name: one that is not a book id (a
   // "..") could delete or replace folders outside the books. And every
@@ -268,7 +268,7 @@ Future<void> checkStaged(StagedBackup staged, Directory root) async {
       LibraryEntry.fromJson(Map<String, Object?>.from(b));
     }
   } on Object {
-    throw const FormatException('That backup is damaged or was not made by TomeVoice.');
+    throw const FormatException('That backup is damaged, or was not made by Anagnost or TomeVoice.');
   }
   // What a backup never carries, even if a file says otherwise: the update
   // check's state (it names the APK to install).

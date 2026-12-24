@@ -31,7 +31,7 @@ class AiResting implements Exception {
 /// and skipped; the provider failing is tried once more after a moment,
 /// then the next key. What each call used is counted to its key.
 /// Why nothing was sent: the reader has not yet agreed (see AiRing.consent).
-const notConsented = AiError(AiFailure.request, 'TomeVoice needs your go-ahead first: open AI and agree to what is sent.');
+const notConsented = AiError(AiFailure.request, 'Anagnost needs your go-ahead first: open AI and agree to what is sent.');
 
 class AiRouter {
   AiRouter({

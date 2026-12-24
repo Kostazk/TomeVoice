@@ -45,7 +45,7 @@ class SecretShelf {
     if (_asking) return false;
     _asking = true;
     try {
-      final ok = await _svc.confirmUser(title: 'TomeVoice', subtitle: reason);
+      final ok = await _svc.confirmUser(title: 'Anagnost', subtitle: reason);
       if (ok == true) {
         unawaited(_svc.hideRecents(true));
         open.value = true;
@@ -226,15 +226,15 @@ class _SecretSheetState extends State<_SecretSheet> {
           children: [
             SheetHeader(
               'Secret shelf',
-              subtitle: secret.isEmpty ? null : (open ? 'Open until you leave TomeVoice' : 'Locked'),
+              subtitle: secret.isEmpty ? null : (open ? 'Open until you leave Anagnost' : 'Locked'),
               trailing: Icon(open ? Icons.lock_open_rounded : Icons.lock_rounded, color: Skin.accentInkOf(context)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
               child: Text(
                 'Books on a secret shelf show only after your fingerprint, face or phone PIN, and only '
-                'until you leave TomeVoice. While it is locked they are left out of the shelves, search, '
-                'History, Saved, Stats, Updates and widgets, and the lock-screen player says only "TomeVoice".',
+                'until you leave Anagnost. While it is locked they are left out of the shelves, search, '
+                'History, Saved, Stats, Updates and widgets, and the lock-screen player says only "Anagnost".',
                 style: body,
               ),
             ),

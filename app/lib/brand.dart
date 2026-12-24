@@ -5,13 +5,12 @@ import 'package:flutter/material.dart';
 import 'scene.dart';
 import 'theme.dart';
 
-/// The TomeVoice mark: an open page whose spine is a line of light, and the
-/// sound coming off it.
+/// The Anagnost mark: a capital A, the same in Latin and in Greek, with a
+/// voice where its crossbar would be.
 ///
 /// Drawn in the colours of the theme in use (its deepest ground for the
-/// tile, its ink for the page and the sound, its accent for the spine), so
-/// it changes with the theme; in a scene it is edged in the place's
-/// material. In the Forest theme it is the app's icon as it always was.
+/// tile, its ink for the letter, its accent for the voice), so it changes
+/// with the theme; in a scene it is edged in the place's material.
 /// Used in chrome only; never as the text being read.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 28});
@@ -29,7 +28,7 @@ class BrandMark extends StatelessWidget {
         child: CustomPaint(
           painter: BrandPainter(
             // By day the mark is light too: the theme's tinted bar for its
-            // tile, its ink for the page, the deep accent for the spine.
+            // tile, its ink for the letter, the deep accent for the voice.
             tile: dark ? p.nightSheet : p.dayBar,
             tileTop: dark ? p.night[0] : p.daySheet,
             ink: dark ? p.nightInk : p.dayInk,
@@ -43,7 +42,7 @@ class BrandMark extends StatelessWidget {
 }
 
 /// The mark at any size, from its colours: [tile] its ground ([tileTop] at
-/// the top), [ink] the page and the sound, [accent] the spine.
+/// the top), [ink] the letter, [accent] the voice.
 class BrandPainter extends CustomPainter {
   const BrandPainter({required this.tile, required this.tileTop, required this.ink, required this.accent, this.scene});
 
@@ -74,47 +73,36 @@ class BrandPainter extends CustomPainter {
     canvas.clipPath(shape);
     _edge(canvas, box, shape);
 
-    // The page, its top and foot curling, and its lines.
-    final page = Path()
-      ..moveTo(92, 128)
-      ..cubicTo(150, 122, 205, 128, 246, 146)
-      ..lineTo(246, 384)
-      ..cubicTo(205, 368, 150, 362, 92, 368)
-      ..close();
-    canvas.drawPath(page, Paint()..color = ink);
-    final line = Paint()
-      ..color = tile
-      ..strokeWidth = 15
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 5; i++) {
-      final y = 190.0 + i * 33;
-      canvas.drawLine(Offset(128, y), Offset(i == 4 ? 168 : 216, y), line);
-    }
-
-    // The spine: the accent, with its own light round it.
-    final spine = RRect.fromLTRBR(244, 138, 262, 386, const Radius.circular(9));
-    canvas.drawRRect(
-      spine.inflate(10),
-      Paint()
-        ..color = accent.withValues(alpha: 0.35)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+    // The letter: a thin stroke, a thick one, and their feet. On the grid of
+    // tools/brand/make_logo.py, which draws the icon.
+    canvas.save();
+    canvas.translate(256, 256);
+    canvas.scale(0.5);
+    canvas.translate(-526, -513);
+    final letter = Paint()..color = ink;
+    canvas.drawPath(
+      Path()
+        ..addPolygon(const [Offset(474, 252), Offset(505, 320), Offset(302, 772), Offset(252, 772)], true)
+        ..addPolygon(const [Offset(446, 232), Offset(570, 232), Offset(824, 772), Offset(694, 772)], true),
+      letter,
     );
-    canvas.drawRRect(spine, Paint()..color = accent);
-
-    // The sound.
-    final bar = Paint()
-      ..color = ink
-      ..strokeWidth = 19
-      ..strokeCap = StrokeCap.round;
-    for (final (x, top, foot) in const [
-      (285.0, 160.0, 352.0),
-      (318.0, 188.0, 328.0),
-      (352.0, 154.0, 326.0),
-      (385.0, 192.0, 282.0),
-      (416.0, 176.0, 300.0),
-    ]) {
-      canvas.drawLine(Offset(x, top), Offset(x, foot), bar);
+    for (final (left, right) in const [(180.0, 374.0), (630.0, 872.0)]) {
+      canvas.drawRRect(RRect.fromLTRBR(left, 750, right, 794, const Radius.circular(22)), letter);
     }
+
+    // The voice, where the crossbar would be: the accent, with its own light
+    // round it.
+    for (final (x, height) in const [(424.0, 104.0), (490.0, 206.0), (556.0, 132.0)]) {
+      final bar = RRect.fromLTRBR(x - 22, 636 - height / 2, x + 22, 636 + height / 2, const Radius.circular(22));
+      canvas.drawRRect(
+        bar.inflate(8),
+        Paint()
+          ..color = accent.withValues(alpha: 0.3)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
+      );
+      canvas.drawRRect(bar, Paint()..color = accent);
+    }
+    canvas.restore();
     canvas.restore();
     canvas.restore();
   }
@@ -206,7 +194,7 @@ class BrandLockup extends StatelessWidget {
         BrandMark(size: compact ? 22 : 28),
         const SizedBox(width: 10),
         Text(
-          'TomeVoice',
+          'Anagnost',
           style: Skin.heading(context, size: compact ? 16 : 20),
         ),
       ],

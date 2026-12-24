@@ -29,6 +29,7 @@ import 'listen_sheet.dart';
 import 'journal_questions_screen.dart';
 import 'neural_screen.dart';
 import 'novel_updates.dart';
+import 'our_app.dart';
 import 'own_colours.dart';
 import 'own_colours_sheet.dart';
 import 'download_queue.dart' show DownloadPace;
@@ -57,10 +58,9 @@ import 'voices.dart';
 import 'wallpaper_colours.dart';
 import 'store_build.dart';
 
-const _svc = SpeechService();
+export 'our_app.dart' show repositoryUrl;
 
-/// Where the project lives.
-const repositoryUrl = 'https://github.com/Sayandeep1013/TomeVoice';
+const _svc = SpeechService();
 
 /// The privacy policy, on the site. The Play version's is a page of its
 /// own (the publisher's Google Site), about that version only.
@@ -763,7 +763,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         _Link(
                           icon: Icons.settings_backup_restore_rounded,
                           title: 'Restore a backup',
-                          subtitle: 'From a TomeVoice backup on this phone or in Drive',
+                          subtitle: 'From an Anagnost or TomeVoice backup, on this phone or in Drive',
                           onTap: () => runRestore(context, widget.store),
                         ),
                         const SizedBox(height: Gap.l),
@@ -779,7 +779,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           _Link(
                             icon: Icons.folder_outlined,
                             title: _prefs.backupFolder?.name ?? 'Choose a folder',
-                            subtitle: 'Where the backups go, when TomeVoice opens and one is due. '
+                            subtitle: 'Where the backups go, when Anagnost opens and one is due. '
                                 'The last $autoBackupsKept are kept',
                             onTap: () => unawaited(_pickBackupFolder()),
                           ),
@@ -928,13 +928,13 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         ),
                         const SizedBox(height: Gap.xs),
                         Text(
-                          'Web novels in your library are checked when TomeVoice opens, at most this often.',
+                          'Web novels in your library are checked when Anagnost opens, at most this often.',
                           style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context)),
                         ),
                         const SizedBox(height: Gap.s),
                         SwitchRow(
                           title: 'Only while charging',
-                          subtitle: 'With TomeVoice closed, novels are checked only while the phone charges',
+                          subtitle: 'With Anagnost closed, novels are checked only while the phone charges',
                           value: _prefs.checkCharging,
                           padding: EdgeInsets.zero,
                           onChanged: (v) => _change(() => _prefs.checkCharging = v),
@@ -1049,8 +1049,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         SwitchRow(
                           title: 'Tell me about new versions',
                           subtitle: playBuild
-                              ? 'Asks Google Play whether a newer TomeVoice is out, and updates it here'
-                              : 'Asks GitHub every few hours whether a newer TomeVoice is out',
+                              ? 'Asks Google Play whether a newer Anagnost is out, and updates it here'
+                              : 'Asks GitHub every few hours whether a newer Anagnost is out',
                           value: _tellUpdates,
                           padding: EdgeInsets.zero,
                           onChanged: (v) {
@@ -1087,7 +1087,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           ),
                         _Link(
                           icon: Icons.info_outline_rounded,
-                          title: 'About TomeVoice',
+                          title: 'About Anagnost',
                           subtitle: 'Version, licences, source code',
                           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                             builder: (_) => AboutScreen(root: widget.store.root),
@@ -1906,7 +1906,7 @@ class _ScreenOffRowState extends State<ScreenOffRow> {
     // The Play build may not ask to be left out of battery saving: the
     // list of apps opens, for the reader to change it there.
     if (!await _svc.openBatterySettings(request: !playBuild) && mounted) {
-      showSnack(context, 'This phone has no battery setting TomeVoice can open.');
+      showSnack(context, 'This phone has no battery setting Anagnost can open.');
     }
   }
 
@@ -1924,12 +1924,12 @@ class _ScreenOffRowState extends State<ScreenOffRow> {
             icon: status.exempt ? Icons.bedtime_outlined : Icons.battery_alert_outlined,
             title: 'Keep reading with the screen off',
             subtitle: status.exempt
-                ? 'Allowed: battery saving leaves TomeVoice alone'
+                ? 'Allowed: battery saving leaves Anagnost alone'
                 : playBuild
                     ? 'Battery saving may stop the voice, downloads and memory building with the screen off. '
-                        'Tap, find TomeVoice in the list, and let it run unrestricted'
+                        'Tap, find Anagnost in the list, and let it run unrestricted'
                     : 'Battery saving may stop the voice, downloads and memory building with the screen off. '
-                        'Tap to allow TomeVoice',
+                        'Tap to allow Anagnost',
             onTap: _open,
           ),
           if (maker != null || !status.exempt)
@@ -1989,7 +1989,7 @@ class _AboutScreenState extends State<AboutScreen> {
       } else if (info.available || info.downloaded) {
         unawaited(offerPlayUpdate(context, info));
       } else {
-        showSnack(context, 'This is the latest TomeVoice.');
+        showSnack(context, 'This is the latest Anagnost.');
       }
       return;
     }
@@ -1997,7 +1997,7 @@ class _AboutScreenState extends State<AboutScreen> {
       final update = await AppUpdates.check(root, force: true);
       if (!mounted) return;
       if (update == null) {
-        showSnack(context, 'This is the latest TomeVoice.');
+        showSnack(context, 'This is the latest Anagnost.');
       } else {
         unawaited(offerUpdate(context, update));
       }
@@ -2031,10 +2031,10 @@ class _AboutScreenState extends State<AboutScreen> {
                     children: [
                       const Center(child: BrandMark(size: 84)),
                       const SizedBox(height: Gap.l),
-                      Text('TomeVoice',
+                      Text('Anagnost',
                           textAlign: TextAlign.center,
                           style: Skin.heading(context, size: 38)),
-                      Text('Any book, read aloud.',
+                      Text('Articles and books, read aloud.',
                           textAlign: TextAlign.center,
                           style: Skin.title(context, size: 18, italic: true, weight: FontWeight.w400,
                               color: Skin.inkSoftOn(context))),
@@ -2046,8 +2046,8 @@ class _AboutScreenState extends State<AboutScreen> {
                       ),
                       const SizedBox(height: Gap.xl),
                       Text(
-                        'Reads EPUB, PDF, Word, MOBI and more aloud with the voices on your phone, '
-                        'on the device. No account, no cloud. Free software under the GPL-3.0.',
+                        'Keeps the articles you want to read, and books and documents too, and reads them aloud '
+                        'on the phone. No account, no cloud. Free software under the GPL-3.0.',
                         textAlign: TextAlign.center,
                         style: Skin.ui(size: 15, weight: FontWeight.w400, color: Skin.inkSoftOn(context))
                             .copyWith(height: 1.5),
@@ -2066,8 +2066,14 @@ class _AboutScreenState extends State<AboutScreen> {
                       _Link(
                         icon: Icons.code_rounded,
                         title: 'Source code',
-                        subtitle: 'github.com/Sayandeep1013/TomeVoice',
+                        subtitle: 'github.com/$repository',
                         onTap: () => _svc.openUrl(repositoryUrl),
+                      ),
+                      _Link(
+                        icon: Icons.menu_book_rounded,
+                        title: 'Made from TomeVoice',
+                        subtitle: 'By Sayandeep and its contributors, and changed since December 2026',
+                        onTap: () => _svc.openUrl(originalUrl),
                       ),
                       if (!playBuild)
                       _Link(
@@ -2079,7 +2085,10 @@ class _AboutScreenState extends State<AboutScreen> {
                       _Link(
                         icon: Icons.privacy_tip_outlined,
                         title: 'Privacy',
-                        subtitle: 'What stays on the phone, and what goes where',
+                        subtitle: playBuild
+                            ? 'What stays on the phone, and what goes where'
+                            : 'TomeVoice’s policy. Here, posts from X also come by way of FxTwitter, and your saved '
+                                'links from Instapaper if you connect it',
                         onTap: () => _svc.openUrl(privacyUrl),
                       ),
                       _Link(
@@ -2087,7 +2096,7 @@ class _AboutScreenState extends State<AboutScreen> {
                         title: 'Report a problem',
                         subtitle: playBuild
                             ? 'See every word it would say, then send it yourself by email'
-                            : 'See every word it would say, then send it yourself on GitHub',
+                            : 'See every word it would say, then share it yourself',
                         onTap: () => unawaited(showProblemReport(context)),
                       ),
                       _Link(
@@ -2116,10 +2125,10 @@ class _AboutScreenState extends State<AboutScreen> {
                       _Link(
                         icon: Icons.gavel_rounded,
                         title: 'Open-source licences',
-                        subtitle: 'Fonts and libraries TomeVoice is made with',
+                        subtitle: 'Fonts and libraries Anagnost is made with',
                         onTap: () => showLicensePage(
                           context: context,
-                          applicationName: 'TomeVoice',
+                          applicationName: 'Anagnost',
                           applicationVersion: _version,
                           applicationLegalese: playBuild
                               ? 'GPL-3.0. Source code of this version: ${sourceArchiveUrl(_version)}'

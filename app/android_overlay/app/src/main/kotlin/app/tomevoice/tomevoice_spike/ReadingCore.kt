@@ -426,7 +426,7 @@ object ReadingCore {
             ReadAloudService.update(
                 app,
                 ReadAloudService.NowReading(
-                    title = (args["title"] as? String) ?: "TomeVoice",
+                    title = (args["title"] as? String) ?: "Anagnost",
                     subtitle = (args["subtitle"] as? String) ?: "",
                     playing = args["playing"] == true,
                     cover = args["cover"] as? String,

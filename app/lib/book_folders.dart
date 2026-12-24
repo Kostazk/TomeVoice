@@ -595,7 +595,7 @@ class BookFolders {
     final state = await load(store);
     final had = state.folders.where((f) => f.uri == picked.uri).firstOrNull;
     if (had != null && replacing == null && !had.lostTold) {
-      if (context.mounted) showSnack(context, 'TomeVoice already watches ${picked.name}.');
+      if (context.mounted) showSnack(context, 'Anagnost already watches ${picked.name}.');
       return;
     }
     final watched = WatchedFolder(picked);
@@ -739,7 +739,7 @@ class _BookPickerState extends State<_BookPicker> {
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.s),
               child: Text(
                 'Untick any to leave out; they are not offered again. Books put in this folder later appear by '
-                'themselves. Each is copied into TomeVoice; the file here stays as it is.',
+                'themselves. Each is copied into Anagnost; the file here stays as it is.',
                 style: faint,
               ),
             ),
@@ -816,7 +816,7 @@ Future<void> showBookFolders(BuildContext context, LibraryStore store) async {
                         children: [
                           Text(f.name, style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(ctx))),
                           Text(
-                            readable[f.uri] == true ? 'Watched for new books' : 'TomeVoice can no longer read it',
+                            readable[f.uri] == true ? 'Watched for new books' : 'Anagnost can no longer read it',
                             style: readable[f.uri] == true
                                 ? faint
                                 : Skin.ui(size: 13, weight: FontWeight.w500, color: Skin.dangerOn(ctx)),

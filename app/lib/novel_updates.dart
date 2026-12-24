@@ -14,7 +14,7 @@ class NovelUpdates {
 
   /// What Settings says of it.
   static const about = "A link on each web novel's page to find it on NovelUpdates, in your browser, signed in "
-      'as you are there. NovelUpdates has no way in for apps, so TomeVoice does not keep your reading list there '
+      'as you are there. NovelUpdates has no way in for apps, so Anagnost does not keep your reading list there '
       'itself.';
 
   /// The search there for [title].

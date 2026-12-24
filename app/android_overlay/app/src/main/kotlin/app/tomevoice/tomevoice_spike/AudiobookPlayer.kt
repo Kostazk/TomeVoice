@@ -377,7 +377,7 @@ object AudiobookPlayer {
                 main.post { result.success(out) }
             } catch (e: SecurityException) {
                 made.forEach { it.deleteRecursively() }
-                main.post { result.error("FOLDER", "TomeVoice may not read that folder. Choose it again.", null) }
+                main.post { result.error("FOLDER", "Anagnost may not read that folder. Choose it again.", null) }
             } catch (e: Exception) {
                 made.forEach { it.deleteRecursively() }
                 if (DiskSpace.isFull(e)) {

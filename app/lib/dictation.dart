@@ -64,7 +64,7 @@ class Dictation {
     if (r != 'listening') {
       _wanted = false;
       onProblem?.call(r == 'denied'
-          ? "TomeVoice may not use the microphone. Allow it in the phone's settings to speak here."
+          ? "Anagnost may not use the microphone. Allow it in the phone's settings to speak here."
           : 'This phone has no speech recogniser. Google\'s speech services (or another) add one.');
       return false;
     }
@@ -139,7 +139,7 @@ class Dictation {
         4 => 'The speech service did not answer. Try again.',
         5 => null,
         8 => 'The speech recogniser is busy. Try again in a moment.',
-        9 => "TomeVoice may not use the microphone. Allow it in the phone's settings to speak here.",
+        9 => "Anagnost may not use the microphone. Allow it in the phone's settings to speak here.",
         12 || 13 => 'The phone cannot hear ${language == null ? 'this language' : 'this book\'s language ($language)'} '
             "yet. Add it in the phone's settings (Languages, then Speech).",
         _ => 'Speaking stopped (the recogniser said $code). Try again.',

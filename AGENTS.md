@@ -3,6 +3,20 @@
 Instructions for coding agents (Codex, Cursor, Gemini CLI, Copilot, Claude Code and
 others) working in this repository. `CLAUDE.md` and `GEMINI.md` point here.
 
+## What Anagnost is
+
+An app of its own, made from TomeVoice and centred on articles: saved from links, pasted pages, X
+threads and Instapaper, summarised and tagged on the phone, read aloud, and kept in an anthology.
+TomeVoice's changes are still merged in, so keep ours apart from its code where that costs nothing.
+
+- Where a reader sees the app's name it is Anagnost. After merging TomeVoice, run
+  `python tools/brand/our_name.py`; it says what must go on saying TomeVoice, and why.
+- The app id, `app.tomevoice.followup`, never changes: every library is filed under it.
+- `lib/our_app.dart` says where updates and the source are. Nothing of ours goes to TomeVoice's
+  issues or releases.
+
+What follows was written for TomeVoice and holds for both, but for the name.
+
 ## What TomeVoice is
 
 **The best book reading app for Android** (that is how the project describes itself, on

@@ -243,7 +243,7 @@ List<String> voiceLogSummary(List<VoiceEvent> events) {
 /// summary, then every event, oldest first.
 String voiceLogText(List<VoiceEvent> events, {required List<String> header}) {
   final b = StringBuffer()
-    ..writeln('TomeVoice voice log')
+    ..writeln('Anagnost voice log')
     ..writeln("It never holds a book's words or title: a sentence is its length and alphabet.")
     ..writeln();
   for (final h in header) {

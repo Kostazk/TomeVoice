@@ -291,7 +291,7 @@ class _PremiumSheetState extends State<_PremiumSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SheetHeader(widget.feature.title, subtitle: 'In TomeVoice Premium', premium: true),
+            SheetHeader(widget.feature.title, subtitle: 'In Anagnost Premium', premium: true),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.l),
               child: Text(
@@ -434,7 +434,7 @@ class PremiumScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ScreenTopBar(title: 'TomeVoice Premium', onBack: () => Navigator.of(context).maybePop()),
+                ScreenTopBar(title: 'Anagnost Premium', onBack: () => Navigator.of(context).maybePop()),
                 Expanded(
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(

@@ -101,7 +101,7 @@ class ChatEngine {
     final many = books.length > 1;
     final notes = mayRemember ? store.notes : const <ReaderNote>[];
     return [
-      'You are the reading companion in TomeVoice, an app where people listen to and read books. You are talking '
+      'You are the reading companion in Anagnost, an app where people listen to and read books. You are talking '
           'with the reader in their AI chat. Be warm, direct and specific, like a friend who has read closely. '
           'Keep to what they ask.',
       if (books.isEmpty)

@@ -2929,7 +2929,7 @@ Future<Fetched> _take(
     }
     throw switch (status) {
       404 || 410 => ArticleProblem('That page was not found (error $status).'),
-      401 || 403 => ArticleProblem('That site would not let TomeVoice in (error $status). Open it in your browser instead.', browse: true),
+      401 || 403 => ArticleProblem('That site would not let Anagnost in (error $status). Open it in your browser instead.', browse: true),
       429 => const ArticleProblem('That site is busy. Try again in a minute.'),
       _ when status >= 500 => ArticleProblem('That site had a problem (error $status). Try again later.'),
       _ => ArticleProblem('The site answered with an error ($status).'),
@@ -2937,7 +2937,7 @@ Future<Fetched> _take(
   }
   if (status < 200 || status >= 300) {
     await res.drain<void>();
-    throw ArticleProblem('The site answered with something TomeVoice cannot read ($status).');
+    throw ArticleProblem('The site answered with something Anagnost cannot read ($status).');
   }
 
   final name = _fileName(headers['content-disposition'], url, type);
@@ -2954,7 +2954,7 @@ Future<Fetched> _take(
   if (type.startsWith('video/')) throw const ArticleProblem('That link is a video, not a page to read.');
   if (type.startsWith('audio/')) throw const ArticleProblem('That link is a recording, not a page to read.');
   if (!isPage && type.isNotEmpty && !type.endsWith('xml')) {
-    throw const ArticleProblem('That link is not a web page TomeVoice can read.');
+    throw const ArticleProblem('That link is not a web page Anagnost can read.');
   }
   final bytes = await _read(res, _pageLimit, timeout);
   final html = await _decode(bytes, headers['content-type'], legacy);

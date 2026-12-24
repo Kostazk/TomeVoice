@@ -12,7 +12,7 @@ import 'ui.dart';
 /// How a TXT book is cut into chapters, in a few words: its page's
 /// Chapters row says this.
 String textChaptersLabel(TextChapters rule) => switch (rule.kind) {
-      TextChapterKind.auto => 'Found by TomeVoice',
+      TextChapterKind.auto => 'Found by Anagnost',
       TextChapterKind.lines => rule.regex ? 'Lines matching ${rule.pattern}' : 'Lines starting with “${rule.pattern}”',
       TextChapterKind.words => 'Every ${_thousands(rule.words)} words',
     };
@@ -149,7 +149,7 @@ class _ChaptersSheetState extends State<_ChaptersSheet> {
                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.m, Gap.xl, 0),
                 child: Text(
                   switch (_kind) {
-                    TextChapterKind.auto => 'TomeVoice finds lines such as “Chapter 12” or “第12章”, '
+                    TextChapterKind.auto => 'Anagnost finds lines such as “Chapter 12” or “第12章”, '
                         'and cuts a long text with none into parts of about 4,000 words.',
                     TextChapterKind.lines => _regex
                         ? 'A chapter starts at each line the pattern matches. Capitals don’t matter.'
@@ -273,8 +273,8 @@ class _ChaptersSheetState extends State<_ChaptersSheet> {
     if (!p.ruled && !rule.isAuto) {
       return Text(
         rule.regex
-            ? 'No line matches this pattern. The book keeps the chapters TomeVoice found.'
-            : 'No line starts with that. The book keeps the chapters TomeVoice found.',
+            ? 'No line matches this pattern. The book keeps the chapters Anagnost found.'
+            : 'No line starts with that. The book keeps the chapters Anagnost found.',
         style: soft,
       );
     }

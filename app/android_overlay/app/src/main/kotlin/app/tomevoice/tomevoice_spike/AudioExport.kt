@@ -286,7 +286,7 @@ class AudioExport(private val app: Context, messenger: BinaryMessenger) {
             "publish" -> {
                 val path = call.argument<String>("path").orEmpty()
                 val name = call.argument<String>("name") ?: File(path).name
-                val folder = call.argument<String>("folder") ?: "TomeVoice"
+                val folder = call.argument<String>("folder") ?: "Anagnost"
                 val target = call.argument<String>("uri")
                 work.execute {
                     try {
@@ -371,7 +371,7 @@ class AudioExport(private val app: Context, messenger: BinaryMessenger) {
     private fun pick(name: String, result: MethodChannel.Result) {
         val a = activity
         if (a == null) {
-            result.error("PICK", "Open TomeVoice to choose where it goes", null)
+            result.error("PICK", "Open Anagnost to choose where it goes", null)
             return
         }
         val open = pickReply
@@ -1103,7 +1103,7 @@ class AudioExportService : Service() {
         notice(
             this,
             "Saving paused",
-            "Android lets it work six hours a day in the background. Open TomeVoice to go on.",
+            "Android lets it work six hours a day in the background. Open Anagnost to go on.",
             null,
             null,
         )

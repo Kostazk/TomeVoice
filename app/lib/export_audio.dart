@@ -270,7 +270,7 @@ PlaybackScheduler exportVoice({
 String safeFileName(String text) {
   final cleaned = text.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   final short = String.fromCharCodes(cleaned.runes.take(100)).trim().replaceAll(RegExp(r'[. ]+$'), '');
-  return short.isEmpty ? 'TomeVoice' : short;
+  return short.isEmpty ? 'Anagnost' : short;
 }
 
 /// A save stopped part way, by the reader or by a book read aloud.

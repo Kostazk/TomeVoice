@@ -152,7 +152,7 @@ object Widgets {
             out.add(
                 when_ to Book(
                     id = id,
-                    title = b.optString("title", "TomeVoice"),
+                    title = b.optString("title", "Anagnost"),
                     where = b.optString("where"),
                     progress = b.optDouble("progress", 0.0),
                     cover = cover,
@@ -630,7 +630,7 @@ open class PlayerWidget : BaseWidget() {
         val look = Widgets.Look(ctx, book?.tint ?: 0, book?.accents)
         val (bmp, c) = canvas(w, h, u, look)
         if (book == null) {
-            text(c, "Add a book to TomeVoice", 16f, h / 2 + 4, 13f, look.figtree, look.ink, w - 32)
+            text(c, "Add a book to Anagnost", 16f, h / 2 + 4, 13f, look.figtree, look.ink, w - 32)
             return bmp
         }
         val pct = "${(book.progress * 100).roundToInt()}%"

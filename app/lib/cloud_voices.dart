@@ -651,7 +651,7 @@ class CloudVoices extends ChangeNotifier {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final req = await client.openUrl(method, uri);
-      req.headers.set(HttpHeaders.userAgentHeader, 'TomeVoice');
+      req.headers.set(HttpHeaders.userAgentHeader, 'Anagnost');
       headers.forEach(req.headers.set);
       if (json != null) {
         req.headers.contentType = ContentType.json;

@@ -93,8 +93,8 @@ class _AiScreenState extends State<AiScreen> {
                     _para(
                       context,
                       keys.isEmpty
-                          ? 'TomeVoice talks to the AI with your own keys, straight from this phone to the '
-                              'provider: there is no TomeVoice server. Nothing from your books is sent until '
+                          ? 'Anagnost talks to the AI with your own keys, straight from this phone to the '
+                              'provider: there is no Anagnost server. Nothing from your books is sent until '
                               'you add a key.'
                           : 'Your keys, straight from this phone to each provider. When one has used up its '
                               'quota it rests. A memory is built with its first key only, unless you let the '
@@ -404,7 +404,7 @@ class _TalkSettingsState extends State<_TalkSettings> {
             title: 'What the AI already knows of the book',
             subtitle: _p.aiOwnKnowledge
                 ? 'On: it may add what it knows from elsewhere, and says so. It can spoil a well-known book.'
-                : 'Off: it keeps to what TomeVoice gives it, so a well-known book is not spoiled from memory.',
+                : 'Off: it keeps to what Anagnost gives it, so a well-known book is not spoiled from memory.',
             value: _p.aiOwnKnowledge,
             onChanged: (v) => _set((p) => p.aiOwnKnowledge = v),
           ),
@@ -424,7 +424,7 @@ class _TalkSettingsState extends State<_TalkSettings> {
             onChanged: (v) => _set((p) => p.aiAutoNew = v),
           ),
           SwitchRow(
-            title: 'Also with TomeVoice closed',
+            title: 'Also with Anagnost closed',
             subtitle: 'Every hour or so, the memories you began go on, never with the battery low',
             value: _p.aiBackground,
             onChanged: (v) => _background((p) => p.aiBackground = v),
@@ -658,7 +658,7 @@ class _KeySheetState extends State<KeySheet> {
     if (k == null) return;
     final sure = await confirm(context,
         title: 'Remove this key?',
-        body: 'TomeVoice forgets this key. The memories and chats made with it stay. '
+        body: 'Anagnost forgets this key. The memories and chats made with it stay. '
             'The key still works at the provider: delete it there if you want it gone for good.',
         action: 'Remove');
     if (!sure) return;

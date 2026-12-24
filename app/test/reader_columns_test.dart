@@ -60,7 +60,7 @@ void main() {
   testWidgets('a text PDF: Columns is under the Read settings, and the choice made reads it again', (tester) async {
     final asked = <PdfColumns>[];
     await openRead(tester, controller(columns: PdfColumns.auto, onColumns: (to) async => asked.add(to)));
-    final row = find.text('Found by TomeVoice');
+    final row = find.text('Found by Anagnost');
     expect(row, findsOneWidget, reason: 'said as its page says it');
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
@@ -96,11 +96,11 @@ void main() {
     // A scan's text is OCR's: the reader passes no columns for it.
     await openRead(tester, controller(onColumns: (_) async {}));
     expect(find.text('Show the real pages'), findsOneWidget);
-    expect(find.text('Found by TomeVoice'), findsNothing);
+    expect(find.text('Found by Anagnost'), findsNothing);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     // Columns known, but nothing to read it again with.
     await openRead(tester, controller(columns: PdfColumns.auto));
-    expect(find.text('Found by TomeVoice'), findsNothing);
+    expect(find.text('Found by Anagnost'), findsNothing);
   });
 }

@@ -978,7 +978,7 @@ class _ComicVoice {
       builder: (context) => AlertDialog(
         title: const Text('Read this comic aloud?'),
         content: Text(
-          'TomeVoice reads the words on each page here on the phone (OCR), as the voice comes to it. '
+          'Anagnost reads the words on each page here on the phone (OCR), as the voice comes to it. '
           'It needs the ${lang.name} text data first: $mb MB, downloaded once.',
         ),
         actions: [
@@ -1212,7 +1212,7 @@ class _ComicVoice {
     unawaited(_svc.session(
       active: true,
       owner: this,
-      title: secret ? 'TomeVoice' : _entry.title,
+      title: secret ? 'Anagnost' : _entry.title,
       subtitle: secret ? '' : 'Page ${p + 1}',
       playing: _player?.state.value != PlayState.paused,
       cover: secret ? null : _entry.shownCover,

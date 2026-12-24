@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'our_app.dart';
 import 'speech_service.dart';
 
 /// A release newer than the one installed.
@@ -47,7 +48,7 @@ class AppUpdate {
 class AppUpdates {
   AppUpdates._();
 
-  static const releasesApi = 'https://api.github.com/repos/Sayandeep1013/TomeVoice/releases/latest';
+  static const releasesApi = 'https://api.github.com/repos/$repository/releases/latest';
   static const _every = Duration(hours: 6);
 
   /// How long Later keeps a release from being offered again.
@@ -135,12 +136,13 @@ class AppUpdates {
     try {
       final req = await client.getUrl(Uri.parse(releasesApi));
       req.headers
-        ..set(HttpHeaders.userAgentHeader, 'TomeVoice')
+        ..set(HttpHeaders.userAgentHeader, 'Anagnost')
         ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
       final res = await req.close().timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         await res.drain<void>();
-        return null;
+        // None published yet is an answer too: this is the latest.
+        return res.statusCode == 404 ? const {} : null;
       }
       final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
       // TomeVoice-1.0.0.apk for 64-bit phones, TomeVoice-1.0.0-32bit.apk
@@ -172,8 +174,8 @@ class AppUpdates {
     if (compareVersions(tag, installed) <= 0) return null;
     return AppUpdate(
       version: tag,
-      url: latest['url'] as String? ?? 'https://github.com/Sayandeep1013/TomeVoice/releases/latest',
-      title: latest['title'] as String? ?? 'TomeVoice $tag',
+      url: latest['url'] as String? ?? '$repositoryUrl/releases/latest',
+      title: latest['title'] as String? ?? 'Anagnost $tag',
       apk64: _ours(latest['apk64']),
       apk32: _ours(latest['apk32']),
       bytes64: (latest['bytes64'] as num?)?.toInt() ?? 0,
@@ -186,7 +188,7 @@ class AppUpdates {
 /// otherwise, so nothing else is ever offered for install.
 String? _ours(Object? url) =>
     url is String &&
-            url.startsWith('https://github.com/Sayandeep1013/TomeVoice/releases/download/') &&
+            url.startsWith('$repositoryUrl/releases/download/') &&
             // No "..": it would lead out of TomeVoice's releases once resolved.
             !url.contains('..') &&
             !url.contains('%')

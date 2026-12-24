@@ -161,7 +161,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
           title: const Text('More voices'),
           content: const Text(
             'These voices learned from recordings whose makers allow only non-commercial use, or did not '
-            'say. TomeVoice is free, and listening to your own books with them is personal use. Each '
+            'say. Anagnost is free, and listening to your own books with them is personal use. Each '
             "voice's licence stays shown with it: tap it for what its model card says.",
           ),
           actions: [
@@ -305,7 +305,7 @@ class _NeuralVoicesScreenState extends State<NeuralVoicesScreen> {
                       Text(
                         'Voices that sound like people, made on your phone with no internet once '
                         'downloaded. They use more battery than the phone\'s own voices. After a download '
-                        'TomeVoice tests whether this phone keeps up.',
+                        'Anagnost tests whether this phone keeps up.',
                         style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context))
                             .copyWith(height: 1.45),
                       ),
@@ -966,7 +966,7 @@ Future<bool?> _costsAnswer(BuildContext context, {required String title, int? si
                 else if (pack?.kind != NeuralKind.supertonic && pack?.kind != NeuralKind.pocket)
                   'Up to a few hundred MB of memory while a voice is reading',
                 if (pack != null && pack.mustKeepUp)
-                  'Many phones cannot keep up with it. TomeVoice tests it after the download and offers it '
+                  'Many phones cannot keep up with it. Anagnost tests it after the download and offers it '
                       'for reading only if this phone keeps up'
                 else
                   'On older or slower phones the voice can fall behind, with pauses between sentences',

@@ -113,7 +113,7 @@ void main() {
       await tester.pumpAndSettle();
       final texts = await allTexts(tester);
       expect(texts, contains('Tell me about new versions'));
-      expect(texts, contains('Asks Google Play whether a newer TomeVoice is out, and updates it here'));
+      expect(texts, contains('Asks Google Play whether a newer Anagnost is out, and updates it here'));
       expect(texts.where((t) => t.contains('GitHub')), isEmpty);
       for (final kept in [
         'Sources',
@@ -122,7 +122,7 @@ void main() {
         'Download speed',
         'Reading rules',
         'Interview me',
-        'About TomeVoice',
+        'About Anagnost',
       ]) {
         expect(texts, contains(kept), reason: kept);
       }
@@ -165,7 +165,7 @@ void main() {
   });
 
   test('a problem report: GitHub in the GitHub build, an email in the Play one', () {
-    const report = (title: 'Problem in TomeVoice 2.2.0', body: 'Line one\nA & B + C');
+    const report = (title: 'Problem in Anagnost 2.2.0', body: 'Line one\nA & B + C');
     final link = reportLink(report);
     if (playBuild) {
       expect(link.scheme, 'mailto');

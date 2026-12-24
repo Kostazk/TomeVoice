@@ -32,13 +32,13 @@ Future<void> offerUpdate(BuildContext context, AppUpdate update, {Directory? roo
     context: context,
     animationStyle: sheetMotion(context),
     builder: (ctx) => AlertDialog(
-      title: Text(root == null ? 'TomeVoice ${update.version}' : 'New version available'),
+      title: Text(root == null ? 'Anagnost ${update.version}' : 'New version available'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${root == null ? '' : 'TomeVoice ${update.version} is ready. '}'
+            '${root == null ? '' : 'Anagnost ${update.version} is ready. '}'
             '${size == null ? 'Download' : 'A $size MB download'}, then Android asks you to confirm the update. '
             'Your library and settings stay as they are.',
           ),
@@ -113,7 +113,7 @@ Future<void> offerUpdate(BuildContext context, AppUpdate update, {Directory? roo
   String? file;
   String? failed;
   try {
-    file = await _download(apk, 'TomeVoice-${update.version}.apk', progress, stop.future);
+    file = await _download(apk, 'Anagnost-${update.version}.apk', progress, stop.future);
   } on Object {
     failed = cancelled ? null : 'The download did not finish. Check the internet connection and try again.';
   }
@@ -134,7 +134,7 @@ Future<void> _install(BuildContext context, String path) async {
   final r = await _svc.installApk(path);
   if (!context.mounted) return;
   if (r == 'notOurs') {
-    showSnack(context, 'That download was not a TomeVoice update, so it was not installed.', long: true);
+    showSnack(context, 'That download was not an Anagnost update, so it was not installed.', long: true);
     return;
   }
   if (r != 'permission') return;
@@ -144,7 +144,7 @@ Future<void> _install(BuildContext context, String path) async {
     builder: (ctx) => AlertDialog(
       title: const Text('One step for Android'),
       content: const Text(
-        'Android opened a setting: turn on "Allow from this source" for TomeVoice, '
+        'Android opened a setting: turn on "Allow from this source" for Anagnost, '
         'come back, and tap Install.',
       ),
       actions: [
@@ -183,7 +183,7 @@ Future<String> _download(String url, String name, ValueNotifier<double?> progres
   IOSink? sink;
   try {
     final req = await client.getUrl(Uri.parse(url));
-    req.headers.set(HttpHeaders.userAgentHeader, 'TomeVoice');
+    req.headers.set(HttpHeaders.userAgentHeader, 'Anagnost');
     final res = await req.close().timeout(const Duration(seconds: 30));
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
     final total = res.contentLength;
@@ -234,7 +234,7 @@ Future<void> offerPlayUpdate(BuildContext context, PlayUpdateInfo info, {Directo
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'A newer TomeVoice is on Google Play. '
+            'A newer Anagnost is on Google Play. '
             '${size == null ? 'It downloads' : 'The $size MB download runs'} in the background while you read, '
             'then a restart puts it in. Your library and settings stay as they are.',
           ),

@@ -32,7 +32,7 @@ String handOffMarkdown(
   try {
     final at = line ?? 1 << 30;
     final b = StringBuffer('# $title${author.isEmpty ? '' : ' — $author'}\n\n');
-    b.writeln('A reader\'s companion notes, made by TomeVoice from the book itself.'
+    b.writeln('A reader\'s companion notes, made by Anagnost from the book itself.'
         '${line == null ? '' : ' They go only as far as chapter ${line + 1}: please do not reveal anything after it.'}'
         '${here == null ? '' : ' The reader is at chapter ${here + 1}.'}');
     b.writeln();
@@ -149,7 +149,7 @@ Future<void> showHandOff(
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.m),
             child: Text(
-              'The book as TomeVoice remembers it, in one page: the story so far, who matters, what is unanswered, '
+              'The book as Anagnost remembers it, in one page: the story so far, who matters, what is unanswered, '
               'your theories and journal${line == null ? '' : ', up to chapter ${line + 1}'}. Paste it into any chat.',
               style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(ctx)).copyWith(height: 1.4),
             ),

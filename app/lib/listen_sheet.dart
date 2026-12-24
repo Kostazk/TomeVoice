@@ -1593,7 +1593,7 @@ class _OwnFontRowState extends State<OwnFontRow> {
       unawaited(File(picked.path).parent.delete(recursive: true).then((_) {}, onError: (_) {}));
       if (!mounted) return;
       if (file == null) {
-        showSnack(context, 'That is not a font TomeVoice can use. Pick a .ttf or .otf file.');
+        showSnack(context, 'That is not a font Anagnost can use. Pick a .ttf or .otf file.');
         return;
       }
       final before = _prefs.ownFont;

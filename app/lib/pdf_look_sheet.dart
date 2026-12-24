@@ -530,7 +530,7 @@ class _MarginsPainter extends CustomPainter {
 /// How a PDF's columns are read, in a few words: its page's Columns row
 /// says this.
 String pdfColumnsLabel(PdfColumns c) => switch (c) {
-      PdfColumns.auto => 'Found by TomeVoice',
+      PdfColumns.auto => 'Found by Anagnost',
       PdfColumns.one => 'One column, read straight across',
       PdfColumns.two => 'Two columns, left then right',
     };
@@ -574,7 +574,7 @@ class _ColumnsSheetState extends State<_ColumnsSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.l),
               child: Text(
-                'How lines set side by side on its pages are read aloud. TomeVoice finds two columns where a page '
+                'How lines set side by side on its pages are read aloud. Anagnost finds two columns where a page '
                 'plainly has them; you can say instead.',
                 style: body,
               ),

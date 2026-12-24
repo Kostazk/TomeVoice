@@ -230,7 +230,7 @@ class KosyncClient {
       : base = base.path.endsWith('/') ? base : base.replace(path: '${base.path}/') {
     _http
       ..connectionTimeout = const Duration(seconds: 20)
-      ..userAgent = 'TomeVoice (kosync)';
+      ..userAgent = 'Anagnost (kosync)';
   }
 
   final Uri base;
@@ -321,7 +321,7 @@ class KosyncClient {
 }
 
 /// What TomeVoice calls itself to KOReader ("Sync to 42% from TomeVoice?").
-const kosyncDevice = 'TomeVoice';
+const kosyncDevice = 'Anagnost';
 
 /// Sync [books]' places with the KOReader sync server at [url]: a place
 /// sent from another device, newer than this phone's, is moved to; this

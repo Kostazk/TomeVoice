@@ -4772,7 +4772,7 @@ String _ext(String path) {
 Book specimenBook() => ingestString(
       'The quick brown fox jumps over the lazy dog. '
       'Pack my box with five dozen liquor jugs.\n\n'
-      'TomeVoice reads a document you already own, on the device, with '
+      'Anagnost reads a document you already own, on the device, with '
       'control over the voice that a normal reader does not give you. '
       'Word gap, comma pauses, sentence pauses, and speed all land on '
       'the audio you hear.\n\n'

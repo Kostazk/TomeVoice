@@ -28,7 +28,7 @@ Future<List<String>> voiceLogHeader() async {
   final d = await svc.phoneDetails(engine: engine);
   final bits = d['is64'] == null ? '' : (d['is64'] == true ? '64-bit app' : '32-bit app');
   return [
-    'App: TomeVoice $version${bits.isEmpty ? '' : ' ($bits)'}',
+    'App: Anagnost $version${bits.isEmpty ? '' : ' ($bits)'}',
     if (device != null)
       'Phone: ${deviceName(device)}, Android ${device.android}${device.sdk > 0 ? ' (API ${device.sdk})' : ''}',
     [
@@ -67,7 +67,7 @@ class VoiceLogSheet extends StatelessWidget {
   Widget build(BuildContext context) => NoteLogSheet(
         log: VoiceLog.instance,
         title: 'Voice log',
-        intro: 'For a voice that lags, stops or goes wrong. While it is on, TomeVoice notes how long '
+        intro: 'For a voice that lags, stops or goes wrong. While it is on, Anagnost notes how long '
             'the voice takes to start, whether this phone keeps up at each speed, every gap and '
             "every error, with this phone and voice. Never a book's words or title. Read as you "
             'normally do, then share the file with whoever is helping. It does not slow reading down.',

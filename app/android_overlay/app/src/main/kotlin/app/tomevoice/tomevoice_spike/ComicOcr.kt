@@ -135,7 +135,7 @@ object ComicOcr {
             whole?.recycle()
         }
         android.util.Log.i(
-            "TomeVoice",
+            "Anagnost",
             "comic OCR: ${w}x$h page, ${lines.size} lines in ${android.os.SystemClock.elapsedRealtime() - started} ms",
         )
         return mapOf("width" to w, "height" to h, "lines" to lines)

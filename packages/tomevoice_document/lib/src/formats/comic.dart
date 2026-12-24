@@ -139,7 +139,7 @@ ComicIndex indexComic(ComicBytes src) {
     case ComicContainer.rar:
     case ComicContainer.sevenZip:
       throw const UnsupportedDocumentException(
-        'This comic is packed with RAR or 7-Zip. Import it from the phone\'s files: TomeVoice unpacks it then.',
+        'This comic is packed with RAR or 7-Zip. Import it from the phone\'s files: Anagnost unpacks it then.',
       );
     case null:
       throw const UnsupportedDocumentException('This is not a comic book archive (CBZ, CBR or CBT).');
@@ -430,7 +430,7 @@ Uint8List readComicEntry(ComicBytes src, ComicEntry entry) {
   final raw = src.read(comicDataOffset(src, entry), entry.packedSize);
   if (raw.length < entry.packedSize) throw ParseException('${entry.name} is cut short in this comic.');
   if (entry.method == 0) return raw;
-  if (entry.method != 8) throw ParseException('${entry.name} is packed in a way TomeVoice cannot unpack.');
+  if (entry.method != 8) throw ParseException('${entry.name} is packed in a way Anagnost cannot unpack.');
   final out = ZLibDecoder(raw: true).convert(raw);
   return out is Uint8List ? out : Uint8List.fromList(out);
 }

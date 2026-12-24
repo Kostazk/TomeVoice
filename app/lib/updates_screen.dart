@@ -294,7 +294,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> with WidgetsBindingObserv
                         Icon(Icons.notifications_none_rounded, size: 18, color: Skin.inkFaintOn(context)),
                         const SizedBox(width: Gap.m),
                         Expanded(
-                          child: Text('Be told when new chapters arrive, with TomeVoice closed.',
+                          child: Text('Be told when new chapters arrive, with Anagnost closed.',
                               style: Skin.label(context, size: 13.5)),
                         ),
                         TextButton(

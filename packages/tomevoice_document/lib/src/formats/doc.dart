@@ -57,7 +57,7 @@ Book parseDoc(Uint8List bytes, {required String id, String? filename}) {
 UnsupportedDocumentException _notWord(_Cfb cfb) {
   if (cfb.stream('Workbook') != null || cfb.stream('Book') != null) {
     return const UnsupportedDocumentException(
-      'This is an Excel spreadsheet, not a Word document. TomeVoice reads books and documents.',
+      'This is an Excel spreadsheet, not a Word document. Anagnost reads books and documents.',
     );
   }
   if (cfb.stream('PowerPoint Document') != null) {
@@ -72,7 +72,7 @@ UnsupportedDocumentException _notWord(_Cfb cfb) {
     );
   }
   return const UnsupportedDocumentException(
-    'This file is not a Word document: it has no text TomeVoice can read.',
+    'This file is not a Word document: it has no text Anagnost can read.',
   );
 }
 
@@ -236,7 +236,7 @@ class _WordDoc {
     }
     if (older.contains(ident) || nFib < 0xC0) {
       throw const UnsupportedDocumentException(
-        'This .doc is from Word 95 or older, which TomeVoice cannot read. '
+        'This .doc is from Word 95 or older, which Anagnost cannot read. '
         'Open it in Word or LibreOffice, save it as .docx and import that.',
       );
     }

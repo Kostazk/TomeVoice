@@ -230,7 +230,7 @@ class LocalArticleModel extends ChangeNotifier {
 /// over it, or closed it for its memory. Not the article's doing, which can
 /// be read again (see ArticleMetadataJobs).
 class LocalModelGone implements Exception {
-  const LocalModelGone([this.message = 'The phone stopped the model before it had finished. Try again with TomeVoice open.']);
+  const LocalModelGone([this.message = 'The phone stopped the model before it had finished. Try again with Anagnost open.']);
   final String message;
 
   @override

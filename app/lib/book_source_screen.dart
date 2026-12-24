@@ -34,7 +34,7 @@ Future<void> openSourceResult(BuildContext context, LibraryStore store, PluginIn
   }
   if (!context.mounted) return;
   if (books && playBuild) {
-    showSnack(context, 'This source offers book files, which this version of TomeVoice does not open.');
+    showSnack(context, 'This source offers book files, which this version of Anagnost does not open.');
     return;
   }
   await Navigator.of(context).push(MaterialPageRoute<void>(

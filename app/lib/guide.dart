@@ -27,7 +27,7 @@ Future<void> showAiGuide(BuildContext context) => Navigator.of(context).push(Mat
 /// arrives: its title is a live heading, and the steps through it are
 /// buttons with names.
 class GuideScreen extends StatefulWidget {
-  const GuideScreen({super.key, this.cards = _cards, this.heading = 'TomeVoice', this.finish = 'Start reading'});
+  const GuideScreen({super.key, this.cards = _cards, this.heading = 'Anagnost', this.finish = 'Start reading'});
 
   /// The cards, in order.
   final List<GuideCard> cards;
@@ -64,7 +64,7 @@ const _cards = <GuideCard>[
     [
       (Icons.add_rounded, 'Add books, at the top of the library: books on this phone, or a link.'),
       (Icons.local_library_outlined, 'Browse > Catalogues, in the menu: free classics to download.'),
-      (Icons.headphones_rounded, "Audiobooks you already have (MP3, M4B, M4A, OPUS) play in TomeVoice's own player, with their chapters."),
+      (Icons.headphones_rounded, "Audiobooks you already have (MP3, M4B, M4A, OPUS) play in Anagnost's own player, with their chapters."),
       if (playBuild)
         (Icons.travel_explore_rounded, 'Browse, in the menu: web novels, from the source lists you add.')
       else
@@ -270,7 +270,7 @@ const aiGuideCards = <GuideCard>[
   GuideCard(
     Icons.key_rounded,
     'Your own AI',
-    'TomeVoice talks to an AI with your own key, straight from this phone. There is no TomeVoice server.',
+    'Anagnost talks to an AI with your own key, straight from this phone. There is no Anagnost server.',
     [
       (Icons.add_rounded, 'Add a key in AI settings, the gear in AI chat: Google Gemini, OpenRouter, Groq, Inception, OpenAI, AgentRouter, 100milionseek or any service like them. Free tiers work.'),
       (Icons.sync_rounded, 'Add as many keys as you like. When one has used its quota it rests. A build uses only its first key unless '
@@ -284,7 +284,7 @@ const aiGuideCards = <GuideCard>[
     'The AI reads a book once, chapter by chapter, and keeps notes: who is who, what happened, and where.',
     [
       (Icons.menu_book_rounded, "On a book's page, open Memory and press Build memory."),
-      (Icons.schedule_rounded, 'A long book takes hours on a free key. It goes on in the background, and with TomeVoice closed if you allow it in AI settings.'),
+      (Icons.schedule_rounded, 'A long book takes hours on a free key. It goes on in the background, and with Anagnost closed if you allow it in AI settings.'),
       (Icons.download_rounded, 'A web novel fetches its missing chapters first. Once the memory has read them, Free up space deletes those chapter files; the memory itself stays.'),
     ],
   ),
