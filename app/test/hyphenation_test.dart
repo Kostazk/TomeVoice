@@ -298,7 +298,8 @@ void main() {
       Rect boxOf(int o) => render.getBoxesForSelection(TextSelection(baseOffset: o, extentOffset: o + 1)).first.toRect();
       await tester.tapAt(render.localToGlobal(boxOf(at + 1).center));
       await tester.pumpAndSettle();
-      expect((tapped, page), (['https://example.org/'], 0));
+      expect(tapped, ['https://example.org/']);
+      expect(page, 0);
       await tester.tapAt(render.localToGlobal(boxOf(set.length - 2).center));
       await tester.pumpAndSettle();
       expect((tapped.length, page), (1, 1), reason: 'the page has the tap');

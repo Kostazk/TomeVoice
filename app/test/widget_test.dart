@@ -1860,6 +1860,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Dyslexia'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dyslexia'));
       await tester.pumpAndSettle();
       expect(ListeningPrefs.memory.settings.wordGapMs, 150);
