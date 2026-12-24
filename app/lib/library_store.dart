@@ -2004,6 +2004,17 @@ class LibraryStore {
     );
   }
 
+  /// Article [id]'s text is another now: the names written for the parts of
+  /// the one before go. Whether there were any.
+  Future<bool> dropArticleParts(String id) async {
+    _refuseWhileHeld();
+    final file = File('${bookDir(id)}/$_partsName');
+    if (!await file.exists()) return false;
+    await file.delete();
+    _forgetLayout(id);
+    return true;
+  }
+
   /// Whether article [id] has names for its parts, in use or waiting.
   bool hasArticleParts(String id) => _partsKept(bookDir(id)) != null;
 

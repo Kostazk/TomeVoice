@@ -677,12 +677,16 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await changeCover(context, _store, _entry);
                   case 'rename':
                     await renameBook(context, _store, _entry);
-                  case 'replace':
+                  case 'replace' || 'again':
                     final nav = Navigator.of(context);
+                    final address = _address == null ? null : Uri.tryParse(_address!);
+                    if (v == 'again' && address == null) break;
                     _replacing = true;
                     LibraryEntry? fresh;
                     try {
-                      fresh = await askReplaceBookFile(context, _store, _entry);
+                      fresh = v == 'again'
+                          ? await getArticleAgain(context, _store, _entry, address!)
+                          : await askReplaceBookFile(context, _store, _entry);
                     } finally {
                       // Replaced, this page is going: it stays out of the way
                       // until it has (a check of the library still under way
@@ -723,6 +727,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               },
               itemBuilder: (_) => [
                 if (_address != null) const PopupMenuItem(value: 'original', child: Text('Open the original')),
+                if (_article && _address != null && !_store.isPasted(_entry))
+                  const PopupMenuItem(value: 'again', child: Text('Get it again from the site')),
                 if (_layout?.isEmpty == false && !_comic) const PopupMenuItem(value: 'passage', child: Text('Find a passage')),
                 if (_layout?.isEmpty == false && !_entry.scan && !_comic)
                   const PopupMenuItem(value: 'audio', child: Text('Save as audio…')),

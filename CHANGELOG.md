@@ -32,7 +32,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Links, videos and captions in articles.** Words that were a link still are: tap them to open the
   page, or to save it to read here. A video in an article from YouTube, Vimeo and the like has its
   picture in its place, or a line that says what it is; a tap plays it where it is. The words under
-  a picture are set small and no longer read out.
+  a picture are set small and no longer read out. An article saved before this has them once you
+  choose Get it again from the site in its menu; your place and notes stay.
 
 - **Pasting a page.** Copy a whole page with Select all and paste it: its article is found, with its
   headline for a title and its headings, links and pictures, and the menus, comments and other

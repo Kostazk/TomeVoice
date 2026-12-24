@@ -155,6 +155,25 @@ Future<SharedOutcome> readKept(
   return run;
 }
 
+/// Article [old] asked for again at [link] and, once it has been shown and
+/// said yes to ([preview]), put in its place under the same name: the site may
+/// say more now, or this reader take more of it than it did.
+Future<SharedOutcome> readAgain(
+  LibraryStore store,
+  LibraryEntry old,
+  Uri link, {
+  CharsetDecoder? legacy,
+  ArticlePreview? preview,
+  ArticleBrowser? browser,
+  bool downloadImages = false,
+  Future<bool> Function()? mayDownloadImages,
+}) {
+  final run = _queue.then((_) => _readLink(store, link, renew: old, legacy: legacy ?? _platformCharset, preview: preview,
+      browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
+  _queue = run.then<void>((_) {}, onError: (Object _) {});
+  return run;
+}
+
 Future<SharedOutcome> _read(
   LibraryStore store,
   String raw, {
@@ -358,10 +377,13 @@ Future<SharedOutcome> _readLink(
   ArticlePreview? preview,
   ArticleBrowser? browser,
   Future<String?> Function()? copy,
+  LibraryEntry? renew,
   required bool downloadImages,
   Future<bool> Function()? mayDownloadImages,
 }) async {
-  final known = await _known(store, articleIdOf(link));
+  // One asked for again is known, under this address or another of its own.
+  Future<LibraryEntry?> held(Uri url) async => renew == null ? await _known(store, articleIdOf(url)) : null;
+  final known = await held(link);
   if (known != null) return SharedBook(known, existing: true);
   Article? article;
   String? problem;
@@ -369,11 +391,12 @@ Future<SharedOutcome> _readLink(
   try {
     final got = await fetchLink(link, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
     if (got case FetchedFile(:final path, :final name, :final mime)) {
+      if (renew != null) throw const ArticleProblem('That address leads to a file now, not to an article.');
       return SharedFile(PickedFile(path: path, name: name, mime: mime));
     }
     final page = got as FetchedPage;
     address = cleanUrl(page.url);
-    final again = await _known(store, articleIdOf(address));
+    final again = await held(address);
     if (again != null) return SharedBook(again, existing: true);
     article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
   } on ArticleProblem catch (e) {
@@ -394,7 +417,7 @@ Future<SharedOutcome> _readLink(
   for (;;) {
     final found = article;
     if (found != null) {
-      final again = await _known(store, articleIdOf(found.url));
+      final again = await held(found.url);
       if (again != null) return SharedBook(again, existing: true);
     }
     if (preview == null) break;
@@ -422,7 +445,7 @@ Future<SharedOutcome> _readLink(
   final file = await articleFile(accepted, download: fetch);
   final date = accepted.published;
   var entry = await store.importMade(
-    id: articleIdOf(url),
+    id: renew?.id ?? articleIdOf(url),
     name: '$title.${file.extension}',
     bytes: file.bytes,
     category: await articleShelf(store),
