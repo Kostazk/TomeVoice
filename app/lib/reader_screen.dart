@@ -12,6 +12,7 @@ import 'package:flutter/services.dart'
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'academic.dart' show bookWords;
 import 'ai/ai_keys.dart';
 import 'ai/memory/memory_db.dart';
 import 'ai/memory/memory_service.dart';
@@ -23,6 +24,7 @@ import 'ai/talk/talk_engine.dart' show previouslyQuestion, spokenAnswer, spokenP
 import 'ai/talk/talk_sheet.dart';
 import 'audiobook_screen.dart';
 import 'article_headings.dart';
+import 'article_overview.dart';
 import 'auto_scroll.dart';
 import 'book_actions.dart' show openOriginal;
 import 'book_tint.dart';
@@ -38,6 +40,7 @@ import 'highlights.dart';
 import 'hyphenation.dart';
 import 'interview.dart';
 import 'journal.dart' show JournalEntry, JournalStamp, JournalStore, journalQuestionsOf;
+import 'finish_sound.dart';
 import 'finished_sheet.dart';
 import 'journal_page.dart';
 import 'library_store.dart';
@@ -49,6 +52,7 @@ import 'novel_move.dart' show chapterNumberOf;
 import 'neural_voices.dart';
 import 'ocr_sheet.dart' show askForOcr;
 import 'now_playing.dart';
+import 'overview_shape.dart';
 import 'own_fonts.dart';
 import 'page_light.dart';
 import 'page_style.dart';
@@ -751,6 +755,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     BackgroundReading.current.addListener(_voiceMoved);
     _player.word.addListener(_onWord);
     _cursor.addListener(_chapterEnd);
+    _cursor.addListener(_placeOnOverview);
     MarkStore.instance.changes.addListener(_onMarks);
     _onMarks();
     _positions.itemPositions.addListener(_onPositions);
@@ -904,6 +909,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   @override
   void finishedBook() {
     if (!mounted) return;
+    _soundTheEnd(heard: true);
     final hidden = (widget.store?.isSecret(_book.id) ?? false) && !LibraryStore.secretOpen.value;
     final life = WidgetsBinding.instance.lifecycleState;
     if (hidden || (life != null && life != AppLifecycleState.resumed)) {
@@ -911,6 +917,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       return;
     }
     unawaited(_finished());
+  }
+
+  /// The end, in a few quiet notes; not for someone falling asleep to it.
+  void _soundTheEnd({required bool heard}) {
+    if (!_prefs.finishSound || (heard && _reader.sleep != SleepChoice.off)) return;
+    unawaited(_svc.chime(finishSound, finishSoundRate, heard: heard));
   }
 
   Future<void> _finished() async {
@@ -1305,6 +1317,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _catalog.removeListener(_onCatalog);
     _player.word.removeListener(_onWord);
     _cursor.removeListener(_chapterEnd);
+    _cursor.removeListener(_placeOnOverview);
     widget.layouts?.removeListener(_onLayouts);
     // The place saved and the time counted; the voice ended, or reading on
     // without the page.
@@ -1313,6 +1326,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _veiled.dispose();
     MarkStore.instance.changes.removeListener(_onMarks);
     _markedUnits.dispose();
+    _overviewPlace.dispose();
     _bookmarkedHere.dispose();
     _highlights.dispose();
     _chrome.dispose();
@@ -2544,6 +2558,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     _auto.stop();
     if (!mounted) return;
     if (book) {
+      if (widget.onReachedEnd == null) _soundTheEnd(heard: false);
       _snack(widget.onReachedEnd == null
           ? 'End of the ${_article ? 'article' : 'book'}: auto-scroll stopped.'
           : 'End of the chapters here: auto-scroll stopped.');
@@ -3878,30 +3893,92 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         ),
       );
     });
+    final text = ValueListenableBuilder<bool>(
+      valueListenable: _playerExpanded,
+      builder: (context, expanded, list) => underBars
+          ? ValueListenableBuilder<bool>(
+              valueListenable: _scrollBars,
+              builder: (context, shown, list) => TweenAnimationBuilder<double>(
+                tween: Tween(end: shown ? 1 : 0),
+                duration: Motion.of(context, Motion.standard),
+                curve: Motion.out,
+                builder: (context, t, list) => faded(t, expanded, list!),
+                child: list,
+              ),
+              child: list,
+            )
+          : faded(0, expanded, list!),
+      child: list,
+    );
+    // A long article is seen whole at the edge instead (see
+    // article_overview.dart): its thumb's bubble had one chapter to name.
+    if (_overview case final shape?) {
+      return ArticleOverview(
+        shape: shape,
+        target: _overviewText,
+        place: _overviewPlace,
+        inks: (paper: _style.paperTop, ink: _style.ink, accent: look.accent),
+        headings: _headings,
+        headingAt: _headingAt,
+        onHeading: (h) {
+          _auto.stop();
+          _goOrLook(h.unit);
+        },
+        top: 8 + top,
+        bottom: 16 + foot,
+        onDrag: _onFastScroll,
+        child: text,
+      );
+    }
     return FastScroller(
       target: _fastText,
       top: 8 + top,
       bottom: 16 + foot,
       labelAt: (f) => _l.chapterTitle(_l.items[(f * (_l.items.length - 1)).round()].chapter),
       onDrag: _onFastScroll,
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _playerExpanded,
-        builder: (context, expanded, list) => underBars
-            ? ValueListenableBuilder<bool>(
-                valueListenable: _scrollBars,
-                builder: (context, shown, list) => TweenAnimationBuilder<double>(
-                  tween: Tween(end: shown ? 1 : 0),
-                  duration: Motion.of(context, Motion.standard),
-                  curve: Motion.out,
-                  builder: (context, t, list) => faded(t, expanded, list!),
-                  child: list,
-                ),
-                child: list,
-              )
-            : faded(0, expanded, list!),
-        child: list,
-      ),
+      child: text,
     );
+  }
+
+  /// Long enough to get lost in: a quarter of an hour's reading.
+  static const _overviewWords = 2500;
+
+  /// The shape of a long article, or of a paper in a PDF; null for a short
+  /// one, and for a book, which has its chapters.
+  OverviewShape? get _overview {
+    final words = _l.book.wordCount;
+    if (words < _overviewWords || widget.openContents != null) return null;
+    if (!_article && !(_book.source == SourceKind.pdf && words < bookWords)) return null;
+    if (!identical(_overviewOf, _l)) {
+      _overviewOf = _l;
+      final shape = _overviewShape = OverviewShape.of(_l);
+      _headingAt = [for (final h in _headings) shape.start(_l.unitItem[h.unit.clamp(0, _l.units.length - 1)])];
+      // Not while the page is being built.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _placeOnOverview();
+      });
+    }
+    return _overviewShape;
+  }
+
+  ReadingLayout? _overviewOf;
+  OverviewShape? _overviewShape;
+  List<double> _headingAt = const [];
+  late final _overviewText = _OverviewText(this);
+  final _overviewPlace = ValueNotifier<double>(0);
+
+  /// The place on the overview, as it moves.
+  void _placeOnOverview() {
+    final shape = _overviewShape;
+    if (shape == null || _l.isEmpty || !identical(_overviewOf, _l)) return;
+    final u = _cursor.value.clamp(0, _l.units.length - 1);
+    if (u == 0 || u == _l.units.length - 1) {
+      _overviewPlace.value = u == 0 ? 0 : 1;
+      return;
+    }
+    final i = _l.unitItem[u];
+    final item = _l.items[i];
+    _overviewPlace.value = shape.at(i, item.unitCount == 0 ? 0 : (u - item.firstUnit) / item.unitCount);
   }
 
   /// One item of the list: a method, not a new closure each build, so the
@@ -4006,6 +4083,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
 
     _saidFinished = true;
+    _soundTheEnd(heard: _listening);
     await put(_l.units.length - 1);
     if (!mounted) return;
     showSnack(context, 'Marked as finished.', actionLabel: 'Undo', onAction: () {
@@ -4395,6 +4473,52 @@ class _TextScrollTarget extends FastScrollTarget {
   @override
   void jumpTo(double fraction) {
     if (_s._scroll.isAttached) _s._scroll.jumpTo(index: (fraction * (_count - 1)).round());
+  }
+
+  @override
+  void addListener(VoidCallback listener) => _s._positions.itemPositions.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _s._positions.itemPositions.removeListener(listener);
+}
+
+/// The scrolling text for its overview: the part on the screen, and moving
+/// it, by how much text there is rather than by its items.
+class _OverviewText implements OverviewTarget {
+  _OverviewText(this._s);
+  final _ReaderScreenState _s;
+
+  OverviewShape get _shape => _s._overviewShape!;
+
+  @override
+  (double, double) get window {
+    ItemPosition? first, last;
+    for (final p in _s._positions.itemPositions.value) {
+      if (p.index >= _shape.length || p.itemTrailingEdge <= 0 || p.itemLeadingEdge >= 1) continue;
+      if (first == null || p.index < first.index) first = p;
+      if (last == null || p.index > last.index) last = p;
+    }
+    if (first == null || last == null) return (0, 0);
+    double at(ItemPosition p, double line) {
+      final tall = p.itemTrailingEdge - p.itemLeadingEdge;
+      return _shape.at(p.index, tall <= 0 ? 0 : (line - p.itemLeadingEdge) / tall);
+    }
+
+    return (at(first, 0), at(last, 1));
+  }
+
+  @override
+  bool get byHand => _s._fastText.byHand;
+
+  @override
+  void jumpTo(double top) {
+    if (!_s._scroll.isAttached) return;
+    final (from, to) = window;
+    final (:item, :within) = _shape.find(top);
+    // How far the item reaches above the screen, in screens: as much as its
+    // share of the text on the screen now.
+    final above = to <= from ? 0.0 : within * (_shape.end(item) - _shape.start(item)) / (to - from);
+    _s._scroll.jumpTo(index: item, alignment: -above);
   }
 
   @override

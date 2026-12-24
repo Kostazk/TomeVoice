@@ -29,6 +29,7 @@ class Article {
     this.webView = false,
     this.paywall = false,
     this.whole = false,
+    this.scholarly = false,
     this.about,
   });
 
@@ -54,6 +55,9 @@ class Article {
   /// article.
   final bool whole;
 
+  /// The page says it is a journal's article, a chapter or a thesis.
+  final bool scholarly;
+
   /// What there is to it, when that is more than its words.
   final String? about;
 
@@ -78,7 +82,7 @@ class Article {
   Article saying(String more) => Article(
         title: title, site: site, url: url, html: html, text: text, byline: byline, published: published,
         language: language, expectedWords: expectedWords, images: images, spare: spare, icons: icons,
-        webView: webView, paywall: paywall, whole: whole,
+        webView: webView, paywall: paywall, whole: whole, scholarly: scholarly,
         about: [if (about != null) about!, more].join('\n'),
       );
 
@@ -933,6 +937,7 @@ Article extractArticle(String page, {
     text: text,
     language: language,
     expectedWords: meta.wordCount,
+    scholarly: meta.scholarly,
     spare: leads.skip(1).toList(),
     webView: webView,
     paywall: (words < 500 && _paywall.hasMatch(pageText)) || (words < 2000 && _cutOff.hasMatch(pageText)),
@@ -2198,7 +2203,7 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
 /// meta tags, schema.org data) and, failing that, its body.
 class _Meta {
   _Meta._(this.title, this.byline, this.site, this.published, this.bylineNodes,
-      this.language, this.wordCount, this.articleBody, this.pictures);
+      this.language, this.wordCount, this.articleBody, this.pictures, this.scholarly);
 
   final String title;
   final String? byline;
@@ -2213,6 +2218,10 @@ class _Meta {
 
   /// The addresses of the pictures the page is shared with, the best first.
   final List<String> pictures;
+
+  /// It gives itself out as a paper: in the names library catalogues and
+  /// Google Scholar read, or schema.org's.
+  final bool scholarly;
 
   static _Meta read(HtmlNode doc, Uri url, String? fallbackTitle) {
     final metas = <String, String>{};
@@ -2326,9 +2335,15 @@ class _Meta {
         ])
           if (p != null && _clean(p).isNotEmpty) _clean(p),
       ],
+      _ldType(article) == 'scholarlyarticle' || _paperNames.any(metas.containsKey),
     );
   }
 }
+
+const _paperNames = {
+  'citation_journal_title', 'citation_doi', 'citation_issn', 'citation_conference_title',
+  'citation_dissertation_institution', 'citation_inbook_title', 'citation_arxiv_id', 'prism.publicationname',
+};
 
 const _articleTypes = {
   'article', 'newsarticle', 'blogposting', 'reportagenewsarticle', 'analysisnewsarticle', 'opinionnewsarticle',

@@ -705,6 +705,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     }
                   case 'move':
                     await moveBook(context, _store, _entry);
+                  case 'group':
+                    if (await changeGroup(context, _store, _entry)) await _refreshEntry();
                   case 'organise':
                     await editTagsAndSeries(context, _store, _entry);
                   case 'anthology':
@@ -759,6 +761,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 // A file's book only: a web novel's chapters are the site's.
                 if (!_entry.isWeb && !_comic && !_article && _entry.sourcePath.isNotEmpty)
                   const PopupMenuItem(value: 'replace', child: Text('Replace the file…')),
+                if ((ListeningPrefs.loaded ?? ListeningPrefs.memory).byProgress && !_entry.finished)
+                  const PopupMenuItem(value: 'group', child: Text('Change its group…')),
                 const PopupMenuItem(value: 'move', child: Text('Move to…')),
                 const PopupMenuItem(value: 'organise', child: Text('Tags and series…')),
                 if (_entry.finished || _entry.anthology)

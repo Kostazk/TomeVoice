@@ -14,6 +14,7 @@ import 'article.dart';
 import 'article_images.dart';
 import 'formed_text.dart';
 import 'found_via.dart';
+import 'library_groups.dart' show shortWords;
 import 'library_store.dart';
 import 'safe_file.dart';
 import 'sources/net.dart';
@@ -569,6 +570,9 @@ Future<SharedOutcome> _readLink(
     name: '$title.${file.extension}',
     bytes: file.bytes,
     category: await articleShelf(store),
+    // The posts of a journal's blog, and the notices of a paper that is not
+    // on its page, say they are one too.
+    paper: accepted.scholarly && accepted.words >= shortWords ? true : null,
     details: BookMetadata(
       title: title,
       authors: [if (accepted.byline != null) accepted.byline!],

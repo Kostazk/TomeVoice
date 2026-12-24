@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, listEquals, visible
 import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, MethodChannel, RootIsolateToken;
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'academic.dart' show readsAcademic;
 import 'audiobook.dart' show audiobookLayout;
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
 import 'djvu_scan.dart';
@@ -16,6 +17,7 @@ import 'found_via.dart';
 import 'comic_archive.dart';
 import 'index_file.dart';
 import 'journal.dart';
+import 'library_groups.dart' show SaveKind;
 import 'marks.dart';
 import 'narration.dart' show BookNarrationReader, epubHasNarration;
 import 'ocr.dart';
@@ -689,6 +691,34 @@ class LibraryStore {
   Future<void> setAnthology(Set<String> ids, bool on) => _change((entries) => [
         for (final e in entries) ids.contains(e.id) && e.anthology != on ? e.copyWith(anthology: on) : e,
       ]);
+
+  /// Book [id] into the group [kind] of To read; with null, back to the one
+  /// it goes in by itself.
+  Future<void> setKind(String id, SaveKind? kind) => _change((entries) => [
+        for (final e in entries) e.id == id && e.kind != kind ? e.copyWith(kind: kind, clearKind: kind == null) : e,
+      ]);
+
+  /// What has not been looked at for whether it is a paper is read for it,
+  /// off the UI thread, and noted: what has come since the last time, and
+  /// what was there before they were told apart. A file's words may still
+  /// be waiting for OCR; it is asked once it has some.
+  Future<void> notePapers() async {
+    if (readOnly || _held) return;
+    final want = [
+      for (final e in (await index()).entries)
+        if (e.paper == null && e.kind == null && !e.isWeb && !e.isAudiobook && e.source != SourceKind.comic && e.wordCount > 0)
+          (id: e.id, path: '${bookDir(e.id)}/parsed.json'),
+    ];
+    if (want.isEmpty) return;
+    final found = await _runPapers(want);
+    await _change(
+      (entries) => [
+        for (final e in entries)
+          if (e.paper == null && found.containsKey(e.id)) e.copyWith(paper: found[e.id]) else e,
+      ],
+      quiet: true,
+    );
+  }
 
   /// [tag] put on the books [ids], or taken off them with [on] false.
   Future<void> tagBooks(Set<String> ids, String tag, {bool on = true}) async {
@@ -1688,18 +1718,20 @@ class LibraryStore {
   /// ".txt"), kept as its source like a picked file. [id] makes it the same
   /// book whenever it comes again (an article's is its address); a new one
   /// goes on [category], never on a secret shelf. [details] are what the
-  /// file cannot say: a page's byline, site and address.
+  /// file cannot say: a page's byline, site and address; [paper], that the
+  /// page calls itself one.
   Future<LibraryEntry> importMade({
     required String id,
     required String name,
     required Uint8List bytes,
     String? category,
     BookMetadata? details,
+    bool? paper,
   }) async {
     _refuseWhileHeld();
     await ensure();
     _forgetLayout(id);
-    final made = await _runMade((
+    final read = await _runMade((
       dir: bookDir(id),
       id: id,
       name: name,
@@ -1707,6 +1739,7 @@ class LibraryStore {
       details: details,
       token: RootIsolateToken.instance,
     ));
+    final made = paper == null ? read : read.copyWith(paper: paper);
     late LibraryEntry merged;
     await _change((existing) {
       final previous = existing.where((e) => e.id == id).firstOrNull;
@@ -3759,6 +3792,21 @@ Future<Map<String, ({String? site, String? url})>> _runSites(List<({String id, S
       return out;
     });
 
+/// Whether each of [want] reads as an academic text; none for one whose
+/// words are not kept in a way that says.
+Future<Map<String, bool>> _runPapers(List<({String id, String path})> want) => Isolate.run(() {
+      final out = <String, bool>{};
+      for (final w in want) {
+        try {
+          final raw = jsonDecode(File(w.path).readAsStringSync()) as Map;
+          out[w.id] = readsAcademic(Book.fromJson(Map<String, Object?>.from(raw['book'] as Map)));
+        } on Object {
+          out[w.id] = false; // Not asked again at every start.
+        }
+      }
+      return out;
+    });
+
 const _partsName = 'article-parts.json';
 
 /// The names kept in book folder [dir] for an article's parts, and whether
@@ -4303,6 +4351,8 @@ class LibraryEntry {
     this.site,
     this.siteIcon,
     this.anthology = false,
+    this.paper,
+    this.kind,
   });
 
   final String id;
@@ -4392,6 +4442,14 @@ class LibraryEntry {
   /// read. A star on its tile, and first among the topics of what is finished.
   final bool anthology;
 
+  /// Whether it is an academic text (academic.dart); null while it has not
+  /// been looked at for that.
+  final bool? paper;
+
+  /// The group its reader put it in; null while it goes by what it is (see
+  /// kindOf in library_groups.dart).
+  final SaveKind? kind;
+
   /// The reader's own words for the book ("Fantasy", "To lend"): as many
   /// as they like, each once (see organise.dart).
   final List<String> tags;
@@ -4470,6 +4528,9 @@ class LibraryEntry {
         site: site ?? previous.site,
         siteIcon: siteIcon ?? previous.siteIcon,
         anthology: previous.anthology,
+        // Not a paper before: its text may be another now, and is asked.
+        paper: paper ?? (previous.paper == true ? true : null),
+        kind: previous.kind,
       );
 
   /// This book, made again, keeping the name the reader gave [previous]
@@ -4542,6 +4603,9 @@ class LibraryEntry {
     String? drawnFrom,
     String? site,
     String? siteIcon,
+    bool? paper,
+    SaveKind? kind,
+    bool clearKind = false,
   }) =>
       LibraryEntry(
         id: id,
@@ -4580,6 +4644,8 @@ class LibraryEntry {
         site: site ?? this.site,
         siteIcon: siteIcon ?? this.siteIcon,
         anthology: anthology ?? this.anthology,
+        paper: paper ?? this.paper,
+        kind: clearKind ? null : (kind ?? this.kind),
       );
 
   Map<String, Object?> toJson() => {
@@ -4613,6 +4679,8 @@ class LibraryEntry {
         if (site != null) 'site': site,
         if (siteIcon != null) 'siteIcon': siteIcon,
         if (anthology) 'anthology': true,
+        if (paper != null) 'paper': paper,
+        if (kind != null) 'kind': kind!.name,
         if (tags.isNotEmpty) 'tags': tags,
         if (series != null) 'series': series,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
@@ -4663,6 +4731,8 @@ class LibraryEntry {
         site: json['site'] as String?,
         siteIcon: json['siteIcon'] as String?,
         anthology: json['anthology'] == true,
+        paper: json['paper'] is bool ? json['paper'] as bool : null,
+        kind: SaveKind.named(json['kind']),
         tags: [
           for (final t in json['tags'] is List ? json['tags'] as List : const [])
             if (t is String && t.trim().isNotEmpty) t,
