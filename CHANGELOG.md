@@ -61,6 +61,10 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Settings for each screen.** On a folding phone, the cover and the inside screen keep their own
   text size, spacing, margins and full screen. The cover starts out closer set.
 
+- **Room for the title over an article.** Its bar has the way back, the title on two lines, the
+  site, and how the page looks; the rest is in one menu, with the original page. A narrow screen has
+  two smaller margins, down to none, and no Line width, which cannot change anything there.
+
 - **Mark as finished** at the foot of an article.
 
 - **A link shared while TomeVoice is open** no longer closes it when its icon is due to change

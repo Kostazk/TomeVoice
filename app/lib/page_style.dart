@@ -98,6 +98,21 @@ class PageStyle {
     );
   }
 
+  /// Whether [LineWidth] changes anything in a page [width] wide: on a phone
+  /// held upright even its narrowest line is wider than the page.
+  static bool widthCounts(BuildContext context, ListeningPrefs prefs, double width) =>
+      _measure(
+        Skin.page(context,
+            size: prefs.textSize,
+            font: prefs.bookFont,
+            height: prefs.lineHeight,
+            spacing: prefs.letterSpacing,
+            weight: prefs.textWeight),
+        MediaQuery.textScalerOf(context),
+        LineWidth.narrow,
+      ) <
+      width - prefs.margin * 2;
+
   // Measure running text once per font, including spaces, weight and the
   // system text scale. Both renderers use exactly the same line length.
   static (TextStyle, TextScaler)? _sampleKey;

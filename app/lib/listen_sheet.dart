@@ -16,6 +16,7 @@ import 'neural_screen.dart';
 import 'neural_voices.dart';
 import 'own_fonts.dart';
 import 'page_light.dart';
+import 'page_style.dart' show PageStyle;
 import 'page_tone.dart';
 import 'paged_view.dart' show PageTurn;
 import 'pdf_look_sheet.dart';
@@ -1220,7 +1221,9 @@ class ReadingControls extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context).width;
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (prefs.looks.isNotEmpty) ...[
@@ -1364,19 +1367,26 @@ class ReadingControls extends StatelessWidget {
             value: prefs.lineHeight,
             onChanged: (v) => _apply(() => prefs.lineHeight = v),
           ),
-          const SizedBox(height: Gap.xl),
-          const SectionTitle('Line width'),
-          const SizedBox(height: Gap.m),
-          ChoiceRow<LineWidth>(
-            options: [for (final width in LineWidth.values) (width, width.label)],
-            value: prefs.lineWidth,
-            onChanged: (v) => _apply(() => prefs.lineWidth = v),
-          ),
+          // On a narrow page the margins alone say how long a line is.
+          if (PageStyle.widthCounts(context, prefs, screen)) ...[
+            const SizedBox(height: Gap.xl),
+            const SectionTitle('Line width'),
+            const SizedBox(height: Gap.m),
+            ChoiceRow<LineWidth>(
+              options: [for (final width in LineWidth.values) (width, width.label)],
+              value: prefs.lineWidth,
+              onChanged: (v) => _apply(() => prefs.lineWidth = v),
+            ),
+          ],
           const SizedBox(height: Gap.xl),
           const SectionTitle('Margins'),
           const SizedBox(height: Gap.m),
           ChoiceRow<double>(
-            options: const [(14, 'Narrow'), (22, 'Normal'), (34, 'Wide'), (72, 'Extra wide')],
+            options: [
+              if (screen < 600) ...const [(0.0, 'None'), (7.0, 'Slim')],
+              ...const [(14.0, 'Narrow'), (22.0, 'Normal'), (34.0, 'Wide')],
+              if (screen >= 600) const (72.0, 'Extra wide'),
+            ],
             value: prefs.margin,
             onChanged: (v) => _apply(() => prefs.margin = v),
           ),
@@ -1451,6 +1461,7 @@ class ReadingControls extends StatelessWidget {
           ],
         ],
       );
+  }
 }
 
 /// The page tones side by side, each a little page of its own paper and

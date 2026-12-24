@@ -22,7 +22,9 @@ import 'ai/talk/phrase.dart' show guessPhrase, namesSomething;
 import 'ai/talk/talk_engine.dart' show previouslyQuestion, spokenAnswer, spokenPieces;
 import 'ai/talk/talk_sheet.dart';
 import 'audiobook_screen.dart';
+import 'article_headings.dart';
 import 'auto_scroll.dart';
+import 'book_actions.dart' show openOriginal;
 import 'book_tint.dart';
 import 'cast.dart';
 import 'cast_sheet.dart';
@@ -314,7 +316,6 @@ class _BookLoaderState extends State<BookLoader> {
               bookDir: widget.store.bookDir(e.id),
               sourcePath: e.sourcePath,
               scanned: e.scan || e.ocr != null,
-              format: e.formatLabel,
               pdfColumns: e.columnsCanChange ? e.pdfColumns : null,
               reopen: _reopen,
             )
@@ -432,7 +433,6 @@ class ReaderScreen extends StatefulWidget {
     this.layouts,
     this.link,
     this.scanned = false,
-    this.format,
     this.pdfColumns,
     this.reopen,
   });
@@ -443,9 +443,6 @@ class ReaderScreen extends StatefulWidget {
   /// A scanned PDF (its pages photographs of paper, read by OCR or not):
   /// shown dark as printed, only dimmed, not inverted into a negative.
   final bool scanned;
-
-  /// The book's format as its library card says it (see ReaderTopBar.format).
-  final String? format;
 
   /// How a PDF whose text is its own reads its lines side by side, offered
   /// under the Read settings as on its page; null for any other book.
@@ -3750,7 +3747,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         viewChapter: _viewChapter,
         chapterNumber: _chapterNumber,
         positionOf: widget.positionOf,
-        format: widget.format,
+        source: siteOf(_book),
+        article: _article,
+        onOriginal: switch (addressOf(_book)) {
+          final address? => () => unawaited(openOriginal(context, address)),
+          null => null,
+        },
         bookmarked: _bookmarkedHere,
         // A scan has only its pages: no text to turn them into yet.
         realPages: _isPdf && !_scan ? _showPages : null,
@@ -3889,6 +3891,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       child: item,
     );
   }
+
+  /// Read from a page, or pasted (see LibraryStore.isPasted).
+  late final bool _article = isArticleBook(_book) ||
+      (widget.bookDir != null && File('${widget.bookDir}/pasted').existsSync());
 
   /// An article read by eye is offered as finished at its foot: a glance at
   /// the last lines from further up never says it was read.
@@ -4240,6 +4246,27 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       return;
     }
     if (_l.chapters.isEmpty) return;
+    if (_article) {
+      final headings = articleHeadings(_l, titles: [_book.metadata.title]);
+      if (headings.isEmpty) {
+        showSnack(context, 'This article has no headings.');
+        return;
+      }
+      unawaited(showChapterFinder(
+        context,
+        titles: [for (final h in headings) h.text],
+        current: headings.lastIndexWhere((h) => h.unit <= _cursor.value),
+        hint: 'Find a heading',
+        parts: false,
+        numberWidth: 40,
+        dismissOnDrag: false,
+      ).then((i) {
+        if (i == null || !mounted) return;
+        _auto.stop();
+        _goOrLook(headings[i].unit);
+      }));
+      return;
+    }
     // The finder a web novel's whole Contents use, set as a book's own:
     // its parts as dividers, its numbers short, the keyboard left up by a
     // drag.

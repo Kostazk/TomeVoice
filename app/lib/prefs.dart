@@ -934,7 +934,7 @@ class ListeningPrefs {
         letterSpacing: ((json['letterSpacing'] as num?)?.toDouble() ?? 0).clamp(-0.5, 2.0).toDouble(),
         textWeight: ((json['textWeight'] as num?)?.toInt() ?? 400).clamp(300, 600).toInt(),
         ownFont: json['ownFont'] as String?,
-        margin: ((json['margin'] as num?)?.toDouble() ?? 22).clamp(8, 96).toDouble(),
+        margin: ((json['margin'] as num?)?.toDouble() ?? 22).clamp(0, 96).toDouble(),
         lineWidth: LineWidth.values.asNameMap()[json['lineWidth']] ?? LineWidth.comfortable,
         pageLayout: PageLayout.values.asNameMap()[json['pageLayout']] ?? PageLayout.auto,
         justify: json['justify'] == true,
