@@ -152,7 +152,7 @@ void main() {
     final other = await store.importMade(
       id: 'fedcba9876543210',
       name: 'Other.html',
-      bytes: Uint8List.fromList(utf8.encode('<html><body>${'<p>${'Other words to read here. ' * 60}</p>' * 8}</body></html>')),
+      bytes: Uint8List.fromList(utf8.encode('<html><body><p>${'Other words to read here. ' * 20}</p></body></html>')),
     );
     final read = <int>[];
     final closed = Completer<Never>();
