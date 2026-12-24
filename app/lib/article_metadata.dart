@@ -310,9 +310,12 @@ List<String> articleTagCandidates(
 String articleMetadataText(ReadingLayout layout) => [
   for (final section in layout.book.sections)
     for (final block in section.blocks)
-      if (block.speakable && block.text.trim().isNotEmpty)
-        block.role == BlockRole.quote ? 'Quoted: ${block.text.trim()}' : block.text.trim(),
+      if (block.speakable && block.text.trim().isNotEmpty) saidToModel(block),
 ].join('\n\n');
+
+/// One paragraph of it, read whole or in parts.
+String saidToModel(Block block) =>
+    block.role == BlockRole.quote ? 'Quoted: ${block.text.trim()}' : block.text.trim();
 
 class ArticleDraft {
   const ArticleDraft(this.title, this.summary, this.tags,
@@ -941,7 +944,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
       final parts = !long || store.hasArticleParts(entry.id)
           ? const <ArticlePart>[]
           : articleParts(layout.book, article: isArticleBook(layout.book) || store.isPasted(entry));
-      final marked = parts.isEmpty ? null : await _readings(session, articlePartTexts(layout.book, parts));
+      final marked = parts.isEmpty ? null : await _readings(session, articlePartTexts(layout.book, parts, say: saidToModel));
       final readings = marked ?? [for (final t in await _split(session, text)) (text: t, first: 0, last: 0)];
       final done = before != null && before.readings == readings.length ? before : null;
       final headings = <String>[...?done?.headings];

@@ -124,14 +124,15 @@ String firstWords(String text) {
   return words.length <= 7 ? words.join(' ') : '${words.take(6).join(' ')}…';
 }
 
-/// What is read aloud in each of [parts] of [book].
-List<String> articlePartTexts(Book book, List<ArticlePart> parts) {
+/// What is read aloud in each of [parts] of [book], each block of it as [say]
+/// puts it, or by its words alone.
+List<String> articlePartTexts(Book book, List<ArticlePart> parts, {String Function(Block)? say}) {
   final blocks = book.sections.single.blocks;
   return [
     for (var p = 0; p < parts.length; p++)
       [
         for (final b in blocks.sublist(parts[p].block, p + 1 < parts.length ? parts[p + 1].block : blocks.length))
-          if (b.speakable && b.text.trim().isNotEmpty) b.text.trim(),
+          if (b.speakable && b.text.trim().isNotEmpty) say?.call(b) ?? b.text.trim(),
       ].join('\n\n'),
   ];
 }
