@@ -72,16 +72,16 @@ void main() {
 
   test('names in Latin letters in a page in Greek', () async {
     answer = (l) => l == 'ell'
-        ? lines(['Το λογισμικό Ρτεάαίος. της Ιηίε]]εχα, εἶναι', 'γνωστό απὀ τις έρευνες που έγιναν πέρυσι.'], sure: 76)
-        : lines(['To λογισμικό Predator. της Intellexa, civat', 'γνωστό and τις έρευνες που έγιναν πέρυσι.'], sure: 76);
+        ? lines(['Το λογισμικό Ρτεάαίος. της Ιηίε]]εχα, εἶναι', 'γνωστό απὀ τις έρευνες που έγιναν πέρυσι στην Αθήνα.'], sure: 76)
+        : lines(['To λογισμικό Predator. της Intellexa, civat', 'γνωστό and τις έρευνες που έγιναν πέρυσι στην Αθήνα.'], sure: 76);
     expect(await reader().read(Uint8List(1), language: 'el'),
-        ['Το λογισμικό Predator. της Intellexa, είναι γνωστό από τις έρευνες που έγιναν πέρυσι.']);
+        ['Το λογισμικό Predator. της Intellexa, είναι γνωστό από τις έρευνες που έγιναν πέρυσι στην Αθήνα.']);
     expect(asked, ['ell', 'ell+eng']);
   });
 
   test('a second reading that fails leaves the first', () async {
     answer = (l) => l == 'ell'
-        ? lines(['Η εταιρεία Ιηίε]]εχα έγινε γνωστή από τις', 'έρευνες που έγιναν πέρυσι στην Αθήνα.'])
+        ? lines(['Η εταιρεία Ιηίε]]εχα έγινε γνωστή από τις', 'έρευνες που έγιναν πέρυσι στην Αθήνα και στη Θεσσαλονίκη.'])
         : throw PlatformException(code: 'ocr');
     expect(await reader().read(Uint8List(1), language: 'el'), hasLength(1));
     expect(asked, ['ell', 'ell+eng']);
