@@ -14,6 +14,7 @@ import 'chapter_finder.dart';
 import 'download_queue.dart';
 import 'epub_export.dart';
 import 'fast_scroller.dart';
+import 'greek_text.dart';
 import 'journal.dart';
 import 'journal_page.dart';
 import 'journal_screen.dart';
@@ -1481,7 +1482,7 @@ class _NovelScreenState extends State<NovelScreen> {
                       ),
                     ),
                     if (release != null)
-                      Text(release.toUpperCase(),
+                      Text(inCapitals(release),
                           style: Skin.meta(context, size: 9.5, color: picked ? Skin.inkOn(context) : null)),
                   ],
                 ),

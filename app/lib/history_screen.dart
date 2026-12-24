@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'book_card.dart';
+import 'greek_text.dart';
 import 'library_store.dart';
 import 'reader_screen.dart';
 import 'stats.dart' show dayStartsAtHour;
@@ -192,7 +193,7 @@ class _HistoryRow extends StatelessWidget {
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: Skin.title(context, size: 16.5)),
                   const SizedBox(height: 3),
                   Text(
-                    '${progressLine(e)} · $time'.toUpperCase(),
+                    inCapitals('${progressLine(e)} · $time'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Skin.meta(context, size: 10.5),

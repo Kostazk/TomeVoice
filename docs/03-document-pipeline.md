@@ -595,7 +595,9 @@ embed service gives the words of the one post, and the box before saving says so
 only points to a page is that page, with the post kept as where it was found (`found_via.dart`, in
 the book's `via.json`). Words that are only in a thread's pictures are read by the comics' OCR
 (`picture_words.dart`) and made into paragraphs (`picture_text.dart`): a photograph or a chart, whose
-words stand about it one or two together, gives none.
+words stand about it one or two together, gives none. Tesseract's Greek data gives old accents for
+plain ones and Greek letters for a Latin name: `greek_text.dart` puts the accents right, and takes
+such names from a second reading with the English data beside it.
 
 **Shared files.** Open with and Share land on `OpenActivity`; `MainActivity.kt` copies
 each file in and tells Dart of them together (the `openFiles` event, and `pendingOpen` for

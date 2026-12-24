@@ -9,7 +9,8 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ComicLine, coun
 /// stand about it one or two together. None either when it could not be read
 /// well, as columns side by side, formulas and blurred pages cannot: it is
 /// still there to be looked at, and nonsense is worse to hear than nothing.
-List<String> pageTextOf(List<ComicLine> lines, {required int width}) {
+/// [sureFrom] is how sure of a line Tesseract is where it has it right.
+List<String> pageTextOf(List<ComicLine> lines, {required int width, double sureFrom = 78}) {
   final letter = RegExp(r'\p{L}', unicode: true);
   bool sure(ComicLine l) {
     final t = l.text.replaceAll(RegExp(r'\s'), '');
@@ -25,7 +26,7 @@ List<String> pageTextOf(List<ComicLine> lines, {required int width}) {
   if (words < 12) return const [];
   final perLine = [for (final l in kept) countWords(l.text)]..sort();
   if (perLine[perLine.length ~/ 2] < 4) return const [];
-  final unsure = kept.where((l) => l.confidence < 78).fold<int>(0, (n, l) => n + countWords(l.text));
+  final unsure = kept.where((l) => l.confidence < sureFrom).fold<int>(0, (n, l) => n + countWords(l.text));
   if (unsure * 20 > words * 7) return const [];
   // Lines that go on after a gap no space between words is as wide as.
   final long = kept.where((l) => l.text.length >= 20);
@@ -69,6 +70,8 @@ List<String> pageTextOf(List<ComicLine> lines, {required int width}) {
     last = l;
   }
   close();
+  // The page ends inside a word, whose rest is on another.
+  if (out.isNotEmpty) out.last = out.last.replaceFirst(RegExp(r'\s+\p{L}+[-‐]$', unicode: true), ' …');
   // A menu, a poster, a table: nothing in it is a passage to read.
   if (!out.any((p) => countWords(p) >= 15)) return const [];
   return _artificial(out);

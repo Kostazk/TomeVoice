@@ -9,7 +9,8 @@ typedef ArticleHeading = ({String text, int unit});
 
 /// The headings of the article in [layout], in order: its own, and the
 /// names written for its parts when it has none. What it is called itself
-/// ([titles], and its book's title) is none.
+/// ([titles], its book's title, and the heading it opens with, which may be
+/// an earlier name of it) is none.
 List<ArticleHeading> articleHeadings(ReadingLayout layout, {Iterable<String> titles = const []}) {
   if (layout.isEmpty) return const [];
   String plain(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -33,7 +34,9 @@ List<ArticleHeading> articleHeadings(ReadingLayout layout, {Iterable<String> tit
         add(named ?? layout.book.sections[section].displayTitle, layout.chapterFirstUnit[chapter]);
       }
     }
-    if (item.block?.role == BlockRole.heading && item.unitCount > 0) add(item.block!.text, item.firstUnit);
+    if (item.block?.role == BlockRole.heading && item.unitCount > 0 && item.firstUnit > layout.chapterFirstUnit.first) {
+      add(item.block!.text, item.firstUnit);
+    }
   }
   return out;
 }

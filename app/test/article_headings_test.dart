@@ -49,14 +49,14 @@ void main() {
 
   String para(int n) => '<p>${[for (var s = 0; s < 3; s++) 'Paragraph $n sentence $s has words.'].join(' ')}</p>';
 
-  Future<(LibraryStore, LibraryEntry)> article(String body) async {
+  Future<(LibraryStore, LibraryEntry)> article(String body, {String title = 'On rice'}) async {
     final store = LibraryStore(tmp);
     final entry = await store.importMade(
       id: '0123456789abcdef',
       name: 'Rice.html',
       bytes: Uint8List.fromList(utf8.encode('<html><body><h1>On rice</h1>$body</body></html>')),
-      details: const BookMetadata(
-        title: 'On rice',
+      details: BookMetadata(
+        title: title,
         identifier: 'https://site.test/rice',
         publisher: 'Site',
         description: 'From Site',
@@ -74,6 +74,11 @@ void main() {
     expect([for (final h in headings) h.text], ['The first field', 'Water']);
     expect([for (final h in headings) l.units[h.unit].text], ['The first field', 'Water']);
     expect(articleHeadings(l, titles: ['Water']), hasLength(1));
+  });
+
+  test('the heading an article opens with is a name of it', () async {
+    final (store, entry) = await article('${para(1)}<h2>The first field</h2>${para(2)}', title: 'How rice came to the plain');
+    expect([for (final h in articleHeadings(await store.loadLayout(entry.id))) h.text], ['The first field']);
   });
 
   test('the names written for the parts of one with none', () async {

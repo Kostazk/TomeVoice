@@ -722,6 +722,10 @@ class ComicLine {
   int get height => bottom - top;
   int get width => right - left;
 
+  /// The same line with [text] for its words.
+  ComicLine saying(String text, {double? confidence}) =>
+      ComicLine(text, left: left, top: top, right: right, bottom: bottom, confidence: confidence ?? this.confidence, gap: gap);
+
   static ComicLine? fromJson(Object? j) {
     if (j is! Map) return null;
     final t = j['t'];

@@ -10,6 +10,7 @@ import 'ai/journal_tidy.dart';
 import 'ai/memory/memory_service.dart' show MemoryService;
 import 'book_card.dart';
 import 'dictation.dart';
+import 'greek_text.dart';
 import 'journal.dart';
 import 'library_store.dart';
 import 'listening_session.dart' show BackgroundReading;
@@ -385,7 +386,7 @@ class _JournalPageState extends State<JournalPage> {
             ? 'writing at ${stamp.label.replaceFirst('up to ', '')}'
             : stamp.label;
     final style = Skin.meta(context, size: 10.5, color: soft);
-    if (widget.chapters == null || widget.chapters!.isEmpty) return Text(text.toUpperCase(), style: style);
+    if (widget.chapters == null || widget.chapters!.isEmpty) return Text(inCapitals(text), style: style);
     return InkWell(
       onTap: () => unawaited(_pickChapter()),
       borderRadius: BorderRadius.circular(6),
@@ -394,7 +395,7 @@ class _JournalPageState extends State<JournalPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(child: Text(text.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+            Flexible(child: Text(inCapitals(text), maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
             const SizedBox(width: 2),
             Icon(Icons.expand_more_rounded, size: 16, color: soft),
             Text('CHANGE', style: style.copyWith(decoration: TextDecoration.underline)),
@@ -557,7 +558,7 @@ class _JournalPageState extends State<JournalPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(q.text.toUpperCase(), style: Skin.meta(context, size: 11, color: soft)),
+          Text(inCapitals(q.text), style: Skin.meta(context, size: 11, color: soft)),
           const SizedBox(height: Gap.s),
           if (q.isPick) ...[
             Wrap(
@@ -730,7 +731,7 @@ class JournalEntryCard extends StatelessWidget {
               Text(entry.page, maxLines: 12, overflow: TextOverflow.ellipsis, style: handwriting(21, ink.pen).copyWith(height: 1.25))
             else
               for (final a in shown) ...[
-                Text(a.question.toUpperCase(), style: Skin.meta(context, size: 9.5, color: soft)),
+                Text(inCapitals(a.question), style: Skin.meta(context, size: 9.5, color: soft)),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(a.text, maxLines: 6, overflow: TextOverflow.ellipsis, style: handwriting(21, ink.pen).copyWith(height: 1.2)),

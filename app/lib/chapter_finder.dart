@@ -3,6 +3,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'book_tint.dart';
 import 'fast_scroller.dart';
+import 'greek_text.dart';
 import 'notebook.dart' show NotebookInk;
 import 'theme.dart';
 import 'ui.dart';
@@ -377,7 +378,7 @@ class ChapterRow extends StatelessWidget {
                           ],
                           Expanded(
                             child: Text(
-                              title.toUpperCase(),
+                              inCapitals(title),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Skin.meta(context, size: 12, color: current ? ink : Skin.inkSoftOn(context)),

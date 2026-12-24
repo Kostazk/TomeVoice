@@ -49,12 +49,12 @@ void main() {
     return r;
   }
 
-  Map<String, Object?> lines(List<String> said) => {
+  Map<String, Object?> lines(List<String> said, {double sure = 95}) => {
         'width': 1000,
         'height': 800,
         'lines': [
           for (final (i, t) in said.indexed)
-            {'t': t, 'l': 50, 'tp': 100 + i * 42, 'r': 950, 'b': 130 + i * 42, 'c': 95},
+            {'t': t, 'l': 50, 'tp': 100 + i * 42, 'r': 950, 'b': 130 + i * 42, 'c': sure},
         ],
       };
 
@@ -68,6 +68,23 @@ void main() {
     r.done();
     await Future<void>.delayed(Duration.zero);
     expect(asked.last, 'comicOcrRelease');
+  });
+
+  test('names in Latin letters in a page in Greek', () async {
+    answer = (l) => l == 'ell'
+        ? lines(['Το λογισμικό Ρτεάαίος. της Ιηίε]]εχα, εἶναι', 'γνωστό απὀ τις έρευνες που έγιναν πέρυσι.'], sure: 76)
+        : lines(['To λογισμικό Predator. της Intellexa, civat', 'γνωστό and τις έρευνες που έγιναν πέρυσι.'], sure: 76);
+    expect(await reader().read(Uint8List(1), language: 'el'),
+        ['Το λογισμικό Predator. της Intellexa, είναι γνωστό από τις έρευνες που έγιναν πέρυσι.']);
+    expect(asked, ['ell', 'ell+eng']);
+  });
+
+  test('a second reading that fails leaves the first', () async {
+    answer = (l) => l == 'ell'
+        ? lines(['Η εταιρεία Ιηίε]]εχα έγινε γνωστή από τις', 'έρευνες που έγιναν πέρυσι στην Αθήνα.'])
+        : throw PlatformException(code: 'ocr');
+    expect(await reader().read(Uint8List(1), language: 'el'), hasLength(1));
+    expect(asked, ['ell', 'ell+eng']);
   });
 
   test('an English page under words in another language', () async {
@@ -86,5 +103,6 @@ void main() {
     final r = PhonePictureReader(tmp);
     expect(r.toFetch('en'), ocrLanguageByCode('eng')!.bytes);
     expect(r.toFetch(null), ocrLanguageByCode('eng')!.bytes);
+    expect(r.toFetch('el'), ocrLanguageByCode('ell')!.bytes + ocrLanguageByCode('eng')!.bytes);
   });
 }

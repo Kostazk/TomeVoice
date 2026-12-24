@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'book_actions.dart';
 import 'book_card.dart';
 import 'book_search.dart' show foldForSearch;
+import 'greek_text.dart';
 import 'library_store.dart';
 import 'organise.dart';
 import 'series.dart';
@@ -770,7 +771,7 @@ Future<LibraryEntry?> showSeriesBooks(
                                     color: e.id == current ? Skin.accentInkOf(ctx) : Skin.inkOn(ctx),
                                   ),
                                 ),
-                                Text(progressLine(e).toUpperCase(), style: Skin.meta(ctx, size: 10)),
+                                Text(inCapitals(progressLine(e)), style: Skin.meta(ctx, size: 10)),
                               ],
                             ),
                           ),
@@ -896,12 +897,12 @@ class _DuplicatesSheetState extends State<_DuplicatesSheet> {
                       overflow: TextOverflow.ellipsis,
                       style: Skin.ui(size: 15.5, weight: FontWeight.w600, color: Skin.inkOn(context))),
                   Text(
-                    [
+                    inCapitals([
                       e.formatLabel,
                       if (e.authorLine.isNotEmpty) e.authorLine,
                       if (e.progress > 0) percentLabel(e.progress),
                       if (_shelves[e.id]?.isNotEmpty ?? false) _shelves[e.id]!,
-                    ].join(' · ').toUpperCase(),
+                    ].join(' · ')),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Skin.meta(context, size: 10),

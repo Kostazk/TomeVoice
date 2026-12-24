@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
 
+import '../../greek_text.dart';
 import '../../theme.dart';
 import '../../ui.dart';
 import '../ai_keys.dart';
@@ -818,7 +819,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (number != null) Text(number.toUpperCase(), style: Skin.meta(context, size: 10.5)),
+                        if (number != null) Text(inCapitals(number), style: Skin.meta(context, size: 10.5)),
                         Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Skin.title(context, size: 20)),
                         if (b.author.isNotEmpty) Text(b.author, style: Skin.meta(context)),
                       ],

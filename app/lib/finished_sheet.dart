@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'greek_text.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -130,7 +131,7 @@ class FinishedCard extends StatelessWidget {
           )),
           if (line.isNotEmpty) ...[
             const SizedBox(height: Gap.s),
-            lineIn(Text(line.toUpperCase(), textAlign: TextAlign.center, style: Skin.meta(context))),
+            lineIn(Text(inCapitals(line), textAlign: TextAlign.center, style: Skin.meta(context))),
           ],
           if ((anthology, onAnthology) case (final anthology?, final onAnthology?)) ...[
             const SizedBox(height: Gap.xs),

@@ -21,6 +21,7 @@ import 'book_tint.dart';
 import 'categories_screen.dart';
 import 'duplicates.dart';
 import 'folders.dart' show Folders, PickedFolder;
+import 'greek_text.dart';
 import 'import_screen.dart';
 import 'instapaper.dart';
 import 'library_store.dart';
@@ -2826,14 +2827,15 @@ class _ContinueDockState extends State<ContinueDock> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    (e.audioAway
+                    inCapitals(e.audioAway
                             ? audioFilesAwayText
                             : [
-                                if (e.where != null && e.where!.toLowerCase() != e.title.toLowerCase()) e.where!,
+                                // Of one with a single part it is only its name again.
+                                if (e.where != null && e.chapterCount != 1 && e.where!.toLowerCase() != e.title.toLowerCase())
+                                  e.where!,
                                 percentLabel(e.progress),
                                 if (left.isNotEmpty) '$left left',
-                              ].join(' · '))
-                        .toUpperCase(),
+                              ].join(' · ')),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Skin.meta(context, size: 10, color: onDark.withValues(alpha: 0.6)),

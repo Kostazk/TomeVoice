@@ -9,6 +9,7 @@ import 'audiobook.dart'
 import 'audiobook_player.dart';
 import 'book_actions.dart' show changeCover, moveBook, removeBook, renameBook;
 import 'folders.dart' show Folders;
+import 'greek_text.dart';
 import 'library_store.dart';
 import 'listen_sheet.dart' show SleepChoice, speedPresets, trimSpeed;
 import 'now_playing.dart' show NowPlayingBackdrop, NowPlayingDrawnCover, nowPlayingInk, nowPlayingLight;
@@ -355,7 +356,7 @@ class _AudiobookScreenState extends State<AudiobookScreen> {
                       ),
                       child: Text(
                         [
-                          chapter.title.toUpperCase(),
+                          inCapitals(chapter.title),
                           if (s.book.chapters.length > 1) '${c + 1} OF ${s.book.chapters.length}',
                         ].join('  ·  '),
                         key: ValueKey(c),

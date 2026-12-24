@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'audiobook.dart' show audioFilesAwayText;
 import 'book_tint.dart';
+import 'greek_text.dart';
 import 'library_store.dart';
 import 'organise.dart' show wordsLeft;
 import 'prefs.dart';
@@ -140,7 +141,7 @@ class BookCover extends StatelessWidget {
         alignment: const Alignment(0, -0.35),
         child: SiteIcon.of(entry, siteIcon ? width * 0.36 : 0) ??
             Text(
-              t.isEmpty ? '?' : t.characters.first.toUpperCase(),
+              t.isEmpty ? '?' : inCapitals(t.characters.first),
               style: Skin.title(context,
                   size: width * 0.62, weight: FontWeight.w400, color: Skin.nightInk.withValues(alpha: 0.22)),
             ),
@@ -287,6 +288,37 @@ class _TileLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_TileLayout old) => old.clear != clear || old.inset != inset;
+}
+
+/// The dark a tile's words stand on: from nothing at its top to nearly all
+/// of it by [clear], where they start, however many lines they take.
+class _BandPainter extends CustomPainter {
+  const _BandPainter({required this.clear, required this.radius});
+
+  final double clear;
+  final BorderRadius radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(box, bottomLeft: radius.bottomLeft, bottomRight: radius.bottomRight),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0),
+            Colors.black.withValues(alpha: 0.7),
+            Colors.black.withValues(alpha: 0.88),
+          ],
+          stops: [0, (clear / size.height).clamp(0.0, 0.9), 1],
+        ).createShader(box),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BandPainter old) => old.clear != clear || old.radius != radius;
 }
 
 /// A cover's picture, drawn as a rounded rectangle filled with it: rounded
@@ -684,7 +716,7 @@ class BookRow extends StatelessWidget {
                               child: Progress(e.progress),
                             ),
                           Text(
-                            (articleView ? articleLine(e, speed: speedOf(e)) : progressLine(e)).toUpperCase(),
+                            inCapitals(articleView ? articleLine(e, speed: speedOf(e)) : progressLine(e)),
                             maxLines: away ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: Skin.meta(context, size: 10.5,
@@ -799,28 +831,16 @@ class BookTile extends StatelessWidget {
                         corners: radius,
                         faded: BookCover.fadedCover(e)),
                   ),
-                  // The band: clear at the top, dark enough at the foot for
-                  // white text on any cover.
+                  // The band: clear at the top, and dark enough from its first
+                  // line down for white text on any cover, a page of print too.
                   Positioned.fill(
                     child: CustomMultiChildLayout(
                       delegate: _TileLayout(clear: small ? 24 : 34, inset: inset),
                       children: [
                         LayoutId(
                           id: 'band',
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.only(bottomLeft: radius.bottomLeft, bottomRight: radius.bottomRight),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.black.withValues(alpha: 0),
-                                  Colors.black.withValues(alpha: 0.62),
-                                  Colors.black.withValues(alpha: 0.86),
-                                ],
-                                stops: const [0, 0.38, 1],
-                              ),
-                            ),
+                          child: CustomPaint(
+                            painter: _BandPainter(clear: small ? 24 : 34, radius: radius),
                             child: Padding(
                               padding: small ? const EdgeInsets.fromLTRB(8, 24, 8, 8) : const EdgeInsets.fromLTRB(10, 34, 10, 10),
                               child: Column(
@@ -950,7 +970,7 @@ class _TileLabel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: loud ? Skin.accentFillOf(context) : Colors.black.withValues(alpha: 0.55),
+          color: loud ? Skin.accentFillOf(context) : Colors.black.withValues(alpha: 0.68),
           borderRadius: BorderRadius.circular(Radii.pill),
         ),
         child: Text(label, style: Skin.meta(context, size: 10, color: loud ? Skin.onAccentOf(context) : Colors.white)),
@@ -964,7 +984,7 @@ class _AnthologyMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), shape: BoxShape.circle),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.68), shape: BoxShape.circle),
         child: Icon(Icons.star_rounded, size: 14, color: Skin.accentSoftOf(context), semanticLabel: 'In your anthology'),
       );
 }

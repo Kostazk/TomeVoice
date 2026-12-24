@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'greek_text.dart';
 import 'page_style.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -157,7 +158,7 @@ class ReaderTopBar extends StatelessWidget {
                           final from = source ?? book.metadata.authorLine;
                           if (from.isEmpty) return const SizedBox.shrink();
                           return Text(
-                            from.toUpperCase(),
+                            inCapitals(from),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: meta,
@@ -179,7 +180,7 @@ class ReaderTopBar extends StatelessWidget {
                             builder: (context, box) => Row(
                               children: [
                                 Flexible(
-                                  child: Text(layout.chapterTitle(c).toUpperCase(),
+                                  child: Text(inCapitals(layout.chapterTitle(c)),
                                       maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
                                 ),
                                 ConstrainedBox(
