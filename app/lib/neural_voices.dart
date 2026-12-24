@@ -15,6 +15,7 @@ import 'package:tomevoice_audio/tomevoice_audio.dart' show AudioBuffer, TimeStre
 import 'keep_alive.dart';
 import 'reading_rules.dart' show Respelled, sayTitles;
 import 'store_build.dart';
+import 'voice_first.dart';
 import 'voice_log.dart';
 
 /// Where the models come from: sherpa-onnx's release of speech models, in
@@ -1049,15 +1050,48 @@ class NeuralEngine {
   /// Loaded voices are let go after this long unused: a model holds a
   /// hundred MB or more, kept after the reader stopped or paused.
   static const idleUnload = Duration(minutes: 3);
+
+  /// On a phone with memory to spare ([roomy]) and the app in front, it is
+  /// kept longer: loading Kokoro was two of the three seconds before the
+  /// first word (the owner's phone, 24 Dec 2026).
+  static const roomyUnload = Duration(minutes: 20);
   Timer? _idle;
+
+  /// Whether the app is out of sight: a voice nothing is read in is then let
+  /// go as soon as on any phone.
+  bool _away = false;
+  set away(bool value) {
+    if (value == _away) return;
+    _away = value;
+    if (_idle?.isActive ?? false) _armIdle();
+  }
+
+  /// The phone has said its memory is short: this run keeps no more than a
+  /// smaller phone does.
+  void memoryShort() {
+    if (_away || _short) return;
+    _short = true;
+    if (_idle?.isActive ?? false) _armIdle();
+  }
+
+  bool _short = false;
 
   /// [idleUnload], or less in a test.
   @visibleForTesting
   Duration idleAfter = idleUnload;
 
-  /// The models the worker may be holding: asked for since it last let go
-  /// of them all.
+  /// The models the worker is holding, as far as is known, the one used last
+  /// at the end: it lets go of the first to make room, as [_use] does here.
   final _asked = <String>{};
+
+  void _use(String model) {
+    _asked
+      ..remove(model)
+      ..add(model);
+    while (_asked.length > slots) {
+      _asked.remove(_asked.first);
+    }
+  }
 
   /// Run in place of the worker isolate, on this one (tests): handed the
   /// port the engine hears on, it answers as the worker does.
@@ -1089,6 +1123,10 @@ class NeuralEngine {
 
   @visibleForTesting
   int? memoryForTests;
+
+  /// Whether the phone has memory to spare for a voice not being read in
+  /// (12 GB or more; a 12 GB phone says about 11,200 MB).
+  bool get roomy => !_short && (memoryForTests ?? (Platform.isAndroid ? memoryMb : null) ?? 0) >= 10000;
 
   static int? _memTotalKb() {
     try {
@@ -1220,7 +1258,7 @@ class NeuralEngine {
 
   void _armIdle() {
     _idle?.cancel();
-    _idle = Timer(idleAfter, () {
+    _idle = Timer(roomy && !_away && idleAfter == idleUnload ? roomyUnload : idleAfter, () {
       _asked.clear();
       _worker?.send({'id': -1, 'op': 'unload', 'model': null});
     });
@@ -1230,9 +1268,12 @@ class NeuralEngine {
   /// dialogue voice): any other the worker holds is let go at once, before
   /// the next one loads. A voice switched away from stayed until it had gone
   /// unused for [idleUnload], which on a phone that holds two voices was
-  /// never, as long as reading went on.
+  /// never, as long as reading went on. On a [roomy] phone one voice more is
+  /// kept, if there is a place for it: someone who reads in two languages
+  /// goes back and forth between theirs.
   void keepOnly(Iterable<NeuralVoice> voices) {
     final keep = {for (final v in voices) v.modelId};
+    if (roomy && keep.length < slots) return;
     final worker = _worker;
     if (worker == null || _asked.every(keep.contains)) return;
     _asked.retainAll(keep);
@@ -1264,7 +1305,7 @@ class NeuralEngine {
     final parts = pieces ? clausePieces(said.text) : [(start: 0, text: said.text)];
     final job = _next++;
     final dir = NeuralVoices.instance.folder(voice).path;
-    _asked.add(voice.modelId);
+    _use(voice.modelId);
     try {
       for (var k = 0; k < parts.length; k++) {
         if (_cancels != cancels) throw PlatformException(code: 'TTS_STOPPED', message: 'Synthesis cancelled');
@@ -1286,14 +1327,7 @@ class NeuralEngine {
           'out': '$outDir/neural-$job.wav',
         }, _timeoutFor(parts[k].text));
         if (r['error'] != null) throw Exception(r['error']);
-        // The first voice to load and speak this run is the one espeak-ng
-        // reads every voice's pronunciation through ([readsThrough]).
-        if (!voice.lexicon && voice.kind != NeuralKind.supertonic && voice.kind != NeuralKind.pocket) _espeakHome ??= dir;
-        final loadMs = r['loadMs'] as int? ?? 0;
-        if (loadMs > 0) {
-          debugPrint('Natural voice ${voice.id}: loaded in $loadMs ms');
-          VoiceLog.instance.note('voice loaded', {'voice': voice.id, 'ms': loadMs, if (urgent) 'waitedFor': true});
-        }
+        _noteLoaded(voice, dir, r['loadMs'] as int? ?? 0, urgent: urgent);
         if (!last) continue;
         final joins = r['joins'] as List? ?? const [];
         return {
@@ -1318,6 +1352,42 @@ class NeuralEngine {
     }
   }
 
+  /// [voice] is loaded, from [dir], [ms] being what that took just now (0:
+  /// it was already).
+  void _noteLoaded(NeuralVoice voice, String dir, int ms, {required bool urgent}) {
+    // The first voice to load this run is the one espeak-ng reads every
+    // voice's pronunciation through ([readsThrough]).
+    if (!voice.lexicon && voice.kind != NeuralKind.supertonic && voice.kind != NeuralKind.pocket) _espeakHome ??= dir;
+    if (ms <= 0) return;
+    debugPrint('Natural voice ${voice.id}: loaded in $ms ms');
+    VoiceLog.instance.note('voice loaded', {'voice': voice.id, 'ms': ms, if (urgent) 'waitedFor': true});
+  }
+
+  /// Load [voice], saying nothing in it yet.
+  Future<void> _load(NeuralVoice voice, {required bool urgent}) async {
+    _idle?.cancel();
+    final dir = NeuralVoices.instance.folder(voice).path;
+    _use(voice.modelId);
+    try {
+      final r = await _ask({
+        'op': 'load',
+        'dir': dir,
+        'model': voice.modelId,
+        'kind': voice.kind.name,
+        'file': voice.modelFile,
+        'urgent': urgent,
+        'slots': slots,
+      }, _timeoutFor(''));
+      if (r['error'] != null) {
+        _asked.remove(voice.modelId);
+        throw Exception(r['error']);
+      }
+      _noteLoaded(voice, dir, r['loadMs'] as int? ?? 0, urgent: urgent);
+    } finally {
+      _armIdle();
+    }
+  }
+
   /// Whether [voice]'s model is (as far as is known) loaded in the worker:
   /// asked for since the worker last let go of it.
   bool holds(NeuralVoice voice) => _worker != null && _asked.contains(voice.modelId);
@@ -1325,10 +1395,15 @@ class NeuralEngine {
   /// Load [voice] and say one word with it, unheard, so the first sentence
   /// read aloud does not wait for the model (a second or two, longer for
   /// HD) or for the engine's slower first run. Done at low priority unless
-  /// [urgent] (reading goes on and will want it in seconds).
+  /// [urgent] (reading goes on and will want it in seconds). Play pressed
+  /// while it loads hurries it ([cancel]), and is given its first run.
   Future<void> warm(NeuralVoice voice, {bool urgent = false}) async {
     if (!NeuralVoices.instance.readable(voice)) return;
+    final cancels = _cancels;
+    final over = VoiceFirst.begin();
     try {
+      await _load(voice, urgent: urgent);
+      if (_cancels != cancels || _waiting.isNotEmpty) return;
       final r = await synthesise(
         voice: voice,
         text: voice.kind == NeuralKind.pocket ? 'Η φωνή μου είναι έτοιμη για ανάγνωση.' : _warmText(voice.language, english: 'Hi.'),
@@ -1339,6 +1414,8 @@ class NeuralEngine {
       await File(r['wavPath']! as String).delete();
     } on Object {
       // Reading will load it, and say why if it cannot.
+    } finally {
+      over();
     }
   }
 
@@ -1436,7 +1513,8 @@ List<({int start, String text})> clausePieces(String text, {int over = 200, int 
   return out;
 }
 
-final _clauseEnd = RegExp('[,;:—–!?…]["”’)\\]]*\\s+');
+// The Greek ano teleia (a raised dot) is a semicolon.
+final _clauseEnd = RegExp('[,;:—–!?…\u00B7\u0387]["”’)\\]]*\\s+');
 
 /// One loaded voice in the worker, and the engine's own threads (ONNX
 /// Runtime's), found when it was made.
@@ -1716,6 +1794,8 @@ Future<void> _workerMain(SendPort out) async {
             // the foreground's, its hundreds of MB were read and set up in
             // the same moments as the opened page was drawn, which stuttered.
             _setNice(tid, urgent ? 0 : 10);
+            // Said first, so that Play pressed meanwhile can hurry it.
+            out.send({'threads': [tid]});
             final before = _threads();
             final sherpa.OfflineTts tts;
             try {
@@ -1729,6 +1809,11 @@ Future<void> _workerMain(SendPort out) async {
             loadMs = watch.elapsedMilliseconds;
           }
           loaded[model] = engine;
+          if (m['op'] == 'load') {
+            _setNice(tid, 0);
+            out.send({'id': id, 'loadMs': loadMs, 'threads': [tid, ...engine.threads]});
+            continue;
+          }
           // The engine's threads and this one share the work of each piece,
           // so they all take the same priority: one left behind holds up the
           // others at every step.

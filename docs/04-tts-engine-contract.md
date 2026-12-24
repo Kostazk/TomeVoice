@@ -408,8 +408,9 @@ it is all made. Several changes since 1.4.0 keep it ahead. All are in
 **The first sentence in pieces.** Since 2.6.0, for every voice, the first sentence after
 Play, a skip or a change has its first clause made and queued alone, then the rest
 (`firstClauseEnd`: a sentence of 70 characters or more, cut after a comma, semicolon,
-colon or dash with at least 30 characters before it and 25 after, never inside a number
-such as "1,000"; not in a sentence whose quotation goes to a dialogue voice). With the
+colon, dash or Greek raised dot with at least 30 characters before it and 25 after, never
+inside a number such as "1,000"; one of 110 characters or more with no such mark is cut
+before a joining word, far enough on for the rest to be made meanwhile; not in a sentence whose quotation goes to a dialogue voice). With the
 phone's voice that saved most of a second on every start. Since 2.8.0, with a natural
 voice, the rest of that sentence is queued a piece at a time too (over 80 characters,
 pieces of at least 40), so the first is heard while the next are made. Made whole, the
@@ -452,7 +453,14 @@ made goes back to its start and reads all of it (2.9.2).
 **Loaded before it is needed.** A natural voice let go after three minutes paused is
 loaded again the moment Play is pressed, while what was made before the pause plays
 (`_warmNatural`, 2.6.2). Left to the next sentence, the load came on top of making it: on a
-slow 32-bit phone that left ten seconds of silence.
+slow 32-bit phone that left ten seconds of silence. Play pressed while a voice loads
+hurries the load, and the voice's first run is the sentence asked for.
+
+**Before the article models.** While speech is made for someone listening, the process that
+writes an article's summary and tags is stopped (`VoiceFirst`, `voice_first.dart`), and it
+runs behind everything else the rest of the time. It had the screen's priority, above the
+one a sentence is made ahead at, so an article read while its summary was written could
+stop to load.
 
 ## 4.11 Voices on the reader's own key
 

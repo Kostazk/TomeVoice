@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'store_build.dart';
+import 'voice_first.dart';
 
 const localArticleBuild = bool.fromEnvironment('TV_LOCAL_AI') && !playBuild;
 /// Only the path is sent to the verification isolate, never the download
@@ -210,13 +211,20 @@ class LocalModelGone implements Exception {
 /// [work], given up after [limit] of the app being awake. A clock runs on
 /// while the phone keeps the app frozen, and would end, as it wakes, work
 /// that was only paused; a chain of short waits counts one of them for all
-/// of a sleep.
-Future<T> withinAwake<T>(Future<T> work, Duration limit, {Duration step = const Duration(seconds: 5)}) {
+/// of a sleep. Nor is time counted while [halted] says the work is held up.
+Future<T> withinAwake<T>(
+  Future<T> work,
+  Duration limit, {
+  Duration step = const Duration(seconds: 5),
+  bool Function()? halted,
+}) {
   final done = Completer<T>();
   var left = (limit.inMicroseconds / step.inMicroseconds).ceil();
   late Timer timer;
   void tick() {
-    if (--left > 0) {
+    if (halted?.call() ?? false) {
+      timer = Timer(step, tick);
+    } else if (--left > 0) {
       timer = Timer(step, tick);
     } else if (!done.isCompleted) {
       done.completeError(TimeoutException('No answer in time', limit));
@@ -253,6 +261,16 @@ class LocalArticleSession implements ArticleModelSession {
   late Uri _endpoint;
   late String _key;
   bool _exited = false;
+
+  /// Stopped while speech is made for someone listening ([VoiceFirst]).
+  bool _halted = false;
+
+  void _giveWay() {
+    final process = _process;
+    final halt = VoiceFirst.making.value;
+    if (process == null || _exited || halt == _halted || !Platform.isAndroid) return;
+    if (process.kill(halt ? ProcessSignal.sigstop : ProcessSignal.sigcont)) _halted = halt;
+  }
 
   Future<void> _start(String native, String model) async {
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -305,6 +323,9 @@ class LocalArticleSession implements ArticleModelSession {
       workingDirectory: native,
     );
     _process = process;
+    putBehind(process.pid);
+    VoiceFirst.making.addListener(_giveWay);
+    _giveWay();
     unawaited(process.stdout.drain<void>());
     unawaited(process.stderr.drain<void>());
     unawaited(
@@ -322,12 +343,16 @@ class LocalArticleSession implements ArticleModelSession {
         final response = await req.close().timeout(const Duration(seconds: 5));
         final status = response.statusCode;
         await response.drain<void>();
-        if (status == HttpStatus.ok) return;
+        if (status == HttpStatus.ok) {
+          // Any thread of its own begun before it was put behind.
+          putBehind(process.pid);
+          return;
+        }
       } on Object {
         // The server is still loading its weights.
       }
       await Future<void>.delayed(const Duration(milliseconds: 650));
-      waited += turn.elapsed < const Duration(seconds: 6) ? turn.elapsed : const Duration(seconds: 6);
+      if (!_halted) waited += turn.elapsed < const Duration(seconds: 6) ? turn.elapsed : const Duration(seconds: 6);
     }
     throw const LocalModelGone('The local model could not start. Close other large apps and try again.');
   }
@@ -339,7 +364,7 @@ class LocalArticleSession implements ArticleModelSession {
     if (_exited) throw const LocalModelGone();
     final (int, String) answer;
     try {
-      answer = await withinAwake(_send(route, data), const Duration(minutes: 10));
+      answer = await withinAwake(_send(route, data), const Duration(minutes: 10), halted: () => _halted);
     } on IOException {
       throw const LocalModelGone();
     } on TimeoutException {
@@ -401,9 +426,12 @@ class LocalArticleSession implements ArticleModelSession {
   @override
   Future<void> close() async {
     _client.close(force: true);
+    VoiceFirst.making.removeListener(_giveWay);
     final process = _process;
     _process = null;
     if (process != null && !_exited) {
+      // Stopped, it would not hear that it is to end.
+      if (_halted) process.kill(ProcessSignal.sigcont);
       process.kill();
       try {
         await process.exitCode.timeout(const Duration(seconds: 5));

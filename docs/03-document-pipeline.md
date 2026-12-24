@@ -604,7 +604,7 @@ anything else is turned away with a plain word.
 a box first, so a link with a word too many or a passage with a line to drop can be put
 right before it goes in. A copied link is already in the box; copied words go in with
 Paste. The note under the box says what the words will become: a link (Open reads the
-page), or words (Add as book). The clipboard is read through the platform, words and
+page), or words (Add). The clipboard is read through the platform, words and
 HTML both, so words copied from a web page or a document keep their headings, bold and
 lists: while the box still holds exactly what was copied, the HTML goes in as an `.html`
 book (`pastedPage`, which wraps a fragment in a page of its own and keeps only HTML that

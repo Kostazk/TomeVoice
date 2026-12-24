@@ -17,6 +17,7 @@ import 'eleven_labs.dart';
 import 'neural_voices.dart';
 import 'reading_rules.dart';
 import 'speech_service.dart';
+import 'voice_first.dart';
 import 'voice_log.dart';
 
 enum PlayState { idle, loading, playing, paused }
@@ -1352,6 +1353,8 @@ class PlaybackScheduler {
         ])
           if (neuralVoiceFor(v) case final natural?) natural,
       ]);
+      // An article's summary being written waits meanwhile.
+      final made = VoiceFirst.begin();
       try {
         final settings = settingsFor(text);
         // Kept with a natural voice's sentence, so a change of speed alone
@@ -1608,6 +1611,8 @@ class PlaybackScheduler {
           error.value = '$e';
           break;
         }
+      } finally {
+        made();
       }
     }
     if (gen == _gen) _fillDone = true;
@@ -1959,27 +1964,54 @@ bool makeInPieces({required int aheadMs, required int chars, required double? ms
 
 /// Where the first clause of [text] ends (just after its comma, semicolon,
 /// colon or dash), for a first sentence made in two parts; -1 when the
-/// sentence is short, or has no such mark with enough on both sides.
+/// sentence is short, or has nowhere to be cut with enough on both sides.
 ///
 /// A sentence long enough for a natural voice to make in pieces
-/// ([clausePieces]) is cut where its first piece ends, so the head is that
-/// piece.
+/// ([clausePieces]) is cut where its first piece ends, or at an earlier mark
+/// if what follows is short enough to be made while that is said. A long one
+/// with no mark is cut before a joining word ("and", "which", "που"), where
+/// a reader would breathe.
 int firstClauseEnd(String text, {int minHead = 30, int minTail = 25, int minLength = 70}) {
   if (text.length < minLength) return -1;
   final pieces = clausePieces(text);
-  if (pieces.length > 1) return pieces[1].start;
-  for (var i = minHead; i < text.length - minTail; i++) {
-    final c = text.codeUnitAt(i);
-    // , ; : and the en and em dashes.
-    if (c == 0x2C || c == 0x3B || c == 0x3A || c == 0x2013 || c == 0x2014) {
-      // Not inside a number ("1,000", "10:30").
-      final next = text.codeUnitAt(i + 1);
-      if (next >= 0x30 && next <= 0x39) continue;
-      return i + 1;
+  if (pieces.length > 1) {
+    final first = pieces[1].start;
+    for (var i = 40; i < first; i++) {
+      if (!_clauseMarkAt(text, i)) continue;
+      final next = clausePieces(text.substring(i + 1), over: restPieces.over, min: restPieces.min).first.text;
+      if (next.length <= i * 1.3) return i + 1;
     }
+    return first;
+  }
+  for (var i = minHead; i < text.length - minTail; i++) {
+    if (_clauseMarkAt(text, i)) return i + 1;
+  }
+  if (text.length < 110) return -1;
+  // Far enough on for the rest to be made while it is said: a natural voice
+  // takes up to two thirds of the time it speaks for.
+  final from = math.max(45, text.length * 2 ~/ 5);
+  for (final m in _joiningWord.allMatches(text, from)) {
+    if (m.start <= text.length - 30) return m.start;
   }
   return -1;
 }
+
+/// Whether a clause ends with the mark at [i] of [text]: a comma, semicolon,
+/// colon, dash or ano teleia, not inside a number ("1,000", "10:30") or a
+/// word.
+bool _clauseMarkAt(String text, int i) {
+  final c = text.codeUnitAt(i);
+  final next = i + 1 < text.length ? text.codeUnitAt(i + 1) : 0x20;
+  if (c == 0xB7 || c == 0x387) return next == 0x20;
+  if (c != 0x2C && c != 0x3B && c != 0x3A && c != 0x2013 && c != 0x2014) return false;
+  return next < 0x30 || next > 0x39;
+}
+
+final _joiningWord = RegExp(
+  r'\s(?=(?:and|but|because|which|who|when|while|where|although|though|since|until|unless|whereas|'
+  r'και|κι|αλλά|γιατί|επειδή|διότι|που|όπου|ότι|όταν|ενώ|αν|καθώς|ώστε|μέχρι|αφού)\s)',
+  caseSensitive: false,
+);
 
 /// [timings] of a part of a sentence that starts [by] characters in, as
 /// places in the whole sentence.

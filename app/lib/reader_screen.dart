@@ -1346,6 +1346,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _away = false;
       setState(() {});
       _autoGoOnLater();
+      // Its voice may have been let go meanwhile.
+      if (_player.state.value == PlayState.idle) _warmVoice();
     });
   }
 

@@ -339,7 +339,9 @@ As built (`PlaybackScheduler`, `scheduler.dart`):
 - **Natural voices run on a worker isolate** (`NeuralEngine`, `neural_voices.dart`) that
   keeps the model loaded (one model, or two on a phone with at least 5,200 MB of memory)
   and lets it go after 3 minutes unused; since 2.6.2 it is loaded again the moment Play
-  is pressed, while what was made before the pause plays. A sentence is made at full
+  is pressed, while what was made before the pause plays. A phone with 12 GB or more keeps
+  it 20 minutes while the app is in front, keeps the voice of another language beside it,
+  and loads the voice of what was read last as the app opens. A sentence is made at full
   priority when little is queued for the time it will take (less than twice that, plus
   1.5 s), at a lower one when well ahead, so the screen keeps moving. Inside the worker a sentence over 200 characters is made
   in pieces (of at least 70) cut where it pauses anyway and joined, so a jump waits for
