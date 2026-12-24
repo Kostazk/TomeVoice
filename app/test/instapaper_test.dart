@@ -141,7 +141,8 @@ void main() {
     expect(entry.tags, ['Rice', 'To discuss']);
     await Future<void>.delayed(Duration.zero);
     expect(came.single.added.single.id, entry.id);
-    expect((paper.problem, paper.missed), (null, isEmpty));
+    expect(paper.problem, isNull);
+    expect(paper.missed, isEmpty);
 
     await paper.syncNow(store);
     expect(await books(), hasLength(1));

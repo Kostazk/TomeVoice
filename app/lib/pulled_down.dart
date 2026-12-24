@@ -24,8 +24,15 @@ class _PulledDownState extends State<PulledDown> {
   /// How far down the list the row is no longer wanted.
   static const _scrolledOn = 72.0;
 
-  var _shown = false;
+  late var _shown = widget.keep;
   var _pulled = 0.0;
+
+  @override
+  void didUpdateWidget(PulledDown old) {
+    super.didUpdateWidget(old);
+    // Kept, it was in sight: no longer kept, it stays until it is put away.
+    if (old.keep) _shown = true;
+  }
 
   void _show(bool on) {
     if (on != _shown) setState(() => _shown = on);

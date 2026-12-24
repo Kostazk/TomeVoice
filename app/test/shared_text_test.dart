@@ -145,7 +145,8 @@ void main() {
     expect((await readShared(store, '$url') as SharedBook).existing, isTrue);
 
     final got = await readAgain(store, entry, url) as SharedBook;
-    expect((got.existing, got.entry.id, got.entry.tags), (false, entry.id, ['Rice']));
+    expect((got.existing, got.entry.id), (false, entry.id));
+    expect(got.entry.tags, ['Rice']);
     expect(site.hits['/news'], 2, reason: 'the site was asked again');
     final old = (await store.list(all: true)).single;
     final now = await settleArticle(store, old, got.entry, before, place);
