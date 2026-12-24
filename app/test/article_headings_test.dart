@@ -10,8 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/article_headings.dart';
 import 'package:tomevoice_spike/book_screen.dart';
+import 'package:tomevoice_spike/chapter_finder.dart' show ChapterRow;
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/reader_screen.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
@@ -137,6 +139,35 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('read, its title has the bar’s room, and one menu the rest', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    late ReadingLayout l;
+    await tester.runAsync(() async {
+      final (store, entry) = await article('${para(1)}<h2>The first field</h2>${para(2)}<h3>Water</h3>${para(3)}');
+      l = await store.loadLayout(entry.id);
+    });
+    await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: l)));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('SITE'), findsOneWidget, reason: 'where it is from, not what file it is');
+    for (final gone in ['Search', 'Bookmark this page']) {
+      expect(find.byTooltip(gone), findsNothing, reason: gone);
+    }
+    expect(find.byTooltip('Reading settings'), findsOneWidget);
+    await tester.tap(find.byTooltip('More'));
+    await tester.pump(const Duration(seconds: 1));
+    for (final kept in ['Search', 'Bookmark this page', 'Bookmarks', 'Open the original']) {
+      expect(find.text(kept), findsOneWidget, reason: kept);
+    }
+    await tester.tap(find.text('Contents'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.descendant(of: find.byType(ChapterRow), matching: find.text('Water')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('one picked is where the article then is, listened to or not, with a way back', (tester) async {

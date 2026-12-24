@@ -39,7 +39,9 @@ class ReaderTopBar extends StatelessWidget {
     required this.onBookmarks,
     required this.onSettings,
     this.positionOf,
-    this.format,
+    this.source,
+    this.article = false,
+    this.onOriginal,
     this.realPages,
     this.onRealPages,
     this.pages,
@@ -70,9 +72,15 @@ class ReaderTopBar extends StatelessWidget {
   /// "12/340" for a sentence in the whole work (see ReaderScreen.positionOf).
   final String Function(int u)? positionOf;
 
-  /// The book's format as its library card says it (a scanned DjVu read as
-  /// a PDF of its pages is still a DJVU), for a book with no author.
-  final String? format;
+  /// Where an article is from ("Cosmonaut"), under its title.
+  final String? source;
+
+  /// An article: its title has the room its buttons took, which are in one
+  /// menu, all but how the page looks.
+  final bool article;
+
+  /// Opens the page an article came from; null when there is none.
+  final VoidCallback? onOriginal;
 
   /// The page (or the paragraph read) shown has a bookmark.
   final ValueListenable<bool> bookmarked;
@@ -127,11 +135,13 @@ class ReaderTopBar extends StatelessWidget {
                   children: [
                     Text(
                       book.metadata.title,
-                      maxLines: 1,
+                      maxLines: article ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       // On a page tone's paper, in its ink: the app's (cream
                       // in a dark theme) vanished on Ink's white.
-                      style: Skin.title(context, size: 18, color: style.barInk),
+                      style: article
+                          ? Skin.title(context, size: roomy ? 18 : 16, color: style.barInk).copyWith(height: 1.15)
+                          : Skin.title(context, size: 18, color: style.barInk),
                     ),
                     ListenableBuilder(
                       listenable: line,
@@ -143,10 +153,10 @@ class ReaderTopBar extends StatelessWidget {
                         final u = looking ? layout.chapterFirstUnit[c] : cursor.value;
                         final meta = Skin.meta(context, size: 10.5, color: style.barSoftInk);
                         if (!(layout.chapters.length > 1 || positionOf != null)) {
+                          final from = source ?? book.metadata.authorLine;
+                          if (from.isEmpty) return const SizedBox.shrink();
                           return Text(
-                            book.metadata.authorLine.isEmpty
-                                ? (format ?? book.source.name.toUpperCase())
-                                : book.metadata.authorLine.toUpperCase(),
+                            from.toUpperCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: meta,
@@ -202,10 +212,10 @@ class ReaderTopBar extends StatelessWidget {
               tooltip: realPages! ? 'Show as text' : 'Show the real pages',
               onTap: onRealPages,
             ),
-          ] else ...[
+          ] else if (!article && roomy) ...[
             const SizedBox(width: 4),
             contents,
-            if (roomy && pages != null) ...[
+            if (pages != null) ...[
               const SizedBox(width: 4),
               RoundButton(
                 frosted: true,
@@ -215,32 +225,34 @@ class ReaderTopBar extends StatelessWidget {
               ),
             ],
           ],
-          const SizedBox(width: 4),
-          RoundButton(
-            frosted: true,
-            icon: Icons.search_rounded,
-            tooltip: 'Search',
-            onTap: onSearch,
-          ),
-          const SizedBox(width: 4),
-          // The bar keeps a page's bookmark at hand.
-          ValueListenableBuilder<bool>(
-            valueListenable: bookmarked,
-            // Kept, it fills and glows in the accent for a moment.
-            builder: (context, marked, _) => ChangeGlow(
-              value: marked,
-              onlyTo: true,
-              circle: true,
-              child: RoundButton(
-                frosted: true,
-                icon: marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                iconColor: marked ? Skin.accentInkOf(context) : null,
-                tooltip: marked ? 'Remove bookmark' : 'Bookmark this page',
-                onTap: onBookmark,
-                onLongPress: onBookmarks,
+          if (!article) ...[
+            const SizedBox(width: 4),
+            RoundButton(
+              frosted: true,
+              icon: Icons.search_rounded,
+              tooltip: 'Search',
+              onTap: onSearch,
+            ),
+            const SizedBox(width: 4),
+            // The bar keeps a page's bookmark at hand.
+            ValueListenableBuilder<bool>(
+              valueListenable: bookmarked,
+              // Kept, it fills and glows in the accent for a moment.
+              builder: (context, marked, _) => ChangeGlow(
+                value: marked,
+                onlyTo: true,
+                circle: true,
+                child: RoundButton(
+                  frosted: true,
+                  icon: marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                  iconColor: marked ? Skin.accentInkOf(context) : null,
+                  tooltip: marked ? 'Remove bookmark' : 'Bookmark this page',
+                  onTap: onBookmark,
+                  onLongPress: onBookmarks,
+                ),
               ),
             ),
-          ),
+          ],
           const SizedBox(width: 4),
           // How the page looks. The voice's settings are on the player
           // (its voice and speed), in the same sheet.
@@ -250,11 +262,28 @@ class ReaderTopBar extends StatelessWidget {
             tooltip: 'Reading settings',
             onTap: onSettings,
           ),
+          if (article) ...[const SizedBox(width: 4), _more(context)],
         ],
       ),
       ),
     );
   }
+
+  /// What an article's bar keeps out of the way of its title.
+  Widget _more(BuildContext context) => PopupMenuButton<VoidCallback>(
+        popUpAnimationStyle: sheetMotion(context),
+        tooltip: 'More',
+        position: PopupMenuPosition.under,
+        onSelected: (act) => act(),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: onContents, child: const Text('Contents')),
+          PopupMenuItem(value: onSearch, child: const Text('Search')),
+          PopupMenuItem(value: onBookmark, child: Text(bookmarked.value ? 'Remove bookmark' : 'Bookmark this page')),
+          PopupMenuItem(value: onBookmarks, child: const Text('Bookmarks')),
+          if (onOriginal case final open?) PopupMenuItem(value: open, child: const Text('Open the original')),
+        ],
+        child: const IgnorePointer(child: RoundButton(frosted: true, icon: Icons.more_vert_rounded)),
+      );
 }
 
 /// A bar of the scroll, folding away into its edge (the [top] one, or the
