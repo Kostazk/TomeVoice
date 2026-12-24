@@ -419,9 +419,10 @@ Future<SharedOutcome> _readLink(
 }) async {
   // One asked for again is known, under this address or another of its own.
   Future<LibraryEntry?> held(Uri url) async => renew == null ? await _known(store, articleIdOf(url)) : null;
-  // One here already keeps where it was first found.
+  // One here already keeps where it was first found; that it could not be
+  // noted (a backup is being restored) is no reason not to open it.
   SharedBook here(LibraryEntry e) {
-    if (via case final found? when store.foundVia(e.id) == null) unawaited(store.noteFoundVia(e.id, found));
+    if (via case final found? when store.foundVia(e.id) == null) unawaited(store.noteFoundVia(e.id, found).catchError((Object _) {}));
     return SharedBook(e, existing: true);
   }
 
