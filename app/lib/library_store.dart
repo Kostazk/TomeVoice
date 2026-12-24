@@ -3725,6 +3725,17 @@ String? siteOf(Book book) {
   return site == null || site.isEmpty ? null : site;
 }
 
+/// The page an article was read from; null for any other book.
+String? addressOf(Book book) => isArticleBook(book) ? book.metadata.identifier : null;
+
+/// Where an article is from, and when ("The New Yorker · 9 February 2023");
+/// null for any other book.
+String? sourceLineOf(Book book) {
+  if (!isArticleBook(book)) return null;
+  final line = book.metadata.description!.split('\n').first.substring('From '.length).trim();
+  return line.isEmpty ? siteOf(book) : line;
+}
+
 /// [book] with [d] laid over what its parser found: an article's title,
 /// byline, site and address, which its file does not hold where the
 /// parser looks (a page's head is not read).

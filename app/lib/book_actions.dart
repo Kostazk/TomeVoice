@@ -14,6 +14,12 @@ import 'ui.dart';
 
 /// Things you can do to a book, shared by the library and the book's page.
 
+/// The page an article came from, in the phone's browser.
+Future<void> openOriginal(BuildContext context, String address) async {
+  if (await const SpeechService().openUrl(address) || !context.mounted) return;
+  showSnack(context, 'Nothing on this phone could open the page.');
+}
+
 /// The "New category" choice in the category picker.
 const _newCategory = '+new';
 

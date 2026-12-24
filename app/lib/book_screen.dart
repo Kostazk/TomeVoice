@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'ai/memory/memory_db.dart' show MemoryDb;
 import 'ai/memory/memory_section.dart';
 import 'article_headings.dart';
 import 'article_metadata.dart';
@@ -19,7 +21,7 @@ import 'comic_reader.dart' show openComic;
 import 'chapter_finder.dart';
 import 'export_audio_sheet.dart';
 import 'fast_scroller.dart';
-import 'journal.dart' show JournalStamp;
+import 'journal.dart' show JournalStamp, JournalStore;
 import 'journal_page.dart';
 import 'journal_screen.dart';
 import 'library_store.dart';
@@ -77,6 +79,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   Object? _error;
   bool _blurbOpen = false;
 
+  /// Read from a page, or pasted. What a book's page says of a book (its
+  /// format, its shelf, a day to finish it by) says nothing about one, so it
+  /// is left out; what can still be changed is in the menu.
+  late bool _article = _entry.site != null || _store.isPasted(_entry);
+
+  /// The AI companion has notes on it.
+  bool _remembered = false;
+
   /// Who the book's speech tags name, once found (none for a book with no
   /// dialogue, or not in English).
   List<Character> _people = const [];
@@ -96,6 +106,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _catalog.addListener(_rebuild);
     ListeningPrefs.revision.addListener(_rebuild);
     ArticleMetadataJobs.instance.addListener(_readSummary);
+    JournalStore.instance.changes.addListener(_rebuild);
     unawaited(_catalog.ensureLoaded());
     unawaited(_load());
     unawaited(_readSummary());
@@ -108,6 +119,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _catalog.removeListener(_rebuild);
     ListeningPrefs.revision.removeListener(_rebuild);
     ArticleMetadataJobs.instance.removeListener(_readSummary);
+    JournalStore.instance.changes.removeListener(_rebuild);
     _scroll.dispose();
     super.dispose();
   }
@@ -123,15 +135,20 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   /// An article's headings, listed on its page (none for any other book).
   List<ArticleHeading> _headings = const [];
 
-  List<ArticleHeading> _headingsOf(ReadingLayout l, LibraryEntry e) => isArticleBook(l.book) || _store.isPasted(e)
+  List<ArticleHeading> _headingsOf(ReadingLayout l, LibraryEntry e) => _article
       ? articleHeadings(l, titles: [e.title, if (e.ownTitle != null) e.ownTitle!])
       : const [];
 
   Future<void> _readSummary() async {
     if (!localArticleBuild) return;
     final got = await ArticleMetadataJobs.instance.read(_store, _entry.id);
-    if (mounted && got?.title != _summary?.title) setState(() => _summary = got);
+    if (mounted && (got?.title != _summary?.title || got?.summary != _summary?.summary)) setState(() => _summary = got);
   }
+
+  bool get _summarised => _summary?.summary.isNotEmpty ?? false;
+
+  /// The page it was read from.
+  String? get _address => _layout == null ? null : addressOf(_layout!.book);
 
   Future<void> _load() async {
     try {
@@ -147,10 +164,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       if (!mounted) return;
       setState(() {
         _layout = layout;
+        _article = isArticleBook(layout.book) || _store.isPasted(_entry);
+        _remembered = File(MemoryDb.pathIn(_store.bookDir(_entry.id))).existsSync();
         _headings = _headingsOf(layout, _entry);
         _cursor = cursor;
         _index = idx;
       });
+      // Those an article quotes are not its characters.
+      if (_article) return;
       // Who speaks in it, found off the screen's isolate: the Characters
       // entry appears when anyone does.
       final people = await bookCharacters(_entry.id, layout);
@@ -363,7 +384,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             onPick: (c) => _read(play: false, chapter: c),
           );
     final size = MediaQuery.sizeOf(context);
-    final wide = size.width > size.height && size.width >= 720;
+    final wide = size.width > size.height && size.width >= 720 && !_article;
     final bottomGap = SliverToBoxAdapter(child: SizedBox(height: Gap.xxl + MediaQuery.viewPaddingOf(context).bottom));
     Widget fast(Widget list, {double top = 0}) => FastScroller(
           controller: _scroll,
@@ -378,13 +399,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       PinnedBar(child: _topBar(context)),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, 0),
-        sliver: SliverToBoxAdapter(child: _hero(context, category)),
+        sliver: SliverToBoxAdapter(child: _article ? _articleHero(context) : _hero(context, category)),
       ),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
         sliver: SliverToBoxAdapter(child: _actions(context)),
       ),
-      SliverPadding(
+      // An article's says only where it is from, which is under its title.
+      if (!_article) SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, 0),
         sliver: SliverToBoxAdapter(
           child: growIn(
@@ -398,7 +420,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           ),
         ),
       ),
-      SliverPadding(
+      if (!_article) SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
         sliver: SliverToBoxAdapter(
           child: Column(
@@ -437,22 +459,27 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               // An article kept with its pictures is an EPUB.
               isArticleBook(l.book)))
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
-          sliver: SliverToBoxAdapter(child: ArticleMetadataSection(store: _store, entry: e, layout: l)),
+          padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+          sliver: SliverToBoxAdapter(child: ArticleMetadataSection(store: _store, entry: e)),
         ),
       if (headings.isNotEmpty)
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
           sliver: SliverToBoxAdapter(
             child: ArticleHeadingsSection(
-                headings: headings, onPick: (unit) => _read(play: false, unit: unit, go: true)),
+              headings: headings,
+              at: l == null || e.progress <= 0 || e.finished ? null : l.unitForCursor(_cursor, saved: true),
+              onPick: (unit) => _read(play: false, unit: unit, go: true),
+            ),
           ),
         ),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
         sliver: SliverToBoxAdapter(child: BookSavedSection(store: _store, entry: _entry)),
       ),
-      SliverPadding(
+      // On an article's page, once there is something in it: Write in the
+      // journal is in the menu.
+      if (!_article || JournalStore.instance.forBook(e.id).isNotEmpty) SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
         sliver: SliverToBoxAdapter(
           child: BookJournalSection(
@@ -474,7 +501,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           ),
         ),
       ),
-      if (!e.scan && !_comic)
+      if (!e.scan && !_comic && (!_article || _remembered))
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(Gap.page, Gap.xl, Gap.page, 0),
         sliver: SliverToBoxAdapter(
@@ -490,7 +517,15 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     // A comic has pages, not chapters: how many, and no list (its reader
     // has them all, with its slider).
     final pageCount = _comic ? l?.book.sections.firstOrNull?.blocks.length : null;
-    final chapterList = _comic
+    final problem = SliverPadding(
+      padding: const EdgeInsets.all(Gap.page),
+      sliver: SliverToBoxAdapter(child: Text('$_error', style: Skin.label(context, size: 14))),
+    );
+    // An article's chapters are its headings, listed above; one with none
+    // has nothing to list.
+    final chapterList = _article
+        ? <Widget>[if (_error != null) problem]
+        : _comic
         ? <Widget>[
             if (pageCount != null)
               SliverPadding(
@@ -511,12 +546,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         ),
       ),
       if (_error != null)
-        SliverPadding(
-          padding: const EdgeInsets.all(Gap.page),
-          sliver: SliverToBoxAdapter(
-            child: Text('$_error', style: Skin.label(context, size: 14)),
-          ),
-        )
+        problem
       else if (list == null)
         // The chapters' shape while they are read from the book.
         const SliverToBoxAdapter(child: Skeleton.rows(count: 8, leading: 0))
@@ -550,8 +580,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     Expanded(child: fast(CustomScrollView(controller: _scroll, slivers: [...chapterList, bottomGap]))),
                   ],
                 )
-              // An article's chapters are its headings, listed above.
-              : fast(CustomScrollView(controller: _scroll, slivers: [...info, if (headings.isEmpty) ...chapterList, bottomGap]),
+              : fast(CustomScrollView(controller: _scroll, slivers: [...info, ...chapterList, bottomGap]),
                   top: PinnedBar.height),
         ),
       ),
@@ -595,7 +624,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               onTap: () => Navigator.of(context).maybePop(),
             ),
             const Spacer(),
-            if (_layout?.isEmpty == false) ...[
+            if (_layout?.isEmpty == false && !_article) ...[
               RoundButton(icon: Icons.search_rounded, tooltip: 'Find a chapter', onTap: _findChapter),
               const SizedBox(width: Gap.s),
             ],
@@ -605,6 +634,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               position: PopupMenuPosition.under,
               onSelected: (v) async {
                 switch (v) {
+                  case 'original':
+                    if (_address case final address?) await openOriginal(context, address);
+                  case 'voice':
+                    await showVoicePicker(context, _listen);
+                  case 'chapters':
+                    await _changeChapters();
+                  case 'summarise':
+                    unawaited(ArticleMetadataJobs.instance.summarise(_store, _entry));
                   case 'passage':
                     await _findPassage();
                   case 'audio':
@@ -685,6 +722,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 }
               },
               itemBuilder: (_) => [
+                if (_address != null) const PopupMenuItem(value: 'original', child: Text('Open the original')),
                 if (_layout?.isEmpty == false && !_comic) const PopupMenuItem(value: 'passage', child: Text('Find a passage')),
                 if (_layout?.isEmpty == false && !_entry.scan && !_comic)
                   const PopupMenuItem(value: 'audio', child: Text('Save as audio…')),
@@ -697,11 +735,19 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   ),
                 if (_entry.ocrOver && !_splitting)
                   const PopupMenuItem(value: 'ownWords', child: Text('Use the PDF’s own words')),
+                // On a book's page, each has its own row.
+                if (_article) ...[
+                  const PopupMenuItem(value: 'voice', child: Text('Voice…')),
+                  if (_entry.source == SourceKind.text && !_splitting)
+                    const PopupMenuItem(value: 'chapters', child: Text('Chapters…')),
+                  if (localArticleBuild && LocalArticleModel.summaries.ready && !_summarised)
+                    const PopupMenuItem(value: 'summarise', child: Text('Summarise')),
+                ],
                 const PopupMenuItem(value: 'rules', child: Text('Reading rules')),
                 const PopupMenuItem(value: 'cover', child: Text('Change cover')),
                 const PopupMenuItem(value: 'rename', child: Text('Rename…')),
                 // A file's book only: a web novel's chapters are the site's.
-                if (!_entry.isWeb && !_comic && _entry.sourcePath.isNotEmpty)
+                if (!_entry.isWeb && !_comic && !_article && _entry.sourcePath.isNotEmpty)
                   const PopupMenuItem(value: 'replace', child: Text('Replace the file…')),
                 const PopupMenuItem(value: 'move', child: Text('Move to…')),
                 const PopupMenuItem(value: 'organise', child: Text('Tags and series…')),
@@ -720,6 +766,93 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           ],
         ),
       );
+
+  /// An article's title, whole, with who wrote it, where, and its tags. Its
+  /// picture stands beside them; one with none would only show its title
+  /// again, small.
+  Widget _articleHero(BuildContext context) {
+    final e = _entry;
+    final roomy = MediaQuery.sizeOf(context).width >= 480;
+    final from = _layout == null ? e.site : sourceLineOf(_layout!.book);
+    final address = _address;
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(e.title, style: Skin.title(context, size: roomy ? 27 : 24).copyWith(height: 1.15)),
+        if (ArticleMetadataJobs.subtitleOf(e, _summary) case final subtitle?) ...[
+          const SizedBox(height: 6),
+          Text(subtitle,
+              style: Skin.ui(size: 15.5, weight: FontWeight.w500, color: Skin.inkSoftOn(context)).copyWith(height: 1.3)),
+        ],
+      ],
+    );
+    final about = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (e.authorLine.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Text(e.authorLine, maxLines: 2, overflow: TextOverflow.ellipsis, style: Skin.label(context, size: 15)),
+          ),
+        if (from != null)
+          address == null
+              ? Text(from, style: Skin.label(context, size: 14))
+              : Tooltip(
+                  message: 'Open the original',
+                  child: _detail(
+                    context,
+                    icon: Icons.public_rounded,
+                    label: from,
+                    onTap: () => unawaited(openOriginal(context, address)),
+                    more: Icons.open_in_new_rounded,
+                  ),
+                ),
+        if (e.tags.isNotEmpty)
+          _detail(
+            context,
+            icon: Icons.sell_outlined,
+            label: e.tags.join(' · '),
+            onTap: () => editTagsAndSeries(context, _store, _entry),
+          ),
+        if (e.seriesName != null)
+          _detail(
+            context,
+            icon: Icons.collections_bookmark_outlined,
+            label: seriesLine(e),
+            onTap: _showSeries,
+            more: Icons.chevron_right_rounded,
+          ),
+      ],
+    );
+    final picture = e.shownCover == null
+        ? null
+        : GestureDetector(
+            onTap: () => changeCover(context, _store, _entry),
+            child: CoverHero(entry: e, child: BookCover(entry: e, width: roomy ? 112 : 84)),
+          );
+    const gap = SizedBox(height: Gap.m);
+    if (picture == null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [title, gap, about]);
+    }
+    // Beside the picture on a narrow screen, a title was cut short.
+    return roomy
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              picture,
+              const SizedBox(width: Gap.l),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [title, gap, about])),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [picture, const SizedBox(width: Gap.l), Expanded(child: about)]),
+              const SizedBox(height: Gap.l),
+              title,
+            ],
+          );
+  }
 
   Widget _hero(BuildContext context, Category? category) {
     final e = _entry;
@@ -741,9 +874,9 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(e.title,
-                  maxLines: 4,
+                  maxLines: 8,
                   overflow: TextOverflow.ellipsis,
-                  style: Skin.title(context, size: 25).copyWith(height: 1.12)),
+                  style: Skin.title(context, size: e.title.length > 60 ? 21 : 25).copyWith(height: 1.12)),
               if (ArticleMetadataJobs.subtitleOf(e, _summary) case final subtitle?) ...[
                 const SizedBox(height: Gap.xs),
                 Text(subtitle,
@@ -824,7 +957,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: Skin.ui(size: 14, weight: FontWeight.w600, color: color)),
             ),
-            Icon(more, color: color),
+            Icon(more, size: more == Icons.open_in_new_rounded ? 16 : null, color: color),
           ],
         ),
       ),
@@ -859,17 +992,29 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   Widget _actions(BuildContext context) {
     final e = _entry;
     final started = e.progress > 0 && !e.finished;
-    final left = e.wordCount > 0 ? listenLength((e.wordCount * (1 - e.progress)).round(), speed: _prefs.speedFor(e.id, language: _language)) : '';
+    final speed = _prefs.speedFor(e.id, language: _language);
+    final words = (e.wordCount * (1 - e.progress)).round();
+    final left = e.wordCount == 0 ? '' : _article ? tileTime(words, speed: speed) : listenLength(words, speed: speed);
+    final line = !_article
+        ? [progressLine(e), if (left.isNotEmpty && !e.finished) '$left left'].join(' · ')
+        // An article's bar says how far.
+        : e.finished
+            ? 'Finished'
+            : started && left.isNotEmpty
+                ? '$left left'
+                : left;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (e.progress > 0) ...[
           Progress(e.progress, height: 4),
           const SizedBox(height: 6),
+        ],
+        if (e.progress > 0 || (_article && line.isNotEmpty)) ...[
           // Its figures roll as they change (the voice reading on in the
           // background).
           RollingText(
-            [progressLine(e), if (left.isNotEmpty && !e.finished) '$left left'].join(' · ').toUpperCase(),
+            line.toUpperCase(),
             style: Skin.meta(context, size: 10.5),
           ),
           const SizedBox(height: Gap.l),
@@ -900,7 +1045,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             ),
           ],
         ),
-        if (!e.finished && e.wordCount > 0)
+        // A day to finish by is for a book.
+        if (!e.finished && e.wordCount > 0 && (!_article || StatsStore.instance.finishBy[e.id] != null))
           ValueListenableBuilder<int>(
             valueListenable: StatsStore.instance.changes,
             builder: (context, _, __) => _finishBy(context),
