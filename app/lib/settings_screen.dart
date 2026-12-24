@@ -22,6 +22,7 @@ import 'dictionary/dictionaries_screen.dart';
 import 'folders.dart';
 import 'guide.dart';
 import 'import_screen.dart';
+import 'instapaper_screen.dart';
 import 'library_store.dart';
 import 'local_article_model.dart' show localArticleBuild;
 import 'listen_sheet.dart';
@@ -874,6 +875,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           ),
                         ],
                         const SizedBox(height: Gap.s),
+                        _Link(
+                          icon: Icons.move_to_inbox_rounded,
+                          title: 'Instapaper',
+                          subtitle: 'Articles you save on your computer come here',
+                          onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => InstapaperScreen(store: widget.store),
+                          ))),
+                        ),
                         _Link(
                           icon: Icons.cookie_outlined,
                           title: 'Clear browser logins/cookies',

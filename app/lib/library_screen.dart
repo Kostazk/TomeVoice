@@ -21,6 +21,7 @@ import 'categories_screen.dart';
 import 'duplicates.dart';
 import 'folders.dart' show Folders, PickedFolder;
 import 'import_screen.dart';
+import 'instapaper.dart';
 import 'library_store.dart';
 import 'listening_session.dart';
 import 'novel_link.dart';
@@ -172,6 +173,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     unawaited(VoiceCatalog.instance.ensureLoaded());
     _events = SpeechService.events.listen(_onPlatformEvent);
     _links = linksToSave.listen(_saveLink);
+    _kept = Instapaper.instance.arrivals.listen(_onKept);
     _store.changes.addListener(_refresh);
     _store.placeChanges.addListener(_placeSaved);
     ListeningPrefs.revision.addListener(_onPrefs);
@@ -188,6 +190,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   void dispose() {
     unawaited(_events?.cancel());
     unawaited(_links?.cancel());
+    unawaited(_kept?.cancel());
     _tending?.cancel();
     _store.changes.removeListener(_refresh);
     _store.placeChanges.removeListener(_placeSaved);
@@ -218,6 +221,22 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// A reader saved its place. The reader covers the shelf while it reads,
   /// so the shelf catches up once, when it shows again.
   void _placeSaved() => whenShown(_refresh);
+
+  StreamSubscription<Arrivals>? _kept;
+
+  /// Articles have come from Instapaper by themselves.
+  void _onKept(Arrivals got) => whenShown(() {
+        if (!mounted) return;
+        unawaited(_refresh());
+        if (got.files.isNotEmpty) unawaited(_importAll(got.files, openAfter: false));
+        if (got.added.isEmpty) return;
+        showSnack(
+          context,
+          got.added.length == 1
+              ? 'Added “${got.added.single.title}” from Instapaper.'
+              : 'Added ${got.added.length} articles from Instapaper.',
+        );
+      });
 
   /// The index changed (a place saved, a cover changed): re-read it so the
   /// shelf order and progress are never a step behind.

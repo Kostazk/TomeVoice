@@ -123,8 +123,11 @@ tap-log.jsonl           2.6.4: the tap log (About > Tap log; off unless tap-log.
                         (by its name, or a plain name for the reader's own words) and whether
                         it answered, stuck frames; last 3000 notes; shared as a text file;
                         never in a backup
+instapaper.json         whose Instapaper account articles come from, up to when it has been
+                        asked, what waits to be read and could not be, and the ids that came
 .secrets.json           catalogue and sync passwords, this phone's sync id and, from 2.0,
-                        the AI keys, and from 2.9.0 the voice services' keys; never backed up
+                        the AI keys, and from 2.9.0 the voice services' keys, and the
+                        Instapaper token; never backed up
                         (builds before 1.4 kept it in the library folder, and moved it here
                         the first time it was read)
 .ai_usage.json          2.0: each AI key's calls and tokens per day, thirty days kept
