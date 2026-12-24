@@ -219,6 +219,23 @@ void main() {
           '<p><b>What came after?</b></p>${para('Three')}<p><strong>This is a whole sentence in bold.</strong></p>${para('Four')}</article>');
       expect(RegExp('<h2[^>]*>').allMatches(a.html), hasLength(2));
       expect(a.html, matches(RegExp('<h2[^>]*>The first year</h2>')));
+      // One short sentence is enough after it; the same in words pasted, under their title.
+      final short = '<p><b>How we raise it</b></p><p>It starts with us.</p>${para('Two')}<p><b>What came after?</b></p>${para('Three')}';
+      expect(RegExp('<h2[^>]*>').allMatches(read('<article>${para('One')}$short</article>').html), hasLength(2));
+      final pasted = pastedDocument('<h1>Garden</h1>${para('One')}$short', 'Garden');
+      expect((pasted.changed, RegExp('<h2[^>]*>').allMatches(pasted.html).length), (true, 2));
+      // Not among a page's own headings, where they are something less.
+      final among = '${para('One')}<p><b>In short</b></p>${para('Two')}<h3>The year</h3>${para('Three')}<p><b>In full</b></p>${para('Four')}';
+      expect(read('<article>$among</article>').html, isNot(contains('<h2')));
+      // Nor the questions of an interview, where a few would pass for one.
+      final asked = [
+        for (final (i, q) in ['What do you mean by this?', 'And that is your claim.', 'So it is a path to truth.', 'I see.', 'Rather like a ritual?'].indexed)
+          '<p><b>$q</b></p>${para('Answer $i')}',
+      ].join();
+      expect(read('<article>${para('One')}$asked</article>').html, isNot(contains('<h2')));
+      // Nor what stands under a heading, which stays.
+      final list = [for (final n in ['One', 'Two', 'Three']) '<h3>Book $n</h3><p><b>What it is about</b></p>${para(n)}'].join();
+      expect(RegExp('<h3[^>]*>').allMatches(read('<article>$list</article>').html), hasLength(3));
       // One alone may be anything.
       expect(read('<article>${para('One')}<p><b>A notice</b></p>${para('Two')}</article>').html, isNot(contains('<h2')));
     });
@@ -338,13 +355,26 @@ void main() {
         '<a class="footnote" href="#footnote-list-1">1</a><span class="d-none footnote-full">$note</span>',
       ]) {
         final body = '<p>${said.replaceFirst('union.1', 'union.$inside')}</p>';
-        expect(between(body), [(BlockRole.paragraph, said), (BlockRole.footnote, note)], reason: inside);
+        expect(between(body), [(BlockRole.paragraph, said), (BlockRole.footnote, '1 $note')], reason: inside);
         final page = read(body).firstWhere((b) => b.text == said);
         final [silent] = [for (final s in page.sentences) ...s.silent];
         expect(page.text.substring(silent.start, silent.end), '1', reason: 'its mark is not said');
       }
       const word = 'The <span class="tooltip">gross domestic product<span class="tooltiptext">All that a country makes in a year.</span></span> grew.';
       expect(between('<p>$word</p>').first.$2, startsWith('The gross domestic product'), reason: 'a word with its meaning is no note');
+    });
+
+    test('an address written out is a link, without the full stop after it', () {
+      List<(String, String)> links(String body) =>
+          linksOf(read(body)).where((l) => !l.$2.endsWith('example.org/story/')).toList();
+      const jacobin = 'https://jacobin.example/2026/06/smalls-celebrity';
+      expect(links('<p>She said so.<sup>1</sup><span role="tooltip" class="footnote__note">Annie Levin, Jacobin, $jacobin.</span> It was read by many.</p>'),
+          [(jacobin, jacobin)]);
+      const wiki = 'https://en.wikipedia.example/wiki/Garden_(film)';
+      expect(links('<p>The film (see $wiki) and the book (at https://a.example/b) are both about it.</p>'),
+          [(wiki, wiki), ('https://a.example/b', 'https://a.example/b')]);
+      // One that is a link already is left as it is.
+      expect(links('<p>It is all at <a href="https://b.example/x">https://b.example</a> for you.</p>'), [('https://b.example', 'https://b.example/x')]);
     });
 
     test('a sentence set large beside the text is not said twice', () {
@@ -545,7 +575,8 @@ void main() {
       expect(got.changed, isTrue);
       expect(got.images.values, [Uri.parse('https://img.example.com/a.jpg')]);
       expect(got.html, contains('<b>From Harvests to Bouillon</b>'));
-      expect(RegExp(RegExp.escape(page)).allMatches(got.html), hasLength(1), reason: 'the one in the sentence');
+      expect(got.html, contains('<p>See <a href="$page">$page</a> for all of it.</p>'));
+      expect(RegExp(RegExp.escape(page)).allMatches(got.html), hasLength(2), reason: 'the one in the sentence, and where it leads');
       expect(pastedDocument('<p>Only words, <i>some</i> slanted.</p>', 'W').changed, isFalse);
     });
 

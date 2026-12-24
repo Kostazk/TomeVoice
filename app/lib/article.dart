@@ -447,10 +447,11 @@ void _findNotes(HtmlNode doc) {
       sup.append(before);
     }
     e.attrs.clear();
-    e.attrs[_noteAttr] = '';
+    e.attrs[_noteAttr] = marked ? _clean(before.textContent) : '';
   }
 }
 
+/// On a note [_findNotes] found: the mark it goes by, if any.
 const _noteAttr = 'data-tv-note';
 
 /// A tag some sites leave in a note as "(<)em(>)".
@@ -476,6 +477,13 @@ void _notesAfter(HtmlNode root) {
     var at = beside.indexOf(after) + (identical(after, e) ? 0 : 1);
     e.remove();
     final aside = HtmlNode.element('div', {'role': 'doc-footnote'});
+    // Its mark comes with it: a paragraph may have several.
+    final mark = e.attr(_noteAttr) ?? '';
+    if (mark.isNotEmpty && !_clean(e.textContent).startsWith(mark)) {
+      aside
+        ..append(HtmlNode.element('sup')..append(HtmlNode.text(mark)))
+        ..append(HtmlNode.text(' '));
+    }
     for (final c in e.children) {
       aside.append(c);
     }
@@ -871,6 +879,7 @@ Article extractArticle(String page, {
   var root = scores.content(doc);
   _tidy(root, meta, fair, keep: scores.best);
   dropBareLinks(root);
+  _linkAddresses(root);
   var text = _plainText(root);
   var words = countWords(text);
   if (words < _minWords && !signIn.byAddress && !signIn.byPassword &&
@@ -1630,28 +1639,42 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
 
 /// Headings some sites write as a line in bold with nothing else in it, made
 /// headings, so they look like one and a long article has its chapters. Two
-/// at the least, in an article with none of its own: a single bold line is
-/// as likely a notice.
-void _boldHeadings(HtmlNode root) {
-  if (root.elements.any((e) => _headingTags.contains(e.tag))) return;
+/// at the least, with no heading of the page's own among them (its title
+/// stands before them, and other stories' after): a single bold line is as
+/// likely a notice. Nor where most of what is in bold is no heading, but one
+/// side of an interview. Whether there were any.
+bool _boldHeadings(HtmlNode root) {
   final found = <HtmlNode>[];
   final all = root.elements.where((e) => e.tag == 'p').toList();
+  // What stands under a heading is more of it.
+  final under = <HtmlNode>{};
+  HtmlNode? last;
+  for (final e in root.elements) {
+    if (e.tag != 'p' && !_headingTags.contains(e.tag)) continue;
+    if (last != null && last.tag != 'p') under.add(e);
+    last = e;
+  }
+  var inBold = 0;
   for (var i = 0; i + 1 < all.length; i++) {
     final p = all[i];
+    if (_word.hasMatch(p.textContent) && _inBold(p)) inBold++;
+    if (under.contains(p)) continue;
     final raw = _clean(p.textContent);
     if (raw.length < 3 || raw.length > 120 || !_word.hasMatch(raw) || _isByline(raw)) continue;
     if (RegExp(r'[.,:;!…]["”’»)]*$').hasMatch(raw)) continue;
     if (p.elements.any((e) => e.tag == 'img' || e.tag == 'br')) continue;
     if (const {'li', 'td', 'th', 'blockquote', 'figcaption', 'figure'}.contains(p.parent?.tag)) continue;
-    final bold = p.elements
-        .where((e) => (e.tag == 'b' || e.tag == 'strong') && !e.elements.any((d) => d.tag == 'b' || d.tag == 'strong'))
-        .fold<int>(0, (n, e) => n + _norm(e.textContent).length);
-    if (bold < _norm(raw).length) continue;
-    // A heading heads something: a paragraph, not another bold line.
-    if (countWords(all[i + 1].textContent) < 15) continue;
+    if (!_inBold(p)) continue;
+    // A heading heads something: a paragraph, be it one short sentence, and
+    // not another bold line.
+    final next = _clean(all[i + 1].textContent);
+    final words = countWords(next);
+    if (words < 15 && (words < 4 || !RegExp(r'[.?!…]["”’»)]*$').hasMatch(next) || _inBold(all[i + 1]))) continue;
     found.add(p);
   }
-  if (found.length < 2) return;
+  if (found.length < 2 || found.length * 2 < inBold) return false;
+  final among = root.elements.skipWhile((e) => !identical(e, found.first)).takeWhile((e) => !identical(e, found.last));
+  if (among.any((e) => _headingTags.contains(e.tag))) return false;
   for (final p in found) {
     final parent = p.parent;
     if (parent == null) continue;
@@ -1660,6 +1683,53 @@ void _boldHeadings(HtmlNode root) {
     parent.children[parent.children.indexOf(p)] = h;
     p.parent = null;
   }
+  return true;
+}
+
+/// Whether all [p] says is in bold.
+bool _inBold(HtmlNode p) {
+  final bold = p.elements
+      .where((e) => (e.tag == 'b' || e.tag == 'strong') && !e.elements.any((d) => d.tag == 'b' || d.tag == 'strong'))
+      .fold<int>(0, (n, e) => n + _norm(e.textContent).length);
+  return bold >= _norm(p.textContent).length;
+}
+
+/// A web address written out in a sentence or a note.
+final _address = RegExp(r'https?://[^\s<>"“”«»]+', caseSensitive: false);
+
+/// The addresses [root] has written out made links, to be tapped as any
+/// other. Whether there were any.
+bool _linkAddresses(HtmlNode root) {
+  var any = false;
+  for (final n in root.descendants.where((n) => n.isText && n.text.contains('://')).toList()) {
+    var linked = false;
+    for (var p = n.parent; p != null && !linked; p = p.parent) {
+      linked = const {'a', 'pre', 'code'}.contains(p.tag);
+    }
+    final parent = n.parent;
+    if (linked || parent == null) continue;
+    final pieces = <HtmlNode>[];
+    var at = 0;
+    for (final m in _address.allMatches(n.text)) {
+      // Not the full stop or the bracket the sentence closes with.
+      var to = m[0]!;
+      while (RegExp(r'[.,;:!?…’\])}]$').hasMatch(to) && !(to.endsWith(')') && ')'.allMatches(to).length <= '('.allMatches(to).length)) {
+        to = to.substring(0, to.length - 1);
+      }
+      if (!(Uri.tryParse(to)?.host.contains('.') ?? false)) continue;
+      pieces
+        ..add(HtmlNode.text(n.text.substring(at, m.start)))
+        ..add(HtmlNode.element('a', {'href': to})..append(HtmlNode.text(to)));
+      at = m.start + to.length;
+    }
+    if (pieces.isEmpty) continue;
+    pieces.add(HtmlNode.text(n.text.substring(at)));
+    final i = parent.children.indexOf(n);
+    parent.children.replaceRange(i, i + 1, [for (final p in pieces) p..parent = parent]);
+    n.parent = null;
+    any = true;
+  }
+  return any;
 }
 
 /// Lists at an article's end that nobody listens to: Wikipedia's See also,
@@ -2050,6 +2120,8 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
   _markPosts(doc);
   _markCredits(doc);
   _dropPullQuotes(doc);
+  final headed = _boldHeadings(doc);
+  final linked = _linkAddresses(doc);
   final images = <String, Uri>{};
   final body = _xhtml(doc, base, images: images);
   final language = articleLanguage(_plainText(doc), null);
@@ -2061,7 +2133,7 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
     images: images,
     source: source,
     language: language,
-    changed: _visibleText(doc) != _cleanInvisible(before),
+    changed: headed || linked || _visibleText(doc) != _cleanInvisible(before),
   );
 }
 

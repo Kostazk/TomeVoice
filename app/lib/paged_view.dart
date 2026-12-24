@@ -502,11 +502,11 @@ class _PagedBookState extends State<PagedBook> {
         } else if (item.displayOnly) {
           // A note (or a caption): shown in smaller type, never read aloud.
           style = noteStyle(look);
-          text = item.block!.text;
+          text = shownText(item.block!);
         } else {
           final heading = item.block!.role == BlockRole.heading;
           style = heading ? (chapterStart ? look.chapterHeading : look.heading) : look.text;
-          text = item.block!.text;
+          text = shownText(item.block!);
           if (look.indent && indentedAt(_l, i)) {
             shift = 1;
             spans.add(const WidgetSpan(child: SizedBox.shrink()));
