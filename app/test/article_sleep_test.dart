@@ -141,7 +141,7 @@ void main() {
       return _Model([], (_) async {});
     });
     Future<List<String>> tags() async => (await store.index()).entries.firstWhere((e) => e.id == entry.id).tags;
-    final shelves = {(await store.index()).entries.firstWhere((e) => e.id == entry.id).category};
+    final shelves = {(await store.index()).entries.firstWhere((e) => e.id == entry.id).category!};
 
     // Summarised before, with no tags; then with some.
     for (final before in [<String>[], ['Economics']]) {
