@@ -138,7 +138,7 @@ void main() {
     });
 
     test('but not one with something of its own', () {
-      final link = 'https://site.test/mill';
+      const link = 'https://site.test/mill';
       expect(xPageOf(threadOf([post('1', 'No link at all.')])), isNull);
       expect(xPageOf(threadOf([post('1', '$link and https://other.test/b')])), isNull);
       expect(xPageOf(threadOf([post('1', '${'word ' * 70}$link')])), isNull);
