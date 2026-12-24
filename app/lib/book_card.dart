@@ -816,7 +816,9 @@ class BookTile extends StatelessWidget {
                       right: inset,
                       top: inset,
                       child: _TileLabel(tileTime((e.wordCount * (1 - e.progress)).round(), speed: speedOf(e))),
-                    ),
+                    )
+                  else if (e.favourite)
+                    Positioned(right: inset, top: inset, child: const _FavouriteMark()),
                   Positioned.fill(
                     child: _Chosen(
                       selected: selected,
@@ -875,6 +877,18 @@ class _TileLabel extends StatelessWidget {
       );
 }
 
+/// The star of a favourite, at the top right of its tile.
+class _FavouriteMark extends StatelessWidget {
+  const _FavouriteMark();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), shape: BoxShape.circle),
+        child: Icon(Icons.star_rounded, size: 14, color: Skin.accentSoftOf(context), semanticLabel: 'Favourite'),
+      );
+}
+
 class _SelectableCover extends StatelessWidget {
   const _SelectableCover({required this.entry, required this.width, required this.selected, required this.titled});
 
@@ -887,14 +901,16 @@ class _SelectableCover extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
         children: [
           CoverHero(entry: entry, titled: titled, child: BookCover(entry: entry, width: width, titled: titled)),
-          if (entry.finished)
+          if (entry.finished || entry.favourite)
             Positioned(
               right: 4,
               top: 4,
               child: Container(
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(color: Skin.accentFillOf(context), shape: BoxShape.circle),
-                child: Icon(Icons.check_rounded, size: 12, color: Skin.onAccentOf(context)),
+                child: entry.favourite
+                    ? Icon(Icons.star_rounded, size: 12, color: Skin.onAccentOf(context), semanticLabel: 'Favourite')
+                    : Icon(Icons.check_rounded, size: 12, color: Skin.onAccentOf(context)),
               ),
             ),
           Positioned.fill(

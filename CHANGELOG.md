@@ -7,7 +7,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **A library by where you are.** It opens on what you have started, with To read and Finished
   either side, instead of shelves you sort things onto. What is finished has its tags as topics
-  above it: tap one to see only that, with Books as one of them when there are any. Books can be marked as finished from the
+  above it: tap one to see only that, with Books as one of them when there are any. What was good
+  can be made a favourite once it is finished: a star on its tile, and first of the topics. Books can be marked as finished from the
   library, and sorted by the shortest first. Your own shelves are still there, in Settings under
   Library.
 

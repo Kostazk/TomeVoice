@@ -107,6 +107,27 @@ void main() {
       expect(chose, FinishedChoice.journal);
     });
 
+    testWidgets('makes the book a favourite, and stays', (tester) async {
+      final favourite = ValueNotifier<bool>(false);
+      addTearDown(favourite.dispose);
+      FinishedChoice? chose;
+      await tester.pumpWidget(_page(SingleChildScrollView(
+        child: FinishedCard(
+          title: 'Short',
+          favourite: favourite,
+          onFavourite: () => favourite.value = !favourite.value,
+          onChoice: (c) => chose = c,
+        ),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+      await tester.tap(find.text('Favourite'));
+      await tester.pumpAndSettle();
+      expect(favourite.value, isTrue);
+      expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+      expect(chose, isNull);
+    });
+
     test("a book's time and days come from the reading numbers", () {
       final stats = StatsStore.instance..reset();
       final now = DateTime(2026, 12, 10, 12);

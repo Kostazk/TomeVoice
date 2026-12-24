@@ -778,10 +778,15 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // A theory of the reader's the story has settled, at a chapter they
     // have now reached: said once, a moment after the book opens.
     // When the book was last read, before this opening moves it.
-    final lastRead = widget.store?.list(all: true).then((all) => all.where((e) => e.id == _book.id).firstOrNull?.openedAt);
+    final known = widget.store?.list(all: true).then((all) => all.where((e) => e.id == _book.id).firstOrNull);
+    unawaited(known?.then((e) {
+      if (!mounted || e == null) return;
+      _inLibrary = true;
+      _favourite.value = e.favourite;
+    }));
     _aiLater = Timer(const Duration(seconds: 2), () async {
       if (!mounted) return;
-      unawaited(_offerPreviously(await lastRead));
+      unawaited(_offerPreviously((await known)?.openedAt));
       unawaited(_tellTheories());
       // A book whose memory is begun: what was added since, noted.
       if (_talkable) unawaited(MemoryService.instance.keepUp(_book.id));
@@ -917,6 +922,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       cover: _cover,
       time: totals.time,
       days: totals.days,
+      favourite: _favourite,
+      onFavourite: _inLibrary ? () => unawaited(_toggleFavourite()) : null,
     );
     if (!mounted) return;
     switch (choice) {
@@ -1260,6 +1267,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         if (open.isActive) nav.removeRoute(open);
       });
     }
+    _favourite.dispose();
     _eyesTimer?.cancel();
     _chapterNoteTimer?.cancel();
     _chapterNote.dispose();
@@ -3892,24 +3900,61 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   Widget _finishButton(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: Gap.xl, bottom: Gap.m),
+        // Room below for "Marked as finished", which would lie over the star.
+        padding: const EdgeInsets.only(top: Gap.xl, bottom: 76),
         child: Center(
           child: ValueListenableBuilder<int>(
             valueListenable: _cursor,
             builder: (context, at, _) {
               final done = at >= _l.units.length - 1;
               final color = done ? _style.look.accent : _style.tone.inkSoft;
-              return TextButton.icon(
+              final finish = TextButton.icon(
                 onPressed: done ? null : () => unawaited(_markFinished()),
                 style: TextButton.styleFrom(foregroundColor: color, disabledForegroundColor: color),
                 icon: Icon(done ? Icons.check_circle_rounded : Icons.check_rounded, size: 18, color: color),
                 label: Text(done ? 'Finished' : 'Mark as finished',
                     style: Skin.ui(size: 14, weight: FontWeight.w500, color: color)),
               );
+              if (!done) return finish;
+              // Read, and only now worth asking if it was good.
+              return Wrap(
+                alignment: WrapAlignment.center,
+                spacing: Gap.s,
+                children: [
+                  finish,
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _favourite,
+                    builder: (context, on, _) => FavouriteButton(
+                      on: on,
+                      onPressed: () => unawaited(_toggleFavourite()),
+                      color: _style.tone.inkSoft,
+                      onColor: _style.look.accent,
+                    ),
+                  ),
+                ],
+              );
             },
           ),
         ),
       );
+
+  /// Whether this is one of its reader's favourites (LibraryEntry.favourite).
+  final _favourite = ValueNotifier<bool>(false);
+
+  /// Whether it is in the library, where that is kept.
+  bool _inLibrary = false;
+
+  Future<void> _toggleFavourite() async {
+    final on = !_favourite.value;
+    _favourite.value = on;
+    try {
+      await widget.store?.setFavourite({_book.id}, on);
+    } on Object catch (e) {
+      if (!mounted) return;
+      _favourite.value = !on;
+      _snack('Could not change it: $e');
+    }
+  }
 
   /// Finished by the button at the foot, not only by getting there.
   bool _saidFinished = false;
