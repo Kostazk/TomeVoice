@@ -39,6 +39,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   stories round it are left out. Keep everything puts them back, and the title can be changed before
   it goes in. Come to the library with a link copied, and a button offers to add it.
 
+- **From your computer, through Instapaper.** Save an article with Instapaper's button in your
+  computer's browser, and it is here when you open the app, with its tags. It is read from its own
+  page, or from Instapaper's copy when the site will not let the app in. Connect it in Settings,
+  under Instapaper, with an access token for your own account.
+
 - **The voice starts sooner, and does not stop for a summary.** A summary being written gives
   way while a sentence is made to be read aloud. On a phone with 12 GB of memory or more the
   voice of what you read last is loaded as the app opens, and stays loaded for longer. A long

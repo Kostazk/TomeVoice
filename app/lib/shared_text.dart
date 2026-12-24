@@ -136,6 +136,25 @@ Future<SharedOutcome> readShared(
   return run;
 }
 
+/// The page at [link], saved in another app, as an article: read from its
+/// own page, or from [copy], what that app has of it as a page, when the site
+/// will not let this one in or shows it much less. Added without asking: it
+/// was chosen there. Throws as [readShared] does.
+Future<SharedOutcome> readKept(
+  LibraryStore store,
+  Uri link, {
+  required Future<String?> Function() copy,
+  String? title,
+  CharsetDecoder? legacy,
+  bool downloadImages = false,
+  Future<bool> Function()? mayDownloadImages,
+}) {
+  final run = _queue.then((_) => _readLink(store, link, subject: title, legacy: legacy ?? _platformCharset, copy: copy,
+      downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
+  _queue = run.then<void>((_) {}, onError: (Object _) {});
+  return run;
+}
+
 Future<SharedOutcome> _read(
   LibraryStore store,
   String raw, {
@@ -338,6 +357,7 @@ Future<SharedOutcome> _readLink(
   required CharsetDecoder legacy,
   ArticlePreview? preview,
   ArticleBrowser? browser,
+  Future<String?> Function()? copy,
   required bool downloadImages,
   Future<bool> Function()? mayDownloadImages,
 }) async {
@@ -357,11 +377,19 @@ Future<SharedOutcome> _readLink(
     if (again != null) return SharedBook(again, existing: true);
     article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
   } on ArticleProblem catch (e) {
-    if (preview == null) rethrow;
+    if (preview == null && copy == null) rethrow;
     problem = e.message;
   } on Object {
-    if (preview == null) rethrow;
+    if (preview == null && copy == null) rethrow;
     problem = 'The page could not be extracted. Open it in the browser to try again.';
+  }
+  if (await copy?.call() case final kept?) {
+    try {
+      final theirs = await _extract(kept, address, subject, downloadImages, false, false);
+      if (theirs.words > (article?.words ?? 0) * 1.5) article = theirs;
+    } on Object {
+      // The site's own page, if it gave one.
+    }
   }
   for (;;) {
     final found = article;

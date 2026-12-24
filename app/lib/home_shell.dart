@@ -34,6 +34,7 @@ import 'error_log.dart';
 import 'export_audio_sheet.dart';
 import 'guide.dart';
 import 'history_screen.dart';
+import 'instapaper.dart';
 import 'journal.dart';
 import 'journal_screen.dart';
 import 'keep_alive.dart';
@@ -600,6 +601,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       // Places, quotes and reading time to the reader's sync server, when
       // one is set up: on opening, and on coming back from a book.
       BookSync.instance.start(store);
+      // Articles saved to Instapaper since.
+      Instapaper.instance.start(store);
       store.placeChanges.addListener(_scheduleSync);
       _lifecycle = AppLifecycleListener(onHide: () {
         _voiceTimer?.cancel();
