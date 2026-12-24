@@ -836,7 +836,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
       final title = entry.ownTitle ?? entry.title;
       final choices = articleTagChoices(title, text, index.entries.expand((e) => e.tags));
       final summarises = await _has(LocalArticleModel.summaries);
-      final pasted = store.isPasted(entry);
+      final pasted = store.wantsTitle(entry);
       final long = byHand || entry.wordCount >= articleSummaryWords;
       final of = '${long ? 'long' : 'short'} ${sha256.convert(utf8.encode(text))}';
       final before = tagsOnly ? null : await _progress(store, entry.id, of);
@@ -1034,7 +1034,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
     for (final entry in (await store.index(all: true)).entries) {
       if (!entry.isRenamed || activeId == entry.id) continue;
       final draft = await read(store, entry.id);
-      if (draft == null || !draft.titled || !takesTitle(entry, draft) || store.isPasted(entry)) continue;
+      if (draft == null || !draft.titled || !takesTitle(entry, draft) || store.wantsTitle(entry)) continue;
       await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, tagged: draft.tagged));
       await store.renameBook(entry.id, entry.ownTitle);
     }

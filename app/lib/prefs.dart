@@ -107,6 +107,8 @@ class ListeningPrefs {
     this.checkCharging = false,
     this.downloadPace = 'normal',
     this.articleImages = ArticleImages.wifi,
+    this.offerCopiedLinks = true,
+    this.copiedLinkSeen = 0,
     this.articleSummaries = true,
     this.screen,
     Map<ScreenKind, Map<String, Object?>>? looks,
@@ -568,6 +570,12 @@ class ListeningPrefs {
   String downloadPace;
   ArticleImages articleImages;
 
+  /// On coming to the library with a link copied, offer to add it.
+  bool offerCopiedLinks;
+
+  /// When the last link offered was copied: each is offered once.
+  int copiedLinkSeen;
+
   /// A new article gets its summary and tags by itself, once the model that
   /// writes them is on the phone.
   bool articleSummaries;
@@ -855,6 +863,8 @@ class ListeningPrefs {
         if (checkCharging) 'checkCharging': true,
         if (downloadPace != 'normal') 'downloadPace': downloadPace,
         'articleImages': articleImages.name,
+        if (!offerCopiedLinks) 'offerCopiedLinks': false,
+        if (copiedLinkSeen > 0) 'copiedLinkSeen': copiedLinkSeen,
         if (!articleSummaries) 'articleSummaries': false,
         if (screen != null) 'screen': screen!.name,
         if (looks.isNotEmpty) 'looks': {for (final e in looks.entries) e.key.name: e.value},
@@ -1035,6 +1045,8 @@ class ListeningPrefs {
         checkCharging: json['checkCharging'] == true,
         downloadPace: json['downloadPace'] as String? ?? 'normal',
         articleImages: ArticleImages.values.asNameMap()[json['articleImages']] ?? ArticleImages.wifi,
+        offerCopiedLinks: json['offerCopiedLinks'] != false,
+        copiedLinkSeen: json['copiedLinkSeen'] is int ? json['copiedLinkSeen'] as int : 0,
         articleSummaries: json['articleSummaries'] != false,
         screen: ScreenKind.values.asNameMap()[json['screen']],
         looks: {

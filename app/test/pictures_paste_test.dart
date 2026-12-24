@@ -171,7 +171,7 @@ void main() {
       expect(pasteNote('', keepsLook: false), contains('Paste a link'));
       expect(pasteNote('https://www.example.org/story?utm_source=x', keepsLook: false),
           contains('the page on example.org as an article'));
-      expect(pasteNote('Three short words', keepsLook: false), 'Words (3 words): added as a book you can read and listen to.');
+      expect(pasteNote('Three short words', keepsLook: false), 'An article of 3 words, to read or listen to.');
       expect(pasteNote('One', keepsLook: true), contains('with the headings, bold and lists'));
       expect(sharedLink(tidyShared('Have a look: https://example.org/a')), isNotNull);
     });

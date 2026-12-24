@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -11,6 +12,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
 
 import 'article.dart';
 import 'article_images.dart';
+import 'formed_text.dart';
 import 'library_store.dart';
 import 'safe_file.dart';
 import 'speech_service.dart' show PickedFile;
@@ -66,6 +68,17 @@ Future<PendingShare?> takePendingShare() async {
   }
 }
 
+/// When what is on the clipboard was copied, if it looks to be a link: the
+/// phone's own guess, which does not read it (reading it is said on screen).
+/// Null when it is none, or nothing is.
+Future<int?> copiedLinkAt() async {
+  try {
+    return await _channel.invokeMethod<int>('copiedLinkAt');
+  } on Object {
+    return null;
+  }
+}
+
 /// A sharedText event, or a pending share, as a share; null when it has
 /// no words.
 PendingShare? shareOf(Map<Object?, Object?> raw) {
@@ -99,7 +112,8 @@ void resetShareQueue() => _queue = Future<void>.value();
 /// page in an East Asian legacy encoding (the platform's, by default).
 /// [html] is the same words as copied with their look (headings, bold,
 /// lists): words that are not a link become a book of it, kept as they
-/// were.
+/// were. [title] is what they are to be called and [source] the page they
+/// are from, where these are known.
 ///
 /// Throws [ArticleProblem] in words for the reader, and what an import
 /// throws (a ParseException, say).
@@ -108,13 +122,15 @@ Future<SharedOutcome> readShared(
   String text, {
   String? subject,
   String? html,
+  String? title,
+  Uri? source,
   CharsetDecoder? legacy,
   ArticlePreview? preview,
   ArticleBrowser? browser,
   bool downloadImages = false,
   Future<bool> Function()? mayDownloadImages,
 }) {
-  final run = _queue.then((_) => _read(store, text, subject: subject, html: html, legacy: legacy ?? _platformCharset,
+  final run = _queue.then((_) => _read(store, text, subject: subject, html: html, title: title, source: source, legacy: legacy ?? _platformCharset,
       preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
@@ -125,6 +141,8 @@ Future<SharedOutcome> _read(
   String raw, {
   String? subject,
   String? html,
+  String? title,
+  Uri? source,
   required CharsetDecoder legacy,
   ArticlePreview? preview,
   ArticleBrowser? browser,
@@ -136,7 +154,7 @@ Future<SharedOutcome> _read(
   final link = sharedLink(text);
   return link == null
       ? _readText(store, text,
-          html: html, legacy: legacy, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages)
+          html: html, given: title, from: source, legacy: legacy, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages)
       : _readLink(store, link, subject: subject, legacy: legacy, preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages);
 }
 
@@ -145,11 +163,14 @@ Future<SharedOutcome> _read(
 /// text. The same words again are the same book (its id is their hash, as
 /// a file's is). The pictures copied with them come too when they may be
 /// fetched; words with none take the picture of the page they came from,
-/// when a link among them says which it is.
+/// when a link among them says which it is. [given] is their title, known:
+/// it stands over them, and no other is made up for them.
 Future<SharedOutcome> _readText(
   LibraryStore store,
   String text, {
   String? html,
+  String? given,
+  Uri? from,
   required CharsetDecoder legacy,
   required bool downloadImages,
   Future<bool> Function()? mayDownloadImages,
@@ -158,11 +179,17 @@ Future<SharedOutcome> _readText(
   final known = await _known(store, id);
   if (known != null) return SharedBook(known, existing: true);
   final words = withoutBareLinks(text);
-  var title = titleOfText(words.text.isEmpty ? text : words.text);
-  final page = html == null ? null : pastedPage(html, title);
+  final named = given?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+  var title = named.isEmpty ? titleOfText(words.text.isEmpty ? text : words.text) : bookTitle(named);
+  var look = html;
+  if (named.isNotEmpty) {
+    final body = html ?? bodyOfText(words.text);
+    look = _opensWith(body, named) ? body : '<h1>${escapeHtml(named)}</h1>\n$body';
+  }
+  final page = look == null ? null : pastedPage(look, title);
   final made = page == null ? null : await _pasted(page, title);
-  if (made != null) title = bookTitle(made.title);
-  final source = made?.source ?? words.source;
+  if (made != null && named.isEmpty) title = bookTitle(made.title);
+  final source = made?.source ?? words.source ?? from;
   final fetch = downloadImages && ((made?.images.isNotEmpty ?? false) || source != null) &&
       (mayDownloadImages == null || await mayDownloadImages());
   final details = source == null
@@ -186,11 +213,18 @@ Future<SharedOutcome> _readText(
       details: details,
     );
   }
-  await store.notePasted(entry.id);
+  await store.notePasted(entry.id, titled: named.isNotEmpty);
   if (fetch && !pictured && source != null) {
     entry = await _dressFromPage(store, entry, source, legacy);
   }
   return SharedBook(entry);
+}
+
+/// Whether the words of [html] begin with [title].
+bool _opensWith(String html, String title) {
+  String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+  final said = plain(html.substring(0, math.min(html.length, 4000)).replaceAll(RegExp(r'<[^>]*>'), ' '));
+  return said.startsWith(plain(title));
 }
 
 Future<({String html, String title, Map<String, Uri> images, Uri? source, String? language, bool changed})> _pasted(

@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard;
 import 'package:tomevoice_document/tomevoice_document.dart' show countWords;
 
+import 'formed_text.dart';
 import 'shared_text.dart';
 import 'speech_service.dart';
 import 'theme.dart';
@@ -11,11 +13,17 @@ import 'ui.dart';
 
 // Paste a link or text: what was copied, in a field to look at and change
 // (a link with a word too many, a passage with a line to drop) before it
-// goes in. A link opens as its page; anything else becomes a book.
+// goes in. A link opens as its page; anything else becomes an article. A
+// whole page copied is put right first: its headline found, and its menus
+// and lists of other stories left out (formed_text.dart).
+
+/// What was copied: its words, and its HTML when it came with a look.
+typedef Copied = ({String text, String? html});
 
 /// What the reader chose to add: [text], and [html] when the words are
-/// still as they were copied with their look (headings, bold, lists).
-typedef Pasted = ({String text, String? html});
+/// still as they were copied with their look (headings, bold, lists);
+/// [title] when one was found or typed, [source] the page they are from.
+typedef Pasted = ({String text, String? html, String? title, Uri? source});
 
 /// Longer than this, the copy is shown, not put in the field: a field
 /// holding a whole book's words is slow to draw and to type in.
@@ -24,7 +32,7 @@ const pasteEditLimit = 20000;
 /// The paste sheet: a copied link already in its box, else the box empty
 /// (Paste puts copied words in). Null if closed.
 Future<Pasted?> askPaste(BuildContext context) async {
-  final copied = await _clipboard();
+  final copied = await clipboardCopy();
   if (!context.mounted) return null;
   return showModalBottomSheet<Pasted>(
     context: context,
@@ -37,7 +45,7 @@ Future<Pasted?> askPaste(BuildContext context) async {
 
 /// The clipboard's words and HTML; Flutter's own read (words only) when the
 /// platform's cannot be had (a widget test).
-Future<Pasted?> _clipboard() async {
+Future<Copied?> clipboardCopy() async {
   try {
     final c = await const SpeechService().clipboard();
     if (c != null) return (text: c.text, html: c.html);
@@ -55,7 +63,7 @@ Future<Pasted?> _clipboard() async {
 /// What the words in the paste sheet will become, said under the field.
 String pasteNote(String text, {required bool keepsLook}) {
   final t = tidyShared(text);
-  if (t.isEmpty) return 'Paste a link to a web page, or any words to read as a book.';
+  if (t.isEmpty) return 'Paste a link to a web page, or any words to read.';
   final link = sharedLink(t);
   if (link != null) {
     final host = link.host.startsWith('www.') ? link.host.substring(4) : link.host;
@@ -64,15 +72,15 @@ String pasteNote(String text, {required bool keepsLook}) {
   final words = countWords(t);
   final n = words == 1 ? '1 word' : '$words words';
   return keepsLook
-      ? 'Words ($n): added as a book, with the headings, bold and lists they were copied with.'
-      : 'Words ($n): added as a book you can read and listen to.';
+      ? 'An article of $n, with the headings, bold and lists it was copied with.'
+      : 'An article of $n, to read or listen to.';
 }
 
 class PasteSheet extends StatefulWidget {
   const PasteSheet({super.key, this.initial});
 
   /// What the clipboard held as the sheet opened.
-  final Pasted? initial;
+  final Copied? initial;
 
   @override
   State<PasteSheet> createState() => _PasteSheetState();
@@ -80,6 +88,7 @@ class PasteSheet extends StatefulWidget {
 
 class _PasteSheetState extends State<PasteSheet> {
   late final TextEditingController _field;
+  final _title = TextEditingController();
 
   /// The field's focus: Clear puts the cursor back in it, to type.
   final _focus = FocusNode();
@@ -92,6 +101,17 @@ class _PasteSheetState extends State<PasteSheet> {
   String? _html;
   String _htmlText = '';
 
+  /// The page the copy says it is from.
+  Uri? _source;
+
+  /// The copy as it came, when an article was found in it and the rest,
+  /// [_left] words, left out.
+  Copied? _whole;
+  int _left = 0;
+
+  /// A long page is being looked through.
+  bool _finding = false;
+
   @override
   void initState() {
     super.initState();
@@ -99,20 +119,69 @@ class _PasteSheetState extends State<PasteSheet> {
     // A copied link is put in, to look at and put right; copied words wait
     // for Paste, so the box opens clean.
     final first = widget.initial;
-    if (first != null && sharedLink(tidyShared(first.text)) != null) _take(first);
+    if (first != null && sharedLink(tidyShared(first.text)) != null) _put(first.text, first.html);
     _field.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _field.dispose();
+    _title.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  void _take(Pasted? p) {
-    final text = p?.text ?? '';
-    _html = p?.html;
+  /// The copy [c]: the article in it, when it is a page's; else as it is.
+  Future<void> _take(Copied c) async {
+    _whole = null;
+    _left = 0;
+    _source = null;
+    if (sharedLink(tidyShared(c.text)) != null) return _put(c.text, c.html);
+    final html = c.html;
+    FormedPage? page;
+    if (html != null) {
+      // Off the screen's own thread when it is a big one.
+      final big = html.length > 60000;
+      if (big) setState(() => _finding = true);
+      page = big ? await _articleIn(html) : articleInCopy(html);
+      if (!mounted) return;
+      _finding = false;
+    }
+    if (page != null) {
+      _leaveOut(page.left, c);
+      _source = page.source;
+      _title.text = page.title ?? '';
+      return _put(page.text, page.html);
+    }
+    final formed = html == null || pastedPage(html, '') == null ? formText(c.text) : null;
+    if (formed != null) {
+      _leaveOut(formed.left, c);
+      _title.text = formed.title ?? '';
+      return _put(formed.text, null);
+    }
+    _title.clear();
+    _put(c.text, html);
+  }
+
+  /// [words] of [c] are left out: said, and to be had back.
+  void _leaveOut(int words, Copied c) {
+    _left = words;
+    _whole = words > 0 ? c : null;
+  }
+
+  /// Everything that was copied, after all.
+  void _keepAll() {
+    final c = _whole;
+    if (c == null) return;
+    _whole = null;
+    _left = 0;
+    _title.clear();
+    _put(c.text, c.html);
+    setState(() {});
+  }
+
+  void _put(String text, String? html) {
+    _html = html;
     _htmlText = text;
     if (text.length > pasteEditLimit) {
       _long = text;
@@ -129,19 +198,23 @@ class _PasteSheetState extends State<PasteSheet> {
   bool get _keepsLook => _html != null && _text == _htmlText && sharedLink(tidyShared(_text)) == null;
 
   Future<void> _pasteAgain() async {
-    final p = await _clipboard();
+    final p = await clipboardCopy();
     if (!mounted) return;
     if (p == null || p.text.trim().isEmpty) {
       showSnack(context, 'Nothing to paste. Copy a link or some text first.');
       return;
     }
-    _take(p);
-    setState(() {});
+    await _take(p);
+    if (mounted) setState(() {});
   }
 
   void _clear() {
     _long = null;
     _html = null;
+    _whole = null;
+    _left = 0;
+    _source = null;
+    _title.clear();
     _field.clear();
     setState(() {});
     _focus.requestFocus();
@@ -150,7 +223,14 @@ class _PasteSheetState extends State<PasteSheet> {
   void _done() {
     final text = _text;
     if (tidyShared(text).isEmpty) return;
-    Navigator.pop<Pasted>(context, (text: text, html: _keepsLook ? _html : null));
+    final title = _title.text.trim();
+    final link = sharedLink(tidyShared(text)) != null;
+    Navigator.pop<Pasted>(context, (
+      text: text,
+      html: _keepsLook ? _html : null,
+      title: link || title.isEmpty ? null : title,
+      source: _source,
+    ));
   }
 
   @override
@@ -173,44 +253,69 @@ class _PasteSheetState extends State<PasteSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
                 // Rounded like a row, not a pill: it holds lines of words.
-                child: _long != null
-                    ? _LongCopy(text: _long!)
-                    : FormFields(
+                child: FormFields(
                         children: [
-                          TextField(
-                            autofillHints: null, // nothing to autofill (it offered a phone number)
-                            controller: _field,
-                            focusNode: _focus,
-                            autofocus: _field.text.isEmpty,
-                            minLines: isLink ? 1 : 3,
-                            maxLines: 8,
-                            keyboardType: TextInputType.multiline,
-                            textCapitalization: TextCapitalization.sentences,
-                            style: Skin.ui(size: 15.5, weight: FontWeight.w500, color: Skin.inkOn(context)),
-                            decoration: InputDecoration(
-                              hintText: 'https://… or the words to read',
-                              suffixIcon: empty
-                                  ? null
-                                  : IconButton(
-                                      tooltip: 'Clear',
-                                      icon: const Icon(Icons.close_rounded),
-                                      onPressed: _clear,
-                                    ),
+                          // Its first line, unless it is called something.
+                          if (!empty && !isLink)
+                            TextField(
+                              key: const Key('paste-title'),
+                              autofillHints: null,
+                              controller: _title,
+                              maxLines: 2,
+                              minLines: 1,
+                              textCapitalization: TextCapitalization.sentences,
+                              style: Skin.ui(size: 16.5, weight: FontWeight.w600, color: Skin.inkOn(context)),
+                              decoration: InputDecoration(labelText: 'Title', hintText: titleOfText(text)),
                             ),
-                          ),
+                          if (_long != null)
+                            _LongCopy(text: _long!)
+                          else
+                            TextField(
+                              key: const Key('paste-words'),
+                              autofillHints: null, // nothing to autofill (it offered a phone number)
+                              controller: _field,
+                              focusNode: _focus,
+                              autofocus: _field.text.isEmpty,
+                              minLines: isLink ? 1 : 3,
+                              maxLines: 8,
+                              keyboardType: TextInputType.multiline,
+                              textCapitalization: TextCapitalization.sentences,
+                              style: Skin.ui(size: 15.5, weight: FontWeight.w500, color: Skin.inkOn(context)),
+                              decoration: InputDecoration(
+                                hintText: 'https://… or the words to read',
+                                suffixIcon: empty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Clear',
+                                        icon: const Icon(Icons.close_rounded),
+                                        onPressed: _clear,
+                                      ),
+                              ),
+                            ),
                         ],
                       ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.m, Gap.xl, 0),
                 child: Text(
-                  [
-                    pasteNote(text, keepsLook: _keepsLook),
-                    if (edited) 'Changed here, so it goes in as plain words.',
-                  ].join(' '),
+                  _finding
+                      ? 'Finding the article…'
+                      : [
+                          pasteNote(text, keepsLook: _keepsLook),
+                          if (edited) 'Changed here, so it goes in as plain words.',
+                          if (_whole != null) 'The page round it is left out ($_left ${_left == 1 ? 'word' : 'words'}).',
+                        ].join(' '),
                   style: faint,
                 ),
               ),
+              if (_whole != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Gap.m),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(onPressed: _keepAll, child: const Text('Keep everything')),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, Gap.m),
                 // Side by side when they fit; on a narrow screen or with a
@@ -233,8 +338,8 @@ class _PasteSheetState extends State<PasteSheet> {
                     ),
                     FilledButton.icon(
                       onPressed: empty ? null : _done,
-                      icon: Icon(isLink ? Icons.public_rounded : Icons.menu_book_rounded, size: 20),
-                      label: Text(isLink ? 'Open' : 'Add as book'),
+                      icon: Icon(isLink ? Icons.public_rounded : Icons.add_rounded, size: 20),
+                      label: Text(isLink ? 'Open' : 'Add'),
                     ),
                   ],
                 ),
@@ -246,6 +351,9 @@ class _PasteSheetState extends State<PasteSheet> {
     );
   }
 }
+
+// Top-level, so what is sent to the isolate is the page alone.
+Future<FormedPage?> _articleIn(String html) => Isolate.run(() => articleInCopy(html));
 
 /// A copy too long for the field: its start, and how much more there is.
 class _LongCopy extends StatelessWidget {

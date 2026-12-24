@@ -1966,10 +1966,10 @@ class LibraryStore {
   }
 
   /// Article [id] was made of words copied in, not read from a link: it has
-  /// no title but its first line.
-  Future<void> notePasted(String id) async {
+  /// no title but its first line, unless it is [titled].
+  Future<void> notePasted(String id, {bool titled = false}) async {
     try {
-      await File('${bookDir(id)}/pasted').writeAsString('');
+      await File('${bookDir(id)}/pasted').writeAsString(titled ? 'titled' : '');
     } on FileSystemException {
       // It keeps its first line for a title.
     }
@@ -1980,6 +1980,18 @@ class LibraryStore {
   bool isPasted(LibraryEntry entry) =>
       File('${bookDir(entry.id)}/pasted').existsSync() ||
       (entry.site == null && (entry.ownTitle ?? entry.title).endsWith('…'));
+
+  /// Whether [entry] is pasted and has no title but its first line: it is
+  /// called by the one written for it.
+  bool wantsTitle(LibraryEntry entry) {
+    if (!isPasted(entry)) return false;
+    try {
+      final note = File('${bookDir(entry.id)}/pasted');
+      return !note.existsSync() || note.readAsStringSync() != 'titled';
+    } on FileSystemException {
+      return true;
+    }
+  }
 
   /// The names written for the parts of article [id], which came with no
   /// chapters: kept beside it, waiting until it can be cut by them (see

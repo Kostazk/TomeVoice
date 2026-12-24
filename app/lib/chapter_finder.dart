@@ -28,6 +28,7 @@ Future<int?> showChapterFinder(
   bool parts = false,
   double numberWidth = 48,
   bool dismissOnDrag = true,
+  String noun = 'chapter',
 }) =>
     showModalBottomSheet<int>(
       context: context,
@@ -47,6 +48,7 @@ Future<int?> showChapterFinder(
           parts: parts,
           numberWidth: numberWidth,
           dismissOnDrag: dismissOnDrag,
+          noun: noun,
         ),
       ),
     );
@@ -65,6 +67,7 @@ class ChapterFinder extends StatefulWidget {
     this.parts = false,
     this.numberWidth = 48,
     this.dismissOnDrag = true,
+    this.noun = 'chapter',
   });
 
   final List<String> titles;
@@ -89,6 +92,9 @@ class ChapterFinder extends StatefulWidget {
 
   /// A drag down the list puts the keyboard away.
   final bool dismissOnDrag;
+
+  /// What the rows are: an article's are headings.
+  final String noun;
 
   @override
   State<ChapterFinder> createState() => _ChapterFinderState();
@@ -166,7 +172,7 @@ class _ChapterFinderState extends State<ChapterFinder> {
           children: [
             SheetHeader(
               widget.heading,
-              trailing: Text('${all.length} ${all.length == 1 ? 'CHAPTER' : 'CHAPTERS'}', style: Skin.meta(context)),
+              trailing: Text('${all.length} ${widget.noun.toUpperCase()}${all.length == 1 ? '' : 'S'}', style: Skin.meta(context)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.s),
@@ -180,7 +186,7 @@ class _ChapterFinderState extends State<ChapterFinder> {
               child: rows.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(Gap.xl),
-                      child: Text('No chapters match.', style: Skin.label(context, size: 15)),
+                      child: Text('No ${widget.noun}s match.', style: Skin.label(context, size: 15)),
                     )
                   : _withTabs(
                       context,
@@ -188,7 +194,7 @@ class _ChapterFinderState extends State<ChapterFinder> {
                       child: FastScroller(
                         controller: q.isEmpty ? _controller : _found,
                         bottom: Gap.xl,
-                        labelAt: (f) => 'Chapter ${_number(rows[(f * (rows.length - 1)).round()])}',
+                        labelAt: (f) => '${widget.noun == 'chapter' ? 'Chapter ' : ''}${_number(rows[(f * (rows.length - 1)).round()])}',
                         child: ListView.builder(
                           controller: q.isEmpty ? _controller : _found,
                           keyboardDismissBehavior:

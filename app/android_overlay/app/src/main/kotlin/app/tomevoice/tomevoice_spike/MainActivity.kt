@@ -258,6 +258,9 @@ class MainActivity : FlutterActivity() {
                         )
                     )
                 }
+                // Whether it is a link, as the phone tells it without the
+                // clipboard being read: when it was copied, or null.
+                "copiedLinkAt" -> result.success(copiedLinkAt())
                 "pickImage" -> {
                     if (stillPicking(REQ_IMAGE)) {
                         result.error("PICK_IN_PROGRESS", "A picker is already open", null)
@@ -890,6 +893,23 @@ class MainActivity : FlutterActivity() {
         if (view is ViewGroup) {
             for (i in 0 until view.childCount) disableFocusHighlight(view.getChildAt(i))
         }
+    }
+
+    /**
+     * When the link on the clipboard was copied; null when what is there is
+     * no link, or the phone does not say. From Android 12 reading a copy is
+     * shown on screen, so there the phone's own guess at what it is will do.
+     */
+    private fun copiedLinkAt(): Long? {
+        val board = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val about = board.primaryClipDescription ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (about.classificationStatus != android.content.ClipDescription.CLASSIFICATION_COMPLETE) return null
+            val sure = about.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL)
+            return if (sure >= 0.5f) about.timestamp else null
+        }
+        val said = board.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim() ?: return null
+        return if (Regex("https?://\\S+", RegexOption.IGNORE_CASE).matches(said)) about.timestamp else null
     }
 
     override fun onNewIntent(intent: Intent) {

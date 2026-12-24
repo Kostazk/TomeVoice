@@ -4301,6 +4301,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         titles: [for (final h in headings) h.text],
         current: headings.lastIndexWhere((h) => h.unit <= _cursor.value),
         hint: 'Find a heading',
+        noun: 'heading',
         parts: false,
         numberWidth: 40,
         dismissOnDrag: false,

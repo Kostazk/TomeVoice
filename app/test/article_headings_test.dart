@@ -158,6 +158,8 @@ void main() {
     }
     expect(find.byTooltip('Reading settings'), findsOneWidget);
     await tester.tap(find.byTooltip('More'));
+    // One frame for the menu to come, the next for it to be all there.
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     for (final kept in ['Search', 'Bookmark this page', 'Bookmarks', 'Open the original']) {
       expect(find.text(kept), findsOneWidget, reason: kept);
@@ -166,6 +168,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(seconds: 1));
     expect(find.descendant(of: find.byType(ChapterRow), matching: find.text('Water')), findsOneWidget);
+    expect(find.text('2 HEADINGS'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });

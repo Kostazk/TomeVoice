@@ -846,6 +846,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           value: _prefs.articleImages,
                           onChanged: (mode) => _change(() => _prefs.articleImages = mode),
                         ),
+                        const SizedBox(height: Gap.s),
+                        SwitchRow(
+                          title: 'Offer links you copied',
+                          subtitle: 'Come here with a link copied, and a button asks whether to add it',
+                          value: _prefs.offerCopiedLinks,
+                          padding: EdgeInsets.zero,
+                          onChanged: (v) => _change(() => _prefs.offerCopiedLinks = v),
+                        ),
                         if (localArticleBuild) ...[
                           const SizedBox(height: Gap.s),
                           SwitchRow(
