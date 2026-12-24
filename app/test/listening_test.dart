@@ -24,6 +24,7 @@ import 'package:tomevoice_spike/sources/models.dart';
 import 'package:tomevoice_spike/sources/source_engine.dart';
 import 'package:tomevoice_spike/sources/source_store.dart';
 import 'package:tomevoice_spike/speech_service.dart';
+import 'package:tomevoice_spike/voice_first.dart';
 import 'package:tomevoice_spike/web_reader.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
@@ -233,14 +234,14 @@ void main() {
       final player = scheduler(voice: 'neural:en_US-kristin-medium');
       addTearDown(player.dispose);
       final long = text.indexOf(_long);
-      final pieces = clausePieces(_long);
+      final cut = firstClauseEnd(_long);
       // The rest, cut at its commas as the scheduler cuts it.
-      final rest = clausePieces(_long.substring(pieces[1].start), over: restPieces.over, min: restPieces.min);
+      final rest = clausePieces(_long.substring(cut), over: restPieces.over, min: restPieces.min);
       expect(rest.length, greaterThan(1));
       final parts = 1 + rest.length;
       unawaited(player.play(long));
       await _until(() => worker.said.length >= parts && count('playerEnqueue') >= parts);
-      expect(worker.said.take(parts), [pieces.first.text, for (final p in rest) p.text],
+      expect(worker.said.take(parts), [_long.substring(0, cut), for (final p in rest) p.text],
           reason: 'the first piece is made and queued before the rest, and the rest a piece at a time');
       expect(count('playerEnqueue'), greaterThanOrEqualTo(parts), reason: 'each part queued as it is made');
       expect(player.unit.value, long);
@@ -260,7 +261,8 @@ void main() {
       await _until(() => count('playerEnqueue') > 0);
       await player.stop();
       final before = worker.said.length;
-      final head = clausePieces(_long).first.text;
+      final cut = firstClauseEnd(_long);
+      final head = _long.substring(0, cut);
 
       await player.makeAhead(long);
       expect(player.madeAheadAt(long), isTrue);
@@ -271,7 +273,7 @@ void main() {
       await _until(() => count('playerEnqueue') > queued);
       expect(count('playerEnqueue'), greaterThan(queued), reason: 'queued at once');
       // The rest of the sentence is made after it, the first clause never again.
-      final rest = clausePieces(_long.substring(clausePieces(_long)[1].start), over: restPieces.over, min: restPieces.min);
+      final rest = clausePieces(_long.substring(cut), over: restPieces.over, min: restPieces.min);
       await _until(() => rest.every((p) => worker.said.skip(before).contains(p.text)));
       expect(worker.said.skip(before).where((t) => t == head), hasLength(1), reason: 'the first clause was made again');
       expect(worker.said.skip(before), containsAllInOrder([head, for (final p in rest) p.text]));
@@ -293,7 +295,7 @@ void main() {
       worker.hold = Completer<void>();
       final held = worker.hold!;
       final making = player.makeAhead(long);
-      await _until(() => worker.said.contains(clausePieces(_long).first.text));
+      await _until(() => worker.said.contains(_long.substring(0, firstClauseEnd(_long))));
       player.dropAhead();
       held.complete();
       await making;
@@ -440,6 +442,70 @@ void main() {
       expect(letGo, lessThan(firstNorman), reason: 'Norman loaded while Kristin was still held');
       expect(worker.held, ['en_US-norman-medium']);
       await player.stop();
+    });
+
+    /// [voices] as a download leaves them, for as long as the test.
+    void installed(List<NeuralVoice> voices) {
+      for (final v in voices) {
+        final folder = Directory('${tmp.path}/voices/${NeuralVoices.instance.folderName(v)}')..createSync(recursive: true);
+        File('${folder.path}/${v.modelFile}').writeAsBytesSync(Uint8List(16));
+      }
+      NeuralVoices.instance.attach(tmp);
+      addTearDown(() => NeuralVoices.instance.attach(Directory('${tmp.path}/none')));
+    }
+
+    test('with memory to spare, one voice more is kept, and the last used go first', () async {
+      final engine = NeuralEngine.instance
+        ..memoryForTests = 11200
+        ..slotsForTests = 2;
+      addTearDown(() => engine
+        ..memoryForTests = null
+        ..slotsForTests = null);
+      NeuralVoice named(String id) => neuralVoiceFor('neural:$id')!;
+      final kristin = named('en_US-kristin-medium');
+      final norman = named('en_US-norman-medium');
+      installed([kristin, norman]);
+      expect(engine.roomy, isTrue);
+      await engine.warm(kristin);
+      await engine.warm(norman);
+      engine.keepOnly([norman]);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(worker.held, ['en_US-kristin-medium', 'en_US-norman-medium'], reason: 'someone reading in two languages');
+      expect((engine.holds(kristin), engine.holds(norman)), (true, true));
+      expect(worker.ops.where((m) => m['op'] == 'unload'), isEmpty);
+
+      // Short of memory: no more than on any phone.
+      engine.memoryForTests = 7600;
+      engine.keepOnly([norman]);
+      await _until(() => worker.held.length == 1);
+      expect((engine.holds(kristin), engine.holds(norman)), (false, true));
+    });
+
+    test('Play pressed while its voice loads is given the voice’s first run', () async {
+      worker.hold = Completer<void>();
+      final loaded = worker.hold!;
+      final voice = neuralVoiceFor('neural:en_US-kristin-medium')!;
+      installed([voice]);
+      final warming = NeuralEngine.instance.warm(voice);
+      await _until(() => worker.ops.any((m) => m['op'] == 'load'));
+      expect(VoiceFirst.making.value, isTrue, reason: 'a summary waits while the voice loads');
+      final player = PlaybackScheduler(
+        service: const SpeechService(),
+        units: layout.units,
+        settingsFor: (t) => const PipelineSettings().copyWith(text: t),
+        engineIdOf: () => null,
+        voiceNameOf: () => 'neural:en_US-kristin-medium',
+        pauseAfter: (_) => 100,
+      );
+      addTearDown(player.dispose);
+      unawaited(player.play(0));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      loaded.complete();
+      await warming;
+      await _until(() => worker.said.isNotEmpty);
+      expect(worker.said, isNot(contains('Hi.')), reason: 'a word nobody hears was said first');
+      await player.stop();
+      await _until(() => !VoiceFirst.making.value);
     });
 
     test('a voice is let go a while after reading pauses, and loaded again for Play', () async {
@@ -838,6 +904,21 @@ class _Worker {
           final keep = m['keep'];
           held.removeWhere((v) => keep is List ? !keep.contains(v) : m['model'] == null || v == m['model']);
           engine.send({'id': m['id']});
+        case 'load':
+          final model = m['model']! as String;
+          final slots = (m['slots'] as int? ?? 1).clamp(1, 2);
+          if (!held.contains(model)) {
+            while (held.length >= slots) {
+              held.removeAt(0);
+            }
+            held.add(model);
+          }
+          final wait = hold;
+          if (wait != null) {
+            hold = null;
+            await wait.future;
+          }
+          engine.send({'id': m['id'], 'loadMs': 5, 'threads': const <int>[]});
         case 'say':
           final model = m['model']! as String;
           if (!held.contains(model)) {

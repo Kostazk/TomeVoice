@@ -12,6 +12,7 @@ import 'package:tomevoice_spike/article_metadata.dart';
 import 'package:tomevoice_spike/keep_alive.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/local_article_model.dart';
+import 'package:tomevoice_spike/voice_first.dart';
 
 /// Answers as the models would, noting the parts it was given; [before] is
 /// run ahead of each answer for a part.
@@ -179,6 +180,21 @@ void main() {
     expect(jobs.failedId, entry.id);
     expect(jobs.error, contains('stopped the model'));
     expect(jobs.isWaiting(entry.id), isFalse);
+  });
+
+  test('nor is the time the model stands still for the voice', () async {
+    const step = Duration(milliseconds: 20);
+    Future<int> answer(int ms) => Future.delayed(Duration(milliseconds: ms), () => 7);
+    final done = VoiceFirst.begin();
+    final again = VoiceFirst.begin();
+    Timer(const Duration(milliseconds: 200), done);
+    Timer(const Duration(milliseconds: 250), again);
+    expect(
+        await withinAwake(answer(350), const Duration(milliseconds: 160), step: step, halted: () => VoiceFirst.making.value),
+        7);
+    expect(VoiceFirst.making.value, isFalse);
+    done();
+    expect(VoiceFirst.making.value, isFalse, reason: 'each says it is done once');
   });
 
   test('the time the app is frozen is not counted against an answer', () async {

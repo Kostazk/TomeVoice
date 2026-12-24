@@ -454,6 +454,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     unawaited(_widgetEvents?.cancel());
     unawaited(_shownEvents?.cancel());
     _lifecycle?.dispose();
+    _voiceTimer?.cancel();
+    if (_pressure case final watch?) WidgetsBinding.instance.removeObserver(watch);
     ListeningPrefs.revision.removeListener(_scheduleChecks);
     _store?.changes.removeListener(_scheduleFollow);
     _store?.placeChanges.removeListener(_scheduleFollow);
@@ -599,13 +601,21 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       // one is set up: on opening, and on coming back from a book.
       BookSync.instance.start(store);
       store.placeChanges.addListener(_scheduleSync);
-      _lifecycle = AppLifecycleListener(onResume: () {
+      _lifecycle = AppLifecycleListener(onHide: () {
+        _voiceTimer?.cancel();
+        NeuralEngine.instance.away = true;
+      }, onResume: () {
+        NeuralEngine.instance.away = false;
+        _readyVoiceSoon(store, const Duration(milliseconds: 1500));
         // A payment that went through while the app was away.
         if (playBuild) unawaited(Premium.instance.refresh());
         unawaited(_offerUpdate(Directory(dir)));
         unawaited(_refreshSources(sources));
         unawaited(_checkChapters(updates));
       });
+      _pressure = _MemoryWatch();
+      WidgetsBinding.instance.addObserver(_pressure!);
+      _readyVoiceSoon(store, const Duration(seconds: 3));
       // New chapters, at most as often as the reader asked, a moment after
       // the shelf is up so opening the app stays quick; on coming back to
       // the app too; and with the app closed (background_check.dart).
@@ -615,6 +625,26 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
+  }
+
+  Timer? _voiceTimer;
+  _MemoryWatch? _pressure;
+
+  /// On a phone with memory to spare, the voice of what was read last is
+  /// loaded [after] the app comes to the front, so that Play finds it ready.
+  void _readyVoiceSoon(LibraryStore store, Duration after) {
+    if (!NeuralEngine.instance.roomy) return;
+    _voiceTimer?.cancel();
+    _voiceTimer = Timer(after, () async {
+      if (!mounted || PlaybackScheduler.playingNow != null) return;
+      LibraryEntry? last;
+      for (final e in (await store.index()).entries) {
+        final at = e.openedAt;
+        if (at != null && !e.isAudiobook && (last == null || at.isAfter(last.openedAt!))) last = e;
+      }
+      if (last == null || !mounted || DateTime.now().difference(last.openedAt!) > const Duration(days: 14)) return;
+      await warmVoiceFor(store, last);
+    });
   }
 
   /// The interval the background check was last given, so it is only asked
@@ -1095,4 +1125,11 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
         ),
       ),
       );
+}
+
+/// Voices kept only because there was memory to spare are let go sooner once
+/// the phone says there is not.
+class _MemoryWatch with WidgetsBindingObserver {
+  @override
+  void didHaveMemoryPressure() => NeuralEngine.instance.memoryShort();
 }

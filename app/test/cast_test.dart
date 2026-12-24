@@ -546,6 +546,20 @@ class _Worker {
           engine.send({'id': m['id']});
         case 'drop':
           break;
+        case 'load':
+          final model = m['model']! as String;
+          final slots = (m['slots'] as int? ?? 1).clamp(1, 2);
+          if (held.remove(model)) {
+            held.add(model);
+          } else {
+            while (held.length >= slots) {
+              held.removeAt(0);
+            }
+            held.add(model);
+            loads[model] = (loads[model] ?? 0) + 1;
+          }
+          most = math.max(most, held.length);
+          engine.send({'id': m['id'], 'loadMs': 0, 'threads': const <int>[]});
         case 'say':
           final model = m['model']! as String;
           final slots = (m['slots'] as int? ?? 1).clamp(1, 2);

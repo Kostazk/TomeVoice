@@ -39,6 +39,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   stories round it are left out. Keep everything puts them back, and the title can be changed before
   it goes in. Come to the library with a link copied, and a button offers to add it.
 
+- **The voice starts sooner, and does not stop for a summary.** A summary being written gives
+  way while a sentence is made to be read aloud. On a phone with 12 GB of memory or more the
+  voice of what you read last is loaded as the app opens, and stays loaded for longer. A long
+  first sentence is begun at an earlier comma, or where a reader would breathe.
+
 - **Quick reading.** The speed has two sides, Careful and Quick, each with a speed of its own, and
   each book or article keeps the one you chose for it.
 

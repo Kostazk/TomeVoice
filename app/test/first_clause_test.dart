@@ -42,6 +42,38 @@ void main() {
     });
   });
 
+  group('a long sentence', () {
+    test('is cut at an earlier mark when what follows is short', () {
+      const text = 'The rain came down over the harbour all night, and the boats knocked together at their moorings, '
+          'while the keeper slept by the lamp, dreaming of the summer the whole bay froze, and nobody sailed out past the '
+          'old stone point for a month or more that year.';
+      expect(text.substring(0, firstClauseEnd(text)), 'The rain came down over the harbour all night,');
+    });
+
+    test('but not when the next part would come late', () {
+      const text = 'The rain came down over the harbour all night, and the boats that had come in from the islands with '
+          'the last of the summer fish knocked together at their old moorings, while the keeper slept by the lamp and '
+          'dreamt of the summer the whole bay froze.';
+      expect(text.substring(0, firstClauseEnd(text)).trimRight(), endsWith('at their old moorings,'));
+    });
+
+    test('with no mark is cut before a joining word, far enough on', () {
+      const text = 'The committee of the harbour had already decided that spring to rebuild the old stone wall which the '
+          'winter storms had broken in three places';
+      expect(text.substring(0, firstClauseEnd(text)), endsWith('the old stone wall'));
+      const greek = 'Η επιτροπή του λιμανιού είχε ήδη αποφασίσει εκείνη την άνοιξη να ξαναχτίσει τον παλιό πέτρινο τοίχο '
+          'που οι χειμωνιάτικες καταιγίδες είχαν γκρεμίσει σε τρία σημεία.';
+      expect(greek.substring(0, firstClauseEnd(greek)), endsWith('πέτρινο τοίχο'));
+    });
+
+    test('an ano teleia ends a clause, but not within a word', () {
+      final dot = String.fromCharCode(0xB7);
+      final text = 'Οι βάρκες χτυπούσαν όλη νύχτα στο λιμάνι$dot κανείς δεν είχε κοιμηθεί ως το πρωί εκείνο.';
+      expect(text.substring(0, firstClauseEnd(text)), endsWith('λιμάνι$dot'));
+      expect(firstClauseEnd('Les barques van passar tota la nit al port de la vil${dot}la sense que ningu les sentis gens'), -1);
+    });
+  });
+
   group('a natural voice makes a sentence a clause at a time', () {
     test('while too little is queued ahead to make it whole in time', () {
       // The owner's phone at 1.35x (26 Nov 2026): about 31 ms a character,
