@@ -5,7 +5,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
+import 'package:flutter/foundation.dart' show ValueNotifier, listEquals, visibleForTesting;
 import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, MethodChannel, RootIsolateToken;
 import 'package:tomevoice_document/tomevoice_document.dart';
 
@@ -1987,6 +1987,9 @@ class LibraryStore {
       (_pasted[entry.id] ??= File('${bookDir(entry.id)}/pasted').existsSync()) ||
       (entry.site == null && (entry.ownTitle ?? entry.title).endsWith('…'));
 
+  /// Whether [entry] is an article: from a page, or pasted.
+  bool isArticle(LibraryEntry entry) => entry.site != null || isPasted(entry);
+
   /// Where the reader came by article [id], noted beside it; with null, no
   /// longer known.
   Future<void> noteFoundVia(String id, FoundVia? via) async {
@@ -2041,6 +2044,16 @@ class LibraryStore {
     await file.delete();
     _forgetLayout(id);
     return true;
+  }
+
+  /// Whether [layout], just loaded for article [id], is cut by the names it
+  /// has for its parts, or will be: not once its text has changed under them.
+  bool articlePartsFit(String id, ReadingLayout layout) {
+    final kept = _partsKept(bookDir(id));
+    if (kept == null) return false;
+    if (!kept.used) return !identical(withArticleParts(layout.book, kept.parts), layout.book);
+    final titles = [for (final s in layout.book.sections) s.title];
+    return listEquals(titles, [for (final p in kept.parts) p.title]);
   }
 
   /// Whether article [id] has names for its parts, in use or waiting.

@@ -46,6 +46,13 @@ books/<id>/             one folder per book (id: 16 hex digits, or web- and 16 m
                         fit (11.10)
   comic_ocr/<langs>/    a comic's pages as OCR read them, <page>.json, read once (11.10)
   audiobook.json        since 2.12.0, an audiobook: its tracks, chapters and tags (11.10)
+  article-metadata.json an article: the summary, title and tags written for it, whether the
+                        summary is in the reader's own words; article-progress.json while a
+                        long one is being written
+  article-parts.json    an article with no headings: its chapters, by the paragraph each opens
+                        with, and whether it is cut by them yet
+  pasted                an article that was pasted ("titled" if it came with a title)
+  via.json              an article: whose post it was found through, and the post's address
   cover.<ext>           an audiobook's cover
   tracks/               an audiobook's audio files; tracks-new/ while they are copied in;
                         never backed up (11.5)
@@ -75,6 +82,8 @@ updates.json            web novels' new-chapter checks and their results; chapte
                         and new chapters to download that a check with the app closed
                         leaves for the app
 downloads.json          the chapter download queue, so it carries on after a restart
+article-queue.json      the articles waiting for a summary, and how often each was begun
+article-pictures.json   the articles with no picture whose page was asked again for one
 keep_alive.json         2.3.0: the long jobs a run left going (downloads, memory builds) to
                         pick up on the next start, and whether the battery hint was given
 sync_state.json         what sync last sent and saw (WebDAV, KOReader)

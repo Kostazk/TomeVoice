@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/book_card.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/organise.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +19,43 @@ void main() {
     expect(tileTime(165 * 60), '1h');
     expect(tileTime(165 * 75), '1h 15m');
     expect(tileTime(0), '');
+  });
+
+  test('the list says how long an article takes, as its tile does, to its last words', () {
+    LibraryEntry at(double progress) => LibraryEntry(
+          id: 'a',
+          title: 'Rice',
+          authors: const [],
+          source: SourceKind.html,
+          wordCount: 3300,
+          sourcePath: '/a/book.html',
+          addedAt: DateTime.now(),
+          progress: progress,
+        );
+    expect(articleLine(at(0)), '20 min · added today');
+    expect(articleLine(at(0), speed: 2), startsWith('10 min'));
+    expect(articleLine(at(0.5)), '50% · 10 min left');
+    expect(wordsLeft(at(0.99995)), 1, reason: 'not over yet');
+    expect(tileTime(wordsLeft(at(0.99995))), '1 min');
+  });
+
+  test('a count says what was counted', () {
+    LibraryEntry one(String id, {String? site}) => LibraryEntry(
+          id: id,
+          title: id,
+          authors: const [],
+          source: SourceKind.html,
+          wordCount: 10,
+          sourcePath: '/$id',
+          addedAt: DateTime(2026, 12, 23),
+          site: site,
+        );
+    bool article(LibraryEntry e) => e.site != null;
+    final book = one('a'), page = one('b', site: 'Site'), other = one('c', site: 'Site');
+    expect(countOf([book], article), '1 book');
+    expect(countOf([page, other], article), '2 articles');
+    expect(countOf([book, page, other], article), '3 items');
+    expect(countOf(const [], article), '0 books');
   });
 
   LibraryEntry article(String title) => LibraryEntry(

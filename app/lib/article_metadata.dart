@@ -313,7 +313,7 @@ String articleMetadataText(ReadingLayout layout) => [
 
 class ArticleDraft {
   const ArticleDraft(this.title, this.summary, this.tags,
-      {this.titled = false, this.tagged = false, this.checked = true, this.headings = const []});
+      {this.titled = false, this.tagged = false, this.checked = true, this.edited = false, this.headings = const []});
 
   /// One for each part of the text the model was asked to head. Not kept
   /// here, but as the article's chapters (LibraryStore.keepArticleParts).
@@ -334,6 +334,10 @@ class ArticleDraft {
   /// before they were are gone over once (see [ArticleMetadataJobs.checkNames]).
   final bool checked;
 
+  /// Whether the summary is in its reader's own words: written over only
+  /// when they ask for another.
+  final bool edited;
+
   Map<String, Object?> toJson() => {
     'title': title,
     'summary': summary,
@@ -341,6 +345,7 @@ class ArticleDraft {
     if (titled) 'titled': true,
     if (tagged) 'tagged': true,
     if (checked) 'checked': true,
+    if (edited) 'edited': true,
   };
   static ArticleDraft fromJson(
     Map<String, dynamic> json, {
@@ -363,6 +368,7 @@ class ArticleDraft {
       titled: json['titled'] == true,
       checked: allowedTags != null || json['checked'] == true,
       tagged: json['tagged'] == true,
+      edited: json['edited'] == true,
       headings: [for (final h in json['headings'] as List? ?? const []) if (h is String) h],
     );
   }
@@ -552,6 +558,10 @@ class ArticleMetadataJobs extends ChangeNotifier {
   /// written goes back to waiting until the app is next in front.
   bool _onHold = false;
 
+  /// Stopped from the notification: those that wait do so until the app is
+  /// next opened, or something is added or asked for.
+  bool _stopped = false;
+
   static const _keepKey = 'summary';
 
   /// The model works for minutes, which Android would freeze as soon as the
@@ -561,7 +571,10 @@ class ArticleMetadataJobs extends ChangeNotifier {
         key: _keepKey,
         kind: KeepAliveKind.summary,
         text: phase,
-        onStop: cancel,
+        onStop: () {
+          _stopped = true;
+          cancel();
+        },
         onHold: () {
           _onHold = true;
           cancel();
@@ -631,6 +644,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
   /// the small model chose them, if their reader has left them as they were.
   Future<void> tagUntagged(LibraryStore store, Set<String> shelves) async {
     if (!(ListeningPrefs.loaded?.articleSummaries ?? true) || !await _has(LocalArticleModel.tags)) return;
+    _stopped = false;
     await _readQueue(store);
     for (final e in (await store.index()).entries) {
       if (!shelves.contains(e.category) || e.isAudiobook || e.wordCount < _fewest || _waiting.containsKey(e.id)) continue;
@@ -645,11 +659,17 @@ class ArticleMetadataJobs extends ChangeNotifier {
 
   /// [entry], just added, gets its tags by itself, and a summary and a
   /// title if it is one to have them (see [generate]): when its reader
-  /// leaves that on, and a model is on the phone.
-  Future<void> summariseNew(LibraryStore store, LibraryEntry entry) async {
+  /// leaves that on, and a model is on the phone. With [again] its text is
+  /// another than it was: a summary written for that is written anew.
+  Future<void> summariseNew(LibraryStore store, LibraryEntry entry, {bool again = false}) async {
     if (!(ListeningPrefs.loaded?.articleSummaries ?? true) || entry.wordCount < _fewest) return;
     if (!await _modelReady()) return;
+    _stopped = false;
     await _readQueue(store);
+    if (again) {
+      final had = await read(store, entry.id);
+      if (had != null && had.summary.isNotEmpty && !had.edited) _byHand.add(entry.id);
+    }
     _waiting.putIfAbsent(entry.id, () => 0);
     await _keepQueue(store);
     notifyListeners();
@@ -673,6 +693,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
       ..addAll(others);
     _byHand.add(entry.id);
     _onHold = false;
+    _stopped = false;
     failedId = null;
     error = null;
     await _keepQueue(store);
@@ -683,6 +704,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
   /// The summaries still waiting from before the app was last closed.
   Future<void> resume(LibraryStore store) async {
     _onHold = false;
+    _stopped = false;
     if (!await _modelReady()) return;
     await _readQueue(store);
     await _pump(store);
@@ -692,7 +714,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
     if (_pumping || activeId != null) return;
     _pumping = true;
     var stopped = 0;
-    bool goesOn() => activeId == null && !_onHold && !store.readOnly && !RestoreGate.shut;
+    bool goesOn() => activeId == null && !_onHold && !_stopped && !store.readOnly && !RestoreGate.shut;
     try {
       do {
         while (_waiting.isNotEmpty && goesOn()) {
@@ -914,7 +936,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
       // A long one with no headings gets a heading for each part of it.
       final parts = !long || store.hasArticleParts(entry.id)
           ? const <ArticlePart>[]
-          : articleParts(layout.book, article: isArticleBook(layout.book));
+          : articleParts(layout.book, article: isArticleBook(layout.book) || store.isPasted(entry));
       final marked = parts.isEmpty ? null : await _readings(session, articlePartTexts(layout.book, parts));
       final readings = marked ?? [for (final t in await _split(session, text)) (text: t, first: 0, last: 0)];
       final done = before != null && before.readings == readings.length ? before : null;
@@ -1021,18 +1043,25 @@ class ArticleMetadataJobs extends ChangeNotifier {
   }
 
   /// [tags] put on the article and kept with what it has: tags chosen for
-  /// it before and not now are taken off, the reader's own stay.
+  /// it before and not now are taken off, the reader's own stay, and one
+  /// chosen before that they took off is not put on again.
   /// [small]: the small model chose them.
   Future<void> _applyTags(LibraryStore store, LibraryEntry entry, List<String> tags, {required bool small}) async {
     final before = await read(store, entry.id);
+    final now = (await store.index(all: true)).entries.where((e) => e.id == entry.id).firstOrNull ?? entry;
+    final on = {for (final t in now.tags) tagKey(t)};
+    final refused = {for (final t in before?.tags ?? const <String>[]) if (!on.contains(tagKey(t))) tagKey(t)};
     await save(store, entry.id,
         ArticleDraft(before?.title ?? '', before?.summary ?? '', tags,
-            titled: before?.titled ?? false, tagged: small, checked: before?.checked ?? true));
+            titled: before?.titled ?? false,
+            tagged: small,
+            checked: before?.checked ?? true,
+            edited: before?.edited ?? false));
     for (final tag in before?.tags ?? const <String>[]) {
       if (!tags.contains(tag)) await store.tagBooks({entry.id}, tag, on: false);
     }
     for (final tag in tags) {
-      await store.tagBooks({entry.id}, tag);
+      if (!refused.contains(tagKey(tag))) await store.tagBooks({entry.id}, tag);
     }
   }
 
@@ -1071,7 +1100,8 @@ class ArticleMetadataJobs extends ChangeNotifier {
       if (!entry.isRenamed || activeId == entry.id) continue;
       final draft = await read(store, entry.id);
       if (draft == null || !draft.titled || !takesTitle(entry, draft) || store.wantsTitle(entry)) continue;
-      await save(store, entry.id, ArticleDraft(draft.title, draft.summary, draft.tags, tagged: draft.tagged, checked: draft.checked));
+      await save(store, entry.id,
+          ArticleDraft(draft.title, draft.summary, draft.tags, tagged: draft.tagged, checked: draft.checked, edited: draft.edited));
       await store.renameBook(entry.id, entry.ownTitle);
     }
   }

@@ -305,6 +305,7 @@ Future<({String html, String title, Map<String, Uri> images, Uri? source, String
 /// [entry], words pasted from the page at [url], with that page's picture
 /// as its cover, or its site's icon on it. As it was when neither can be had.
 Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri url, CharsetDecoder legacy) async {
+  if (xPostOf(url) != null) return entry; // X's page gives its logo.
   try {
     final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
     if (got is! FetchedPage) return entry;
@@ -340,7 +341,8 @@ Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool fe
   }
   final want = await store.noteSites(on, except: {for (final e in asked.entries) if (e.value >= 3) e.key});
   if (!fetch || store.readOnly) return;
-  for (final MapEntry(key: id, value: url) in want.entries.take(20)) {
+  // Not X: the picture its pages give is its own logo.
+  for (final MapEntry(key: id, value: url) in want.entries.where((e) => xPostOf(e.value) == null).take(20)) {
     final entry = await _known(store, id);
     // The reader may have chosen a cover, or none, since.
     if (entry == null || entry.shownCover != null || entry.coverMode != CoverMode.auto) continue;
@@ -500,7 +502,10 @@ Future<SharedOutcome> _readLink(
     if (preview == null && copy == null) rethrow;
     problem = 'The page could not be extracted. Open it in the browser to try again.';
   }
-  if (await copy?.call() case final kept?) {
+  // Of a post, what Instapaper has is X's own page, which says only that it
+  // cannot be shown: never in place of the thread.
+  final kept = xPostOf(link) == null ? await copy?.call() : null;
+  if (kept != null) {
     try {
       final theirs = await _extract(kept, address, subject, downloadImages, false, false);
       if (theirs.words > (article?.words ?? 0) * 1.5) article = theirs;

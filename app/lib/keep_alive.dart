@@ -30,7 +30,8 @@ enum KeepAliveKind {
   downloads('Downloading chapters', 'downloading chapters', 'Chapter downloads', 'Downloads'),
   memory('Building a memory', 'building a memory', 'Memory building', 'Memory building'),
   voice('Downloading a voice', 'downloading a voice', 'The voice download', 'The voice download'),
-  summary('Summarising an article', 'summarising an article', 'The summary', 'The summary');
+  summary('Summarising an article', 'summarising an article', 'The summary', 'The summary'),
+  model('Downloading an article model', 'downloading an article model', 'The model download', 'The model download');
 
   const KeepAliveKind(this.title, this.also, this.noun, this.paused);
 
@@ -65,7 +66,7 @@ class KeepAliveJob {
     this.onGoOn,
   }) : title = title ?? kind.title;
 
-  /// "downloads", "memory:<book>", "voice:<model>".
+  /// "downloads", "memory:<book>", "voice:<model>", "model:<name>".
   final String key;
   final KeepAliveKind kind;
 
@@ -186,8 +187,9 @@ class _ChannelPlatform implements KeepAlivePlatform {
 
 /// Long jobs the app does itself, in its own Dart on the app's engine
 /// (chapters downloading, a book's memory being built, a natural voice
-/// downloading, an article being summarised), kept going with TomeVoice behind other apps, the screen
-/// off, or swiped from Recents.
+/// downloading, an article being summarised or a model for that downloading),
+/// kept going with TomeVoice behind other apps, the screen off, or swiped
+/// from Recents.
 ///
 /// Each job [begin]s as it starts, while the app is in front (as the reader
 /// has just asked for it), and the platform's service (KeepAlive.kt, data

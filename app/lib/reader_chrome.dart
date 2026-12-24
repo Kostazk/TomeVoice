@@ -21,7 +21,7 @@ import 'motion.dart' show ChangeGlow;
 /// Contents (a PDF's real pages instead, on a phone), search, the page's
 /// bookmark (held, every bookmark) and how the page looks. With room (a
 /// tablet, a phone on its side) a PDF has its Contents too, and a book
-/// Scroll or Pages.
+/// Scroll or Pages. An article with no headings has no Contents.
 class ReaderTopBar extends StatelessWidget {
   const ReaderTopBar({
     super.key,
@@ -90,7 +90,8 @@ class ReaderTopBar extends StatelessWidget {
   final bool? realPages;
   final VoidCallback? onRealPages;
 
-  final VoidCallback onContents;
+  /// Null when there is nothing to list: an article with no headings.
+  final VoidCallback? onContents;
   final VoidCallback onSearch;
   final VoidCallback onBookmark;
   final VoidCallback onBookmarks;
@@ -123,8 +124,8 @@ class ReaderTopBar extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Semantics(
-              button: true,
-              label: 'Contents',
+              button: onContents != null,
+              label: onContents == null ? null : 'Contents',
               child: GestureDetector(
                 key: const ValueKey('contents'),
                 behavior: HitTestBehavior.opaque,
@@ -276,7 +277,7 @@ class ReaderTopBar extends StatelessWidget {
         position: PopupMenuPosition.under,
         onSelected: (act) => act(),
         itemBuilder: (_) => [
-          PopupMenuItem(value: onContents, child: const Text('Contents')),
+          if (onContents case final open?) PopupMenuItem(value: open, child: const Text('Contents')),
           PopupMenuItem(value: onSearch, child: const Text('Search')),
           PopupMenuItem(value: onBookmark, child: Text(bookmarked.value ? 'Remove bookmark' : 'Bookmark this page')),
           PopupMenuItem(value: onBookmarks, child: const Text('Bookmarks')),

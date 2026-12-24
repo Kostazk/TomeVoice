@@ -907,7 +907,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final hidden = (widget.store?.isSecret(_book.id) ?? false) && !LibraryStore.secretOpen.value;
     final life = WidgetsBinding.instance.lifecycleState;
     if (hidden || (life != null && life != AppLifecycleState.resumed)) {
-      _snack('Finished. That is the end of the book.');
+      _snack('Finished. That is the end of the ${_article ? 'article' : 'book'}.');
       return;
     }
     unawaited(_finished());
@@ -1448,6 +1448,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         bookId: _book.id,
         // The book's reading rules, opened from the sheet, go by its title.
         bookTitle: _book.metadata.title,
+        article: _article,
         onChanged: _reader.settingsChanged,
         sleep: _reader.sleep,
         onSleep: _reader.setSleep,
@@ -2542,7 +2543,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (!mounted) return;
     if (book) {
       _snack(widget.onReachedEnd == null
-          ? 'End of the book: auto-scroll stopped.'
+          ? 'End of the ${_article ? 'article' : 'book'}: auto-scroll stopped.'
           : 'End of the chapters here: auto-scroll stopped.');
       return;
     }
@@ -3445,7 +3446,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       listenable: Listenable.merge([AiRing.instance, MemoryService.instance.stateOf(_book.id)]),
       builder: (context, _) {
         final buttons = [
-          if (_talkable) button('Talk about the book', Icons.auto_awesome_outlined, () => unawaited(_talk())),
+          if (_talkable) button('Talk about the ${_article ? 'article' : 'book'}', Icons.auto_awesome_outlined, () => unawaited(_talk())),
           button('Write in your journal', Icons.edit_outlined, _write),
         ];
         final group = upright
@@ -3792,7 +3793,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           _prefs.pages = !_prefs.pages;
           _prefs.save();
         },
-        onContents: _openContents,
+        onContents: _article && widget.openContents == null && _headings.isEmpty ? null : _openContents,
         onSearch: _openSearch,
         onBookmark: () => unawaited(_toggleBookmark()),
         onBookmarks: _openBookmarks,
@@ -4290,6 +4291,18 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   static final _digit = RegExp(r'[0-9]');
 
+  /// An article's headings, found once for the text shown.
+  List<ArticleHeading> get _headings {
+    if (!identical(_headingsOf, _l)) {
+      _headingsOf = _l;
+      _headingsHere = articleHeadings(_l, titles: [_book.metadata.title]);
+    }
+    return _headingsHere;
+  }
+
+  ReadingLayout? _headingsOf;
+  List<ArticleHeading> _headingsHere = const [];
+
   void _openContents() {
     final whole = widget.openContents;
     if (whole != null && !_l.isEmpty) {
@@ -4304,7 +4317,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     if (_l.chapters.isEmpty) return;
     if (_article) {
-      final headings = articleHeadings(_l, titles: [_book.metadata.title]);
+      final headings = _headings;
       if (headings.isEmpty) {
         showSnack(context, 'This article has no headings.');
         return;

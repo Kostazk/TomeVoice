@@ -85,9 +85,9 @@ void main() {
     expect('${opened.single}', contains('https://x.com/ada/status/1'));
 
     // The page is known for an article's once it has been read.
-    await until(tester, find.byTooltip('Book options'));
+    await until(tester, find.byTooltip('Article options'));
     for (var i = 0; i < 100 && find.text('Found via…').evaluate().isEmpty; i++) {
-      await tester.tap(find.byTooltip('Book options'));
+      await tester.tap(find.byTooltip('Article options'));
       await tester.pump(const Duration(milliseconds: 600));
       if (find.text('Found via…').evaluate().isNotEmpty) break;
       await tester.tapAt(const Offset(5, 5));

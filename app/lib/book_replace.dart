@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor, ReadingLayout;
+import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor, ReadingLayout, countWords;
 
 import 'ai/memory/memory_service.dart';
 import 'article.dart' show ArticleProblem;
@@ -132,14 +132,23 @@ Future<LibraryEntry?> askReplaceBookFile(BuildContext context, LibraryStore stor
 /// and journal, which were in [before], found again in it.
 Future<LibraryEntry> settleArticle(LibraryStore store, LibraryEntry old, LibraryEntry got, ReadingLayout before,
     ReadingCursor place) async {
-  final named = await store.dropArticleParts(old.id);
-  final after = await store.loadLayout(old.id);
+  var after = await store.loadLayout(old.id);
+  // The names written for its parts, if they no longer fit it.
+  final named = store.hasArticleParts(old.id) && !store.articlePartsFit(old.id, after);
+  if (named) {
+    await store.dropArticleParts(old.id);
+    after = await store.loadLayout(old.id);
+  }
   await MarkStore.instance.refile(old.id, before, after);
   await JournalStore.instance.rebook(old.id, old.id, (c) => followPlace(before, after, c));
   await store.saveCursor(old.id, followPlace(before, after, place), old.progress, where: old.where);
   final now = (await store.list(all: true)).where((e) => e.id == old.id).firstOrNull ?? got;
-  // Its chapters had been named for it: named again, for the text as it is.
-  if (named) unawaited(ArticleMetadataJobs.instance.summariseNew(store, now));
+  // Another text than its summary was written for (the whole of it, say, of
+  // one that had been cut short), or than its chapters were named for.
+  final was = countWords(articleMetadataText(before)), has = countWords(articleMetadataText(after));
+  if (named || (has - was).abs() > was * 0.1) {
+    unawaited(ArticleMetadataJobs.instance.summariseNew(store, now, again: true));
+  }
   return now;
 }
 

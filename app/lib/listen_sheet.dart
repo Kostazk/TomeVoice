@@ -44,6 +44,7 @@ class ListenController {
     required this.onChanged,
     this.bookId,
     this.bookTitle,
+    this.article = false,
     this.sleep = SleepChoice.off,
     this.onSleep,
     this.onPreview,
@@ -73,6 +74,9 @@ class ListenController {
   /// Its title, where the one who opens the sheet knows it (for its
   /// reading rules).
   final String? bookTitle;
+
+  /// It is an article, and is called one.
+  final bool article;
 
   /// Settings changed. [restart] is true when the change should be audible
   /// now (voice, speed, style), false while a slider is still being dragged.
@@ -297,6 +301,7 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
               prefs: _prefs,
               onChanged: _speedChanged,
               bookId: widget.controller.bookId,
+              article: widget.controller.article,
               language: widget.controller.language,
             ),
           ]
@@ -375,6 +380,7 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
           prefs: _prefs,
           onChanged: _speedChanged,
           bookId: widget.controller.bookId,
+          article: widget.controller.article,
           language: widget.controller.language,
         ),
         const SizedBox(height: Gap.xl),
@@ -396,7 +402,7 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
           },
         ),
         const SizedBox(height: Gap.xl),
-        SectionTitle('Voice', note: 'Book: ${languageName(widget.controller.language)}'),
+        SectionTitle('Voice', note: '${widget.controller.article ? 'Article' : 'Book'}: ${languageName(widget.controller.language)}'),
         const SizedBox(height: Gap.m),
         _voiceCard(context),
         if (widget.controller.bookId != null) ...[
@@ -601,7 +607,7 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
                     Text(
                       words == 0
                           ? 'Words said your way'
-                          : '${words == 1 ? '1 word' : '$words words'} said your way in this book',
+                          : '${words == 1 ? '1 word' : '$words words'} said your way in this ${widget.controller.article ? 'article' : 'book'}',
                       style: Skin.ui(size: 15, weight: FontWeight.w600, color: Skin.inkOn(context)),
                     ),
                     Text(
@@ -1113,12 +1119,15 @@ const speedPresets = [0.75, 1.0, 1.25, 1.5, 2.0];
 /// that book only (docs/05 section 5.1); without, its language or the default.
 /// A book is read carefully or quickly, each at a speed of its own.
 class SpeedControl extends StatefulWidget {
-  const SpeedControl({super.key, required this.prefs, required this.onChanged, this.bookId, this.language});
+  const SpeedControl({super.key, required this.prefs, required this.onChanged, this.bookId, this.language, this.article = false});
 
   final ListeningPrefs prefs;
   final void Function({required bool restart}) onChanged;
   final String? bookId;
   final String? language;
+
+  /// What it is called: an article, or a book.
+  final bool article;
 
   @override
   State<SpeedControl> createState() => _SpeedControlState();
@@ -1162,6 +1171,7 @@ class _SpeedControlState extends State<SpeedControl> {
     final own = preset == null;
     final speeds = [...speedPresets, if (own) _speed]..sort();
     final prefs = widget.prefs;
+    final only = 'For this ${widget.article ? 'article' : 'book'} only';
     return Column(
       children: [
         // Two speeds to go between: what deserves care, and what does not.
@@ -1196,8 +1206,8 @@ class _SpeedControlState extends State<SpeedControl> {
         if (widget.bookId != null && !_quick)
           SwitchRow(
             title: _own
-                ? 'For this book only (${languageName(widget.language ?? 'en')} ${trimSpeed(widget.prefs.speedFor(null, language: widget.language))}×)'
-                : 'For this book only',
+                ? '$only (${languageName(widget.language ?? 'en')} ${trimSpeed(widget.prefs.speedFor(null, language: widget.language))}×)'
+                : only,
             value: _own,
             padding: EdgeInsets.zero,
             onChanged: _setOwn,

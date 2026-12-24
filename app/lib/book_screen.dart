@@ -31,7 +31,7 @@ import 'listening_session.dart' show BackgroundReading;
 import 'novel_screen.dart';
 import 'ocr_jobs.dart';
 import 'ocr_sheet.dart';
-import 'organise.dart' show seriesLine;
+import 'organise.dart' show seriesLine, wordsLeft;
 import 'organise_sheets.dart';
 import 'pdf_look_sheet.dart' show pdfColumnsLabel, showPdfColumns;
 import 'saved_screen.dart';
@@ -340,6 +340,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         language: _language,
         bookId: _entry.id,
         bookTitle: _entry.title,
+        article: _article,
         onChanged: ({required bool restart}) => _rebuild(),
         onPreview: _preview,
         narration: _layout?.book.narration != null,
@@ -631,7 +632,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             ],
             PopupMenuButton<String>(
               popUpAnimationStyle: sheetMotion(context),
-              tooltip: 'Book options',
+              tooltip: _article ? 'Article options' : 'Book options',
               position: PopupMenuPosition.under,
               onSelected: (v) async {
                 switch (v) {
@@ -1021,7 +1022,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     final e = _entry;
     final started = e.progress > 0 && !e.finished;
     final speed = _prefs.speedFor(e.id, language: _language);
-    final words = (e.wordCount * (1 - e.progress)).round();
+    final words = wordsLeft(e);
     final left = e.wordCount == 0 ? '' : _article ? tileTime(words, speed: speed) : listenLength(words, speed: speed);
     final line = !_article
         ? [progressLine(e), if (left.isNotEmpty && !e.finished) '$left left'].join(' · ')

@@ -101,6 +101,35 @@ void main() {
     expect(store.isPasted(entry), isTrue);
   });
 
+  test('the names fit until the text changes under them', () async {
+    final before = await store.loadLayout(entry.id);
+    final parts = articleParts(before.book, article: true);
+    expect(store.articlePartsFit(entry.id, before), isFalse, reason: 'none yet');
+    await store.keepArticleParts(entry.id, headedParts(parts, ['One', 'Two', 'Three', 'Four']));
+    expect(store.articlePartsFit(entry.id, before), isTrue, reason: 'waiting');
+    await store.nameArticleParts(entry.id);
+    expect(store.articlePartsFit(entry.id, await store.loadLayout(entry.id)), isTrue);
+    expect(store.articlePartsFit(entry.id, before), isFalse, reason: 'as one whose text they no longer meet');
+  });
+
+  test('words pasted with no look of their own can have chapters too', () async {
+    final text = [
+      for (var p = 0; p < 20; p++) [for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' '),
+    ].join('\n\n');
+    final pasted = await store.importMade(id: 'fedcba9876543210', name: 'Pasted.txt', bytes: Uint8List.fromList(utf8.encode(text)));
+    await store.notePasted(pasted.id);
+    expect(store.isArticle(pasted), isTrue);
+    final book = (await store.loadLayout(pasted.id)).book;
+    expect(book.source, SourceKind.text);
+    expect(articleParts(book), isEmpty, reason: 'a book of plain text has its own chapters, or none');
+    final parts = articleParts(book, article: true);
+    expect(parts, hasLength(4));
+    await store.keepArticleParts(pasted.id, headedParts(parts, ['One', 'Two', 'Three', 'Four']));
+    await store.nameArticleParts(pasted.id);
+    final named = await store.loadLayout(pasted.id);
+    expect([for (var c = 0; c < named.chapters.length; c++) named.chapterTitle(c)], ['One', 'Two', 'Three', 'Four']);
+  });
+
   test('a heading that is empty or said before leaves the first words', () {
     const parts = [
       ArticlePart(0, 'a', 'First words…'),

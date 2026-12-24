@@ -250,7 +250,7 @@ void main() {
     await tester.pumpAndSettle();
     final field = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
     expect(tester.widget<TextField>(field).controller!.text, own, reason: 'the name it has now, to change');
-    expect(find.text("Back to the book's own title"), findsNothing, reason: 'never renamed: nothing to go back to');
+    expect(find.text('Back to its own title'), findsNothing, reason: 'never renamed: nothing to go back to');
 
     TextButton rename() =>
         tester.widget<TextButton>(find.ancestor(of: find.text('Rename'), matching: find.byType(TextButton)));
@@ -289,7 +289,7 @@ void main() {
     await tester.tap(find.text('Rename…'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Its own title is “$own”'), findsOneWidget);
-    await tester.tap(find.text("Back to the book's own title"));
+    await tester.tap(find.text('Back to its own title'));
     await settle();
     final back = (await tester.runAsync(() => store.list(all: true)))!.single;
     expect((back.title, back.ownTitle), (own, null));

@@ -84,8 +84,12 @@ String _opening(Block b) => b.text.length <= 60 ? b.text : b.text.substring(0, 6
 /// Where a long article that came with no chapters could be cut, evenly and
 /// always at a paragraph; none for any other book, or a short one. Each is
 /// called by its first words until it has a name.
+///
+/// [article] as for [articleChapters]; it lets in words pasted with no look
+/// of their own, too, which are kept as plain text.
 List<ArticlePart> articleParts(Book book, {bool article = false}) {
-  if (book.source != SourceKind.html && !(article && book.source == SourceKind.epub)) return const [];
+  final other = article && (book.source == SourceKind.epub || book.source == SourceKind.text);
+  if (book.source != SourceKind.html && !other) return const [];
   if (book.sections.length != 1 || book.toc.length > 1 || book.wordCount < articleChapterWords) return const [];
   final blocks = book.sections.single.blocks;
   final counts = [for (final b in blocks) b.speakable ? countWords(b.text) : 0];
