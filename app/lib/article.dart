@@ -527,7 +527,7 @@ void _dropPullQuotes(HtmlNode root) {
     for (final e in root.elements)
       if (const {'p', 'div', 'blockquote', 'h2', 'h3', 'h4', 'h5', 'h6'}.contains(e.tag) &&
           !e.elements.any((d) => _blockTags.contains(d.tag)) &&
-          !_inside(e, 'li') &&
+          !const {'li', 'ul', 'ol', 'dl', 'dd'}.any((t) => _inside(e, t)) &&
           e.textContent.trim().isNotEmpty)
         e,
   ];
@@ -1466,11 +1466,13 @@ double _nameFactor(HtmlNode e) {
   return f;
 }
 
+/// What a page says to those who print it, in one box with each picture.
+final _printNotice = RegExp(r'^\s*scroll (through|down) the whole page to (download|load) all images before printing\.?\s*$', caseSensitive: false);
+
 /// Lines that are site furniture wherever they stand.
 final _boilerplate = RegExp(
   r'^(advertisement|advert|sponsored|continue reading( below)?|story continues( below)?( advertisement)?|'
-  r'read more|related( articles| stories| posts| content)?|print( this)?( article| page| story)|'
-  r'scroll through the whole page to download all images before printing|share( this)?( article| story| post)?|'
+  r'read more|related( articles| stories| posts| content)?|print( this)?( article| page| story)|share( this)?( article| story| post)?|'
   r'δείτε επίσης|σχετικά άρθρα|διαβάστε επίσης|διαβάστε περισσότερα|δείτε αυτή τη δημοσίευση στο Instagram\.?|'
   r'sign up( for)?.{0,40}newsletter.*|subscribe( now| today)?|follow us( on)?.{0,40}|'
   r'this article is more than \d+ (years?|months?) old)[.:!]?$',
@@ -1537,6 +1539,9 @@ const _creditWords = {
 void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
   bool kept(HtmlNode e) => keep != null && e.contains(keep);
   _prune(root, (e) => _isJunk(e, fair) && !kept(e));
+  for (final n in root.descendants.where((n) => n.isText && _printNotice.hasMatch(n.text))) {
+    n.text = '';
+  }
 
   // The title, as one of the first headings; or the page's own headline in
   // other words, an h1 before any paragraph.
