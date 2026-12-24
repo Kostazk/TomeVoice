@@ -108,6 +108,302 @@ const _months = [
 /// Fewer words than this is not an article (a menu, a page drawn by script).
 const _minWords = 30;
 
+// ------------------------------------------------------------ videos in it
+
+/// What the page shows from another site: a video, most often.
+typedef _Embed = ({String kind, String? site, Uri to, Uri? picture, String? title});
+
+/// On an embed's figure: where it leads (see [_xhtml]).
+const _embedHref = 'data-tv-href';
+
+/// The address a frame shows, wherever a page that waits for consent, or for
+/// the reader to come near, has put it.
+const _frameSources = [
+  'src', 'data-src', 'data-lazy-src', 'data-src-cmplz', 'data-cmplz-src', 'data-litespeed-src', 'data-iframe-src',
+  'data-original', 'data',
+];
+
+/// The video, or the sound, at [u]; null for any other address.
+_Embed? _embedAt(Uri u, {String? title}) {
+  final host = u.host.toLowerCase().replaceFirst(RegExp(r'^(www|m|web|geo|mobile)\.'), '');
+  final path = u.pathSegments.where((s) => s.isNotEmpty).toList();
+  String? after(Set<String> names) {
+    final i = path.lastIndexWhere(names.contains);
+    return i >= 0 && i + 1 < path.length ? path[i + 1] : null;
+  }
+
+  _Embed video(String site, String to, [String? picture]) =>
+      (kind: 'Video', site: site, to: Uri.parse(to), picture: picture == null ? null : Uri.parse(picture), title: title);
+  _Embed sound(String site, String to) => (kind: 'Audio', site: site, to: Uri.parse(to), picture: null, title: title);
+  switch (host) {
+    case 'youtube.com' || 'youtube-nocookie.com' || 'youtu.be':
+      final id = u.queryParameters['v'] ??
+          (host == 'youtu.be' ? path.firstOrNull : after(const {'embed', 'v', 'shorts', 'live'})) ??
+          '';
+      if (RegExp(r'^[\w-]{11}$').hasMatch(id) && id != 'videoseries') {
+        return video('YouTube', 'https://www.youtube.com/watch?v=$id', 'https://i.ytimg.com/vi/$id/hqdefault.jpg');
+      }
+      final list = u.queryParameters['list'];
+      return list == null ? null : video('YouTube', 'https://www.youtube.com/playlist?list=${Uri.encodeQueryComponent(list)}');
+    case 'player.vimeo.com' || 'vimeo.com':
+      final id = host == 'vimeo.com' ? path.firstOrNull : after(const {'video'});
+      return id == null || int.tryParse(id) == null ? null : video('Vimeo', 'https://vimeo.com/$id');
+    case 'dailymotion.com':
+      final id = u.queryParameters['video'] ?? after(const {'video'});
+      return id == null || !RegExp(r'^\w+$').hasMatch(id)
+          ? null
+          : video('Dailymotion', 'https://www.dailymotion.com/video/$id', 'https://www.dailymotion.com/thumbnail/video/$id');
+    case 'facebook.com':
+      final to = Uri.tryParse(u.queryParameters['href'] ?? '');
+      if (to == null || !to.isScheme('https') || !path.contains('plugins')) return null;
+      return (kind: path.last.startsWith('video') ? 'Video' : 'Post', site: 'Facebook', to: to, picture: null, title: title);
+    case 'instagram.com':
+      final post = after(const {'reel', 'tv', 'p'});
+      if (post == null) return null;
+      final moving = !path.contains('p');
+      return (
+        kind: moving ? 'Video' : 'Post',
+        site: 'Instagram',
+        to: Uri.parse('https://www.instagram.com/${moving ? 'reel' : 'p'}/$post/'),
+        picture: null,
+        title: title,
+      );
+    case 'tiktok.com':
+      final id = after(const {'video', 'v2', 'v3', 'v1', 'embed'});
+      if (id == null || int.tryParse(id) == null) return null;
+      final who = path.first.startsWith('@') ? path.first : '@';
+      return video('TikTok', 'https://www.tiktok.com/$who/video/$id');
+    case 'streamable.com' when path.isNotEmpty:
+      return video('Streamable', 'https://streamable.com/${path.last}');
+    case 'rumble.com' when path.contains('embed'):
+      return video('Rumble', '$u');
+    case 'player.twitch.tv':
+      final id = u.queryParameters['video']?.replaceFirst('v', '');
+      return id == null || int.tryParse(id) == null ? null : video('Twitch', 'https://www.twitch.tv/videos/$id');
+    case 'embed.ted.com' when path.isNotEmpty:
+      return video('TED', 'https://www.ted.com/${path.join('/')}');
+    case 'archive.org' when path.contains('embed') && path.last != 'embed':
+      return video('the Internet Archive', 'https://archive.org/details/${path.last}');
+    case 'w.soundcloud.com':
+      final to = Uri.tryParse(u.queryParameters['url'] ?? '');
+      return to == null || !to.isScheme('https') ? null : sound('SoundCloud', '$to');
+    case 'open.spotify.com' when path.contains('embed'):
+      return sound('Spotify', 'https://open.spotify.com/${path.where((s) => s != 'embed').join('/')}');
+    case 'embed.podcasts.apple.com':
+      return sound('Apple Podcasts', 'https://podcasts.apple.com/${path.join('/')}');
+  }
+  return null;
+}
+
+/// What a player's frame is called by every page that has one.
+final _playerTitle = RegExp(r'^\W*((you ?tube|vimeo|facebook|instagram|tik ?tok|dailymotion)\b.{0,25}|(embedded )?(video|content|media)( player)?|embed.{0,12}|player|iframe)\W*$',
+    caseSensitive: false);
+
+_Embed? _embedOf(HtmlNode e, Uri base) {
+  String? title = _clean(e.attr('title') ?? e.attr('data-title') ?? '').replaceFirst(RegExp(r'\s+-\s+YouTube$'), '');
+  if (title.isEmpty || title.length > 200 || _playerTitle.hasMatch(title)) title = null;
+  Uri? at(String? s) {
+    if (s == null || s.trim().isEmpty) return null;
+    try {
+      final u = base.resolve(s.trim());
+      return const {'http', 'https'}.contains(u.scheme) && u.host.isNotEmpty ? u : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  switch (e.tag) {
+    case 'iframe' || 'frame' || 'embed' || 'object' || 'amp-iframe':
+      for (final key in _frameSources) {
+        final u = at(e.attr(key));
+        if (u != null && _embedAt(u, title: title) != null) return _embedAt(u, title: title);
+      }
+    case 'lite-youtube' || 'amp-youtube' || 'youtube-video':
+      final id = e.attr('videoid') ?? e.attr('data-videoid') ?? e.attr('video-id') ?? '';
+      return _embedAt(Uri(scheme: 'https', host: 'youtu.be', path: id), title: title);
+    case 'lite-vimeo' || 'amp-vimeo':
+      return _embedAt(Uri(scheme: 'https', host: 'vimeo.com', path: e.attr('videoid') ?? e.attr('data-videoid') ?? ''), title: title);
+    case 'video':
+      // A clip that plays by itself, over and over, is a moving picture.
+      if (e.attrs.containsKey('autoplay') && (e.attrs.containsKey('loop') || e.attrs.containsKey('muted'))) return null;
+      final to = at(e.attr('src')) ?? e.elements.where((s) => s.tag == 'source').map((s) => at(s.attr('src'))).nonNulls.firstOrNull;
+      if (to == null) return null;
+      return (kind: 'Video', site: null, to: to, picture: at(e.attr('poster')), title: title);
+    case 'blockquote' || 'div' || 'section':
+      final cls = e.attr('class') ?? '';
+      if (cls.contains('instagram-media')) {
+        final u = at(e.attr('data-instgrm-permalink')) ??
+            e.elements.where((a) => a.tag == 'a').map((a) => at(a.attr('href'))).nonNulls.firstOrNull;
+        return u == null ? null : _embedAt(u);
+      }
+      if (cls.contains('tiktok-embed')) return at(e.attr('cite')) == null ? null : _embedAt(at(e.attr('cite'))!);
+      if (RegExp(r'(^|\s)fb-(video|post)(\s|$)').hasMatch(cls)) {
+        final to = at(e.attr('data-href'));
+        if (to == null) return null;
+        return (kind: cls.contains('fb-video') ? 'Video' : 'Post', site: 'Facebook', to: to, picture: null, title: null);
+      }
+  }
+  // An address by itself, which the site turns into its player.
+  if (const {'p', 'div', 'figure'}.contains(e.tag) && !e.elements.any((d) => d.tag != 'a' && d.tag != 'br')) {
+    final text = _clean(e.textContent);
+    if (text.length < 200 && RegExp(r'^https?://\S+$').hasMatch(text)) {
+      final u = at(text);
+      final found = u == null ? null : _embedAt(u);
+      if (found?.kind == 'Video') return found;
+    }
+  }
+  return null;
+}
+
+/// Boxes that come up over the page, or run beside it: a video of the
+/// site's own, not the article's.
+const _overPage = {'popup', 'pop', 'modal', 'overlay', 'lightbox', 'offcanvas', 'sticky'};
+const _besidePage = {'sidebar', 'footer', 'ad', 'ads', 'advert', 'advertisement', 'related', 'recommended', 'newsletter', 'promo', 'sponsored'};
+
+/// The videos [doc] shows from elsewhere, which are frames and scripts that
+/// a reader has no use for, each put as a figure that leads to it: its
+/// picture, when it has one to be had, and a line that says what it is.
+void _placeEmbeds(HtmlNode doc, Uri base, {required bool pictures}) {
+  final met = <Uri>{};
+  for (final e in doc.elements.toList()) {
+    if (e.parent == null || !doc.contains(e)) continue;
+    final found = _embedOf(e, base);
+    if (found == null) continue;
+    var over = false;
+    for (HtmlNode? p = e; p != null && p.isElement && !over; p = p.parent) {
+      over = p.tag == 'footer' || p.tag == 'nav' || _nameWords(p).any(_overPage.contains);
+    }
+    if (over || !met.add(found.to)) {
+      if (!over) e.remove();
+      continue;
+    }
+    // The boxes that hold nothing else go with it: some are named as what a
+    // reader leaves out ("social-embed").
+    var top = e;
+    while (true) {
+      final up = top.parent;
+      if (up == null || !up.isElement || const {'article', 'main', 'body', 'td', 'th', 'html'}.contains(up.tag)) break;
+      if (up.elements.any((d) => d.tag == 'figcaption' && _clean(d.textContent).isNotEmpty)) break;
+      if (up.children.any((c) => !identical(c, top) && (c.isText ? c.text.trim().isNotEmpty : _clean(c.textContent).isNotEmpty || c.tag == 'img' || c.elements.any((d) => d.tag == 'img' || d.tag == 'iframe')))) break;
+      if (_nameWords(up).any(_besidePage.contains)) {
+        over = true;
+        break;
+      }
+      top = up;
+    }
+    if (over) continue;
+    final parent = top.parent;
+    if (parent == null) continue;
+    final says = [
+      found.site == null ? found.kind : '${found.kind} on ${found.site}',
+      if (found.title != null) found.title!,
+    ].join(': ');
+    final figure = HtmlNode.element('figure', {_embedHref: '${found.to}'});
+    if (pictures && found.picture != null) figure.append(HtmlNode.element('img', {'src': '${found.picture}', 'alt': ''}));
+    figure.append(HtmlNode.element('figcaption')..append(HtmlNode.text(says)));
+    figure.parent = parent;
+    parent.children[parent.children.indexOf(top)] = figure;
+    top.parent = null;
+  }
+}
+
+// ---------------------------------------------------------------- captions
+
+/// The most a caption says, in characters: more is the text's own.
+const _longestCaption = 600;
+
+/// Whether [e]'s class says it is a picture's words, or holds a picture and
+/// its words: "caption", WordPress's "wp-caption-text", "image-label",
+/// "photoCredit", "lezanta".
+bool _namedCaption(HtmlNode e) {
+  if (!const {'p', 'div', 'span', 'small', 'em', 'dd', 'cite', 'section', 'h4', 'h5', 'h6'}.contains(e.tag)) return false;
+  final words = _nameWords(e);
+  bool any(Set<String> of) => words.any(of.contains);
+  return words.any((w) => w.startsWith('caption') || w.endsWith('caption') || w.startsWith('lezant')) ||
+      (any(const {'image', 'img', 'photo', 'picture', 'media', 'figure'}) &&
+          any(const {'label', 'credit', 'credits', 'description', 'legend', 'copyright', 'source'})) ||
+      any(const {'photocredit', 'imagecredit', 'photographer'});
+}
+
+/// What a page calls a picture's caption, beside the picture, made one in so
+/// many words: a few of them in a box of their own look like a page's
+/// furniture otherwise, and were left out.
+void _markCaptions(HtmlNode doc) {
+  for (final e in doc.elements.toList()) {
+    if (!_namedCaption(e) || e.parent == null) continue;
+    final says = _clean(e.textContent);
+    if (says.isEmpty || says.length > _longestCaption) continue;
+    if (e.elements.any((d) => const {'img', 'figcaption', 'h1', 'h2', 'h3', 'blockquote', 'ul', 'ol'}.contains(d.tag))) continue;
+    final by = e.parent!;
+    if (_inside(e, 'figcaption')) continue;
+    bool holds(HtmlNode? n) => n != null && n.isElement && (n.tag == 'img' || n.elements.any((d) => d.tag == 'img'));
+    // Right after the picture, or in the one box with it.
+    final before = by.children.take(by.children.indexOf(e)).where((c) => !c.isText || c.text.trim().isNotEmpty).lastOrNull;
+    if (!holds(before) && !(holds(by) && _clean(by.textContent).length <= says.length + 40)) continue;
+    final caption = HtmlNode.element('figcaption');
+    for (final c in e.children) {
+      caption.append(c);
+    }
+    caption.parent = by;
+    by.children[by.children.indexOf(e)] = caption;
+    e.parent = null;
+  }
+}
+
+bool _inside(HtmlNode e, String tag) {
+  for (var p = e.parent; p != null; p = p.parent) {
+    if (p.tag == tag) return true;
+  }
+  return false;
+}
+
+/// A line that credits a picture ("Photo: Jane Doe/Reuters", "© 1968").
+final _creditLine = RegExp(
+  r'^[(\[]?\s*(©|(photo(graph)?s?|images?|pictures?|illustrations?|graphics?|artwork|cover (image|photo)|credits?|courtesy|'
+  r'φωτο(γραφ[ίι]ας?|γρ\.?)?|εικόν?να|πηγή( φωτογραφίας| εικόνας)?)(\s+(by|credit|courtesy|από|via)\b|\s*[:©/]))',
+  caseSensitive: false,
+  unicode: true,
+);
+
+/// Whether all [e] says is set small or slanted, as a picture's words are.
+bool _allSlanted(HtmlNode e) {
+  for (final t in e.descendants.where((n) => n.isText && n.text.trim().isNotEmpty)) {
+    var set = false;
+    for (var p = t.parent; p != null && !set; p = p.parent) {
+      set = const {'em', 'i', 'small'}.contains(p.tag);
+      if (identical(p, e)) break;
+    }
+    if (!set) return false;
+  }
+  return true;
+}
+
+/// The paragraphs of [root] that are a picture's words, with nothing in the
+/// page's own markup to say so: right after the picture, or in one
+/// paragraph with it, and a credit or set small.
+Set<HtmlNode> _captionsAfter(HtmlNode root) {
+  final found = <HtmlNode>{};
+  HtmlNode? shown;
+  for (final n in root.descendants) {
+    if (n.tag == 'img') {
+      shown = n;
+      continue;
+    }
+    if (!n.isElement || !const {'p', 'div'}.contains(n.tag) || n.elements.any((d) => _blockTags.contains(d.tag))) {
+      if (n.isText && n.text.trim().isNotEmpty) shown = null;
+      continue;
+    }
+    final says = _clean(n.textContent);
+    if (says.isEmpty) continue;
+    final own = n.elements.any((d) => d.tag == 'img');
+    if ((own || shown != null) &&
+        ((says.length <= 300 && _creditLine.hasMatch(says)) || (says.length <= (own ? 300 : 160) && _allSlanted(n)))) {
+      found.add(n);
+    }
+  }
+  return found;
+}
+
 Uri canonicalArticleUrl(HtmlNode doc, Uri original) {
   for (final node in doc.elements.where((e) => e.tag == 'link')) {
     if (!(node.attr('rel') ?? '').toLowerCase().split(RegExp(r'\s+')).contains('canonical')) continue;
@@ -337,6 +633,8 @@ Article extractArticle(String page, {
   final pageText = _visibleText(doc);
 
   _placeStreamed(doc);
+  _placeEmbeds(doc, canonical, pictures: includeImages);
+  _markCaptions(doc);
   _prune(doc, (e) => _never.contains(e.tag) ||
       (!includeImages && (e.tag == 'img' || e.tag == 'picture')));
   final fair = _fairNames(doc);
@@ -1430,6 +1728,8 @@ String? _fromHeadline(HtmlNode doc) {
   for (final n in doc.descendants.where((n) => n.isText)) {
     n.text = _cleanInvisible(n.text);
   }
+  _placeEmbeds(doc, Uri.parse('https://pasted.invalid/'), pictures: true);
+  _markCaptions(doc);
   _prune(doc, (e) => _never.contains(e.tag));
   final pages = <String, int>{};
   void count(String? address) {
@@ -1528,7 +1828,7 @@ class _Meta {
         final prop = (e.attr('itemprop') ?? '').toLowerCase().split(' ').contains('author');
         final named = const {'div', 'p', 'span', 'section', 'address'}.contains(e.tag) &&
             _nameWords(e).any((w) => w == 'byline' || w == 'author' || w == 'authors');
-        if (rel || prop || named) {
+        if ((rel || prop || named) && !_inComments(e)) {
           // The line it stands in, which goes with it: a byline is a short
           // line of its own, not a name in a sentence.
           var line = e;
@@ -1660,13 +1960,28 @@ String _withoutSite(String title, String site, String host) {
 
 String? _notAddress(String? s) => s == null || s.contains('://') || s.startsWith('www.') ? null : s;
 
+/// Whether [e] is of the page's comments, or of a form: the box a reader's
+/// own name goes in ("comment-form-author") was taken for the author.
+bool _inComments(HtmlNode e) {
+  for (HtmlNode? p = e; p != null && p.isElement; p = p.parent) {
+    if (const {'html', 'body', 'main', 'article'}.contains(p.tag)) return false;
+    if (p.tag == 'form' || _nameWords(p).any(const {'comment', 'comments', 'commentlist', 'respond', 'replies'}.contains)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// What a form, or a site that never set it, says for an author.
+final _noName = RegExp(r'^(your )?(name|full name|e-?mail|author|admin|administrator|webmaster|website)\s*\*?$', caseSensitive: false);
+
 /// "By Jane Doe | 3 March" as "Jane Doe"; null for what is no name.
 String? _cleanByline(String? s) {
   if (s == null) return null;
   var t = _clean(s).replaceFirst(RegExp(r'^(by|written by|posted by|words by|text by|author:?)\s+', caseSensitive: false), '');
   t = t.split(RegExp(r'\s+[|·•—]\s+|\s+-\s+|\n')).first.trim();
   t = t.replaceAll(RegExp(r'[,;:]+$'), '').trim();
-  if (t.isEmpty || t.length > 100 || t.contains('://') || !RegExp(r'\p{L}', unicode: true).hasMatch(t)) return null;
+  if (t.isEmpty || t.length > 100 || t.contains('://') || _noName.hasMatch(t) || !RegExp(r'\p{L}', unicode: true).hasMatch(t)) return null;
   return t;
 }
 
@@ -1830,13 +2145,49 @@ const _renamed = {
 };
 
 /// [root]'s content as XHTML: only the elements kept above, ids and
-/// languages kept (notes are found by them), links kept only within the
-/// page (a note's marker), everything escaped so it parses as XML.
+/// languages kept (notes are found by them), links kept (a note's marker, a
+/// page on the web), a picture's words made its caption, everything escaped
+/// so it parses as XML.
 String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
   final out = StringBuffer();
   final page = url.removeFragment();
+  final captions = _captionsAfter(root);
 
-  void walk(HtmlNode n) {
+  // Inside a caption: one run of words, its pictures written before it.
+  var flat = false;
+  late void Function(HtmlNode n) walk;
+
+  void caption(List<HtmlNode> nodes, {String? to}) {
+    flat = true;
+    out.write('<figcaption>');
+    if (to != null) out.write('<a href="${_escape(to, attr: true)}">');
+    nodes.forEach(walk);
+    if (to != null) out.write('</a>');
+    out.write('</figcaption>');
+    flat = false;
+  }
+
+  /// [n], a picture with its words, or words that are a picture's.
+  void figure(HtmlNode n) {
+    final to = n.attr(_embedHref);
+    final pictures = [if (n.tag == 'img') n, ...n.elements.where((d) => d.tag == 'img')];
+    final says = _clean(n.textContent).isNotEmpty;
+    if (pictures.isNotEmpty || to != null) out.write('<figure>');
+    for (final p in pictures) {
+      if (to != null) p.attrs[_embedHref] = to;
+      walk(p);
+    }
+    if (says) caption([n], to: to);
+    if (pictures.isNotEmpty || to != null) out.write('</figure>');
+  }
+
+  /// A figure of a picture and its words, not one that sets off a quote, a
+  /// table or some code.
+  bool pictured(HtmlNode n) =>
+      _clean(n.textContent).length <= _longestCaption &&
+      !n.elements.any((d) => const {'pre', 'blockquote', 'table', 'ul', 'ol', 'h1', 'h2', 'h3'}.contains(d.tag));
+
+  walk = (HtmlNode n) {
     if (n.isText) {
       out.write(_escape(n.text));
       return;
@@ -1846,12 +2197,25 @@ String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
       return;
     }
     var tag = n.tag;
+    if (flat && (tag == 'img' || _blockTags.contains(tag) || tag == 'br')) {
+      if (tag == 'img') return;
+      out.write(' ');
+      n.children.forEach(walk);
+      out.write(' ');
+      return;
+    }
+    if (!flat && pictured(n)) {
+      if (tag == 'figure') return figure(n);
+      if (tag == 'figcaption' || captions.contains(n) || (_namedCaption(n) && _clean(n.textContent).isNotEmpty)) return figure(n);
+    }
     if (tag == 'img') {
       final src = Uri.tryParse(n.attr('src') ?? '');
       if (images == null || src == null || !const {'http', 'https'}.contains(src.scheme)) return;
       final key = 'images/article-${images.length}';
       images[key] = src;
-      out.write('<img src="$key" alt="${_escape(n.attr('alt') ?? '', attr: true)}"/>');
+      final to = n.attr(_embedHref);
+      out.write('<img src="$key" alt="${_escape(n.attr('alt') ?? '', attr: true)}"'
+          '${to == null ? '' : ' data-href="${_escape(to, attr: true)}"'}/>');
       return;
     }
     if (tag == 'table') {
@@ -1887,10 +2251,9 @@ String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
     final start = tag == 'ol' ? int.tryParse(n.attr('start') ?? '') : null;
     if (start != null) attrs.write(' start="$start"');
     if (tag == 'a') {
-      final href = _inPage(n.attr('href'), page);
+      final href = _inPage(n.attr('href'), page) ?? _elsewhere(n.attr('href'), page);
       if (href != null) attrs.write(' href="${_escape(href, attr: true)}"');
       if (href == null && (id == null || id.trim().isEmpty)) {
-        // A link elsewhere is read as its words.
         n.children.forEach(walk);
         return;
       }
@@ -1906,7 +2269,7 @@ String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
     out.write('<$tag$attrs>');
     n.children.forEach(walk);
     out.write('</$tag>');
-  }
+  };
 
   for (final c in root.children) {
     walk(c);
@@ -1930,10 +2293,23 @@ String? _inPage(String? href, Uri page) {
   return to.removeFragment() == page ? '#${to.fragment}' : null;
 }
 
+/// [href] as the whole address of another page on the web; null for one that
+/// is none ("mailto:", a pasted link within a page nobody named).
+String? _elsewhere(String? href, Uri page) {
+  final h = href?.trim() ?? '';
+  if (h.isEmpty || h.startsWith('#') || h.length > 2000) return null;
+  try {
+    final to = page.resolve(h);
+    return const {'http', 'https'}.contains(to.scheme) && to.host.isNotEmpty && to.host != 'pasted.invalid' ? '$to' : null;
+  } on FormatException {
+    return null;
+  }
+}
+
 /// What XML cannot hold (most control characters, U+FFFE and U+FFFF), and
 /// the noncharacters the documents package marks its own text with.
 final _notXml = RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]|'
-    '[${String.fromCharCode(0xFDD0)}-${String.fromCharCode(0xFDD2)}'
+    '[${String.fromCharCode(0xFDD0)}-${String.fromCharCode(0xFDD4)}'
     '${String.fromCharCode(0xFFFE)}${String.fromCharCode(0xFFFF)}]');
 
 String _escape(String s, {bool attr = false}) {

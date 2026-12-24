@@ -224,6 +224,101 @@ void main() {
     });
   });
 
+  group('what a page shows and links to', () {
+    final words = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
+    List<Block> read(String body, {String head = ''}) => blocksFromHtml(
+        extractArticle('<html><head><title>Garden</title>$head</head><body><article><p>$words</p>$body<p>$words</p></article></body></html>',
+                url: Uri.parse('https://example.org/story/'), includeImages: true)
+            .html,
+        href: 'a.xhtml');
+    List<(String, String)> linksOf(Iterable<Block> blocks) => [
+          for (final b in blocks)
+            for (final l in b.links) (b.text.substring(l.start, l.end), l.href),
+        ];
+    List<String> captions(Iterable<Block> blocks) =>
+        [for (final b in blocks) if (b.role == BlockRole.caption && !b.text.startsWith('From ')) b.text];
+
+    test('links keep their addresses, whole', () {
+      final blocks = read('<p>In a <a href="https://other.example/essay?a=1&amp;b=2">recent essay</a> and '
+          '<a href="/older">an older one</a>, he wrote to <a href="mailto:me@example.org">me</a> about it.</p>');
+      expect(linksOf(blocks), [
+        ('recent essay', 'https://other.example/essay?a=1&b=2'),
+        ('an older one', 'https://example.org/older'),
+      ]);
+      expect(blocks.map((b) => b.text), contains('In a recent essay and an older one, he wrote to me about it.'));
+    });
+
+    test('a video from elsewhere is its picture and where it is', () {
+      final blocks = read('<div class="social-embed"><iframe title="The garden at noon - YouTube" '
+          'src="https://www.youtube.com/embed/abcdefghijk?feature=oembed"></iframe></div>');
+      const to = 'https://www.youtube.com/watch?v=abcdefghijk';
+      final picture = blocks.firstWhere((b) => b.role == BlockRole.figure);
+      expect(picture.links.single.href, to);
+      expect(captions(blocks), ['Video on YouTube: The garden at noon']);
+      expect(linksOf(blocks.where((b) => b.role == BlockRole.caption)), [('Video on YouTube: The garden at noon', to)]);
+    });
+
+    test('so are those kept back until they are wanted, and posts', () {
+      expect(linksOf(read('<iframe src="about:blank" data-src-cmplz="https://player.vimeo.com/video/12345"></iframe>')),
+          [('Video on Vimeo', 'https://vimeo.com/12345')]);
+      expect(
+          linksOf(read('<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/reel/Ab_c1/?x=1">'
+              '<a href="https://www.instagram.com/reel/Ab_c1/">View this post on Instagram</a></blockquote>')),
+          [('Video on Instagram', 'https://www.instagram.com/reel/Ab_c1/')]);
+      expect(linksOf(read('<p>https://youtu.be/abcdefghijk</p>')).last.$2, 'https://www.youtube.com/watch?v=abcdefghijk');
+      expect(linksOf(read('<video controls poster="/p.jpg"><source src="/clip.mp4"></video>')),
+          [('', 'https://example.org/clip.mp4'), ('Video', 'https://example.org/clip.mp4')]);
+    });
+
+    test('not one in a box over the page, an advert, or a frame that is no video', () {
+      for (final body in [
+        '<div id="pop-content"><iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe></div>',
+        '<div class="sidebar"><iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe></div>',
+        '<iframe src="https://ads.example/frame"></iframe>',
+        '<video autoplay loop muted src="/moving.mp4"></video>',
+      ]) {
+        expect(linksOf(read(body)), isEmpty, reason: body);
+      }
+    });
+
+    test('a picture’s words are its caption, however the page marks them', () {
+      for (final (body, caption) in [
+        ('<figure><img src="/a.jpg"><figcaption><p>The gate.</p><span>Photo: A. Smith</span></figcaption></figure>', 'The gate. Photo: A. Smith'),
+        ('<div class="wp-caption"><img src="/a.jpg"><p class="wp-caption-text">The gate at noon.</p></div>', 'The gate at noon.'),
+        ('<p><img src="/a.jpg"></p><p><em>The gate at noon, from the road.</em></p>', 'The gate at noon, from the road.'),
+        ('<img src="/a.jpg"><p>Φωτογραφία: Α. Παπαδάκη</p>', 'Φωτογραφία: Α. Παπαδάκη'),
+        ('<img src="/a.jpg"><div class="media-label">The gate, long closed</div>', 'The gate, long closed'),
+        ('<div class="lead"><img src="/a.jpg"></div><div class="lezanta">Η πύλη</div>', 'Η πύλη'),
+      ]) {
+        final blocks = read(body);
+        expect(captions(blocks), [caption], reason: body);
+        expect(blocks.where((b) => b.role == BlockRole.figure), hasLength(1), reason: body);
+        final book = ReadingLayout.build(Book(
+          id: 'b',
+          metadata: const BookMetadata(title: 'Garden'),
+          sections: [Section(id: 's', index: 0, title: 'Garden', blocks: blocks)],
+          toc: const [],
+          source: SourceKind.epub,
+        ));
+        expect(book.units.map((u) => u.text).join(' '), isNot(contains(caption)), reason: 'not read out');
+      }
+    });
+
+    test('but not words of the text beside a picture', () {
+      final blocks = read('<img src="/a.jpg"><p>Images of the garden were everywhere that year, and people came to see it.</p>'
+          '<p><em>This piece was first printed in the spring, in a paper that is gone.</em></p>');
+      expect(captions(blocks), isEmpty);
+    });
+
+    test('and the name asked of someone commenting is not the author', () {
+      final a = extractArticle(
+          '<html><head><title>Garden</title></head><body><article><p>$words</p><p>$words</p></article>'
+          '<div id="respond"><form><p class="comment-form-author"><label>Name *</label></p></form></div></body></html>',
+          url: Uri.parse('https://example.org/story/'));
+      expect(a.byline, isNull);
+    });
+  });
+
   test('other pictures of the page stand by for the first', () {
     final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
     final url = Uri.parse('https://example.org/story');

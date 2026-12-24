@@ -74,7 +74,9 @@ const _splittable = {BlockRole.paragraph, BlockRole.quote, BlockRole.footnote};
 /// it can never be confused with text from the book.
 final _lineBreak = String.fromCharCode(0xFDD2);
 final _paragraphBreak = RegExp('$_lineBreak[\\s$_lineBreak]*$_lineBreak');
-final _ownMarks = RegExp('[${String.fromCharCode(0xFDD0)}-${String.fromCharCode(0xFDD2)}]');
+final _linkMarks = RegExp('${String.fromCharCode(0xFDD3)}[${String.fromCharCode(0xE000)}-${String.fromCharCode(0xF8FF)}]?'
+    '|${String.fromCharCode(0xFDD4)}');
+final _ownMarks = RegExp('${_linkMarks.pattern}|[${String.fromCharCode(0xFDD0)}-${String.fromCharCode(0xFDD2)}]');
 final _blankLine = RegExp(r'\n[ \t\r]*\n');
 
 /// Walk XHTML/HTML into [Block]s. Joins inline runs inside a block so a drop
@@ -282,6 +284,9 @@ class _Walker {
   Set<String> notes = const {};
   final out = <Block>[];
 
+  /// Where the links met so far lead, each numbered as its marks are.
+  final hrefs = <String>[];
+
   /// Element id -> the first block at or after it; ids seen since the
   /// last block wait in [pending].
   final anchors = <String, int>{};
@@ -459,7 +464,7 @@ class _Walker {
         : [raw];
     for (final piece in pieces) {
       final text = collapseWhitespace(piece.replaceAll(_lineBreak, ' '));
-      if (text.isEmpty) continue;
+      if (text.isEmpty || text.replaceAll(_linkMarks, '').trim().isEmpty) continue;
       // Transcribers' notes about Gutenberg editions sit in the book's own
       // text.
       if (text.length < 600 && text.toLowerCase().contains('project gutenberg')) continue;
@@ -468,6 +473,7 @@ class _Walker {
         text: text,
         language: language,
         anchor: href != null ? EpubAnchor(_cfi(href, tag, out.length)) : OffsetAnchor(0, text.length),
+        hrefs: hrefs,
       ));
     }
   }
@@ -491,19 +497,22 @@ class _Walker {
           ? null
           : zipJoin(_dirOfPath(href!), _decode(src));
       if (path == null && alt.isEmpty) continue;
-      _add(makeBlock(
+      final figure = makeBlock(
         role: BlockRole.figure,
         text: alt,
         language: language,
         image: path,
         anchor: EpubAnchor(_cfi(href, name, out.length)),
-      ));
+      );
+      // A video, by its picture (see the app's article.dart).
+      final to = el.getAttribute('data-href') ?? '';
+      _add(_onWeb.hasMatch(to) ? figure.withLinks([(start: 0, end: figure.text.length, href: to)]) : figure);
     }
   }
 
   /// A body that is really plain text, read the way a .txt file is.
   void plainText(XmlElement body, String? language) {
-    final text = _inlineText([body], this).replaceAll(_lineBreak, '\n');
+    final text = _inlineText([body], this).replaceAll(_lineBreak, '\n').replaceAll(_linkMarks, '');
     for (final s in sectionsFromPlainText(text, fallbackTitle: '')) {
       for (final b in s.blocks) {
         out.add(language == null
@@ -648,9 +657,18 @@ String _inlineText(List<XmlNode> nodes, _Walker walker) {
     }
     final edge = _isBlockLevel(name);
     if (edge) write(' ');
+    // A link to a page on the web: its words are marked, which nothing here
+    // that looks at what was written sees.
+    final to = name == 'a' ? _href(n) : '';
+    final marks = _onWeb.hasMatch(to) ? linkMarks(walker.hrefs.length) : null;
+    if (marks != null) {
+      walker.hrefs.add(to);
+      buf.write(marks.open);
+    }
     for (final c in n.children) {
       walk(c);
     }
+    if (marks != null) buf.write(marks.close);
     if (edge) write(' ');
   }
 
@@ -666,6 +684,8 @@ String _inlineText(List<XmlNode> nodes, _Walker walker) {
   }
   return buf.toString();
 }
+
+final _onWeb = RegExp('^https?://.', caseSensitive: false);
 
 const _headingTags = {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'};
 
@@ -815,7 +835,7 @@ BlockRole? _roleFor(XmlElement node, String name, BlockRole? inherited) {
   if (types.contains('pagebreak') || aria == 'doc-pagebreak') {
     return BlockRole.pageNumber;
   }
-  if (types.contains('caption') || name == 'figcaption' || name == 'caption') {
+  if (types.contains('caption') || name == 'figcaption' || name == 'caption' || _isCaption(node, name)) {
     return BlockRole.caption;
   }
 
@@ -847,6 +867,17 @@ BlockRole? _roleFor(XmlElement node, String name, BlockRole? inherited) {
 
   return inherited ?? BlockRole.paragraph;
 }
+
+/// A picture's words in a paragraph of their own, known by its class
+/// ("caption", WordPress's "wp-caption-text", InDesign's "Caption").
+bool _isCaption(XmlElement e, String name) {
+  if (name != 'p' && name != 'div') return false;
+  final cls = e.getAttribute('class');
+  if (cls == null || !_captionClass.hasMatch(cls)) return false;
+  return _isLeaf(e, name) && e.innerText.length <= 600;
+}
+
+final _captionClass = RegExp(r'(^|[\s_-])caption(s|[\s_-]*text)?($|\s)', caseSensitive: false);
 
 String _attr(XmlElement node, String local) {
   for (final a in node.attributes) {
@@ -983,13 +1014,17 @@ List<Block> joinDropCaps(List<Block> blocks) {
     if (i + 1 >= blocks.length) continue;
     final next = blocks[i + 1];
     if (next.role == BlockRole.figure || !_continuesWord.hasMatch(next.text)) continue;
-    out.add(makeBlock(
+    final joined = makeBlock(
       role: next.role,
       text: b.text + markedText(next),
       anchor: next.anchor,
       language: next.language,
       id: next.id,
-    ));
+    );
+    final by = joined.text.length - next.text.length;
+    out.add(next.links.isEmpty
+        ? joined
+        : joined.withLinks([for (final l in next.links) (start: l.start + by, end: l.end + by, href: l.href)]));
     i++;
   }
   return out;

@@ -75,6 +75,17 @@ PendingShare? shareOf(Map<Object?, Object?> raw) {
   return (id: raw['id']?.toString() ?? '', text: text, subject: subject.isEmpty ? null : subject);
 }
 
+final _toSave = StreamController<String>.broadcast();
+
+/// Links chosen in a book to be saved as articles, which the library does,
+/// with the book still open over it.
+Stream<String> get linksToSave => _toSave.stream;
+
+/// Whether the library is there to save one.
+bool get savesLinks => _toSave.hasListener;
+
+void saveLink(String address) => _toSave.add(address);
+
 /// One share at a time: two at once could each make an Articles shelf.
 Future<void> _queue = Future<void>.value();
 

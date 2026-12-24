@@ -1111,6 +1111,7 @@ const speedPresets = [0.75, 1.0, 1.25, 1.5, 2.0];
 /// Speed: − value + for fine steps, and one row of common speeds. With a
 /// [bookId], the speed that book reads at, and the choice to keep it for
 /// that book only (docs/05 section 5.1); without, its language or the default.
+/// A book is read carefully or quickly, each at a speed of its own.
 class SpeedControl extends StatefulWidget {
   const SpeedControl({super.key, required this.prefs, required this.onChanged, this.bookId, this.language});
 
@@ -1143,6 +1144,15 @@ class _SpeedControlState extends State<SpeedControl> {
     widget.onChanged(restart: _speed != before);
   }
 
+  bool get _quick => widget.prefs.isQuick(widget.bookId);
+
+  void _setQuick(bool quick) {
+    final before = _speed;
+    setState(() => widget.prefs.setQuick(widget.bookId!, quick));
+    widget.prefs.save();
+    widget.onChanged(restart: _speed != before);
+  }
+
   @override
   Widget build(BuildContext context) {
     final preset = speedPresets.where((p) => (p - _speed).abs() < 0.001).firstOrNull;
@@ -1151,8 +1161,22 @@ class _SpeedControlState extends State<SpeedControl> {
     // a phone's width without their "×" (the value above has it).
     final own = preset == null;
     final speeds = [...speedPresets, if (own) _speed]..sort();
+    final prefs = widget.prefs;
     return Column(
       children: [
+        // Two speeds to go between: what deserves care, and what does not.
+        if (widget.bookId != null) ...[
+          ChoiceRow<bool>(
+            key: const Key('quick-row'),
+            options: [
+              (false, 'Careful ${trimSpeed(prefs.carefulSpeedFor(widget.bookId, language: widget.language))}×'),
+              (true, 'Quick ${trimSpeed(prefs.quickSpeed(language: widget.language))}×'),
+            ],
+            value: _quick,
+            onChanged: _setQuick,
+          ),
+          const SizedBox(height: Gap.m),
+        ],
         StepperControl(
           value: '${trimSpeed(_speed)}×',
           minusTooltip: 'Slower',
@@ -1168,7 +1192,8 @@ class _SpeedControlState extends State<SpeedControl> {
           minSegment: own ? 44 : 54,
           onChanged: (v) => _setSpeed(v!),
         ),
-        if (widget.bookId != null)
+        // The quick speed is every quick one's.
+        if (widget.bookId != null && !_quick)
           SwitchRow(
             title: _own
                 ? 'For this book only (${languageName(widget.language ?? 'en')} ${trimSpeed(widget.prefs.speedFor(null, language: widget.language))}×)'

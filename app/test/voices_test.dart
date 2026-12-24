@@ -249,6 +249,27 @@ void main() {
     expect(again.speedFor('b1'), 0.9);
   });
 
+  test('a book read quickly has the quick speed of its language, and its own again after', () {
+    final prefs = ListeningPrefs.fromJson({'settings': {'speedScale': 1.0}, 'speedByBook': {'own': 1.2}});
+    prefs.setSpeed(1.5, book: 'essay', language: 'en');
+    expect(prefs.isQuick('essay'), isFalse);
+    prefs.setQuick('essay', true);
+    prefs.setQuick('own', true);
+    expect(prefs.speedFor('essay', language: 'en'), 1.95, reason: 'faster by a third until it is changed');
+    expect(prefs.speedFor('own', language: 'en'), 1.95, reason: 'one speed for all of them');
+    prefs.setSpeed(2.2, book: 'essay', language: 'en-GB');
+    expect(prefs.speedFor('own', language: 'en'), 2.2);
+    expect(prefs.speedFor('other', language: 'en'), 1.5, reason: 'the careful speed is as it was');
+    final again = ListeningPrefs.fromJson(prefs.toJson());
+    expect(again.speedFor('essay', language: 'en'), 2.2);
+    again
+      ..setQuick('essay', false)
+      ..setQuick('own', false);
+    expect(again.speedFor('essay', language: 'en'), 1.5);
+    expect(again.speedFor('own', language: 'en'), 1.2);
+    expect(ListeningPrefs.fromJson({'quickBooks': 4, 'quickSpeedByLanguage': 'x'}).quickBooks, isEmpty);
+  });
+
   test('language speeds round-trip, share accents and preserve book overrides and the old default', () {
     final prefs = ListeningPrefs.fromJson({'settings': {'speedScale': 1.25}, 'speedByBook': {'old': 2.0}});
     expect(prefs.speedFor('greek', language: 'el'), 1.25);

@@ -84,6 +84,23 @@ void main() {
     expect(inRow('1.5×'), findsOneWidget);
   });
 
+  testWidgets('a book is read carefully or quickly, each at its own speed', (tester) async {
+    final prefs = await pumpSpeed(tester, 1.5, language: 'en', bookId: 'essay');
+    expect(find.text('Careful 1.5×'), findsOneWidget);
+    await tester.tap(find.text('Quick 1.95×'));
+    await tester.pumpAndSettle();
+    expect(prefs.speedFor('essay', language: 'en'), 1.95);
+    expect(find.textContaining('For this book only'), findsNothing, reason: 'the quick speed is every quick one’s');
+    await tester.tap(find.byTooltip('Faster'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quick 2×'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Careful 1.5×'));
+    await tester.pumpAndSettle();
+    expect(prefs.speedFor('essay', language: 'en'), 1.5);
+    expect(prefs.quickSpeed(language: 'en'), 2.0);
+  });
+
   testWidgets('a book speed adjustment is shared by its language and can be overridden', (tester) async {
     final prefs = await pumpSpeed(tester, 1.0, language: 'el', bookId: 'greek');
     await tester.tap(inRow('1.25×'));

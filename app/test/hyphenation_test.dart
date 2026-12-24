@@ -250,6 +250,60 @@ void main() {
       expect(spans.single.text, contains(softHyphen), reason: 'the word as set, with its breaks');
     });
 
+    testWidgets('a link in it is underlined and tapped where it stands', (tester) async {
+      final from = para.indexOf('hyphenation');
+      final linked = item.block!.withLinks([(start: from, end: from + 'hyphenation'.length, href: 'https://example.org/')]);
+      final tapped = <String>[];
+      var page = 0;
+      cursor.value = -1;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => page++,
+            child: SizedBox(
+              width: 260,
+              child: BlockText(
+                item: LayoutItem(
+                    chapter: item.chapter,
+                    section: item.section,
+                    block: linked,
+                    firstUnit: item.firstUnit,
+                    unitCount: item.unitCount),
+                layout: layout,
+                cursor: cursor,
+                word: word,
+                style: const TextStyle(fontSize: 10, color: Colors.black),
+                wash: Colors.yellow,
+                wordWash: Colors.orange,
+                justify: true,
+                hyphenator: h,
+                onTapUnit: (_) {},
+                onLongPressUnit: (unit, w) {},
+                onLink: (l) => tapped.add(l.href),
+              ),
+            ),
+          ),
+        ),
+      ));
+      final spans = <String>[];
+      tester.widget<RichText>(find.byType(RichText)).text.visitChildren((s) {
+        if (s is TextSpan && s.style?.decoration == TextDecoration.underline) spans.add(withoutSoftHyphens(s.text!));
+        return true;
+      });
+      expect(spans, ['hyphenation']);
+      final render = tester.renderObject<RenderParagraph>(find.byType(RichText));
+      final set = render.text.toPlainText();
+      final at = set.indexOf('hy');
+      Rect boxOf(int o) => render.getBoxesForSelection(TextSelection(baseOffset: o, extentOffset: o + 1)).first.toRect();
+      await tester.tapAt(render.localToGlobal(boxOf(at + 1).center));
+      await tester.pumpAndSettle();
+      expect((tapped, page), (['https://example.org/'], 0));
+      await tester.tapAt(render.localToGlobal(boxOf(set.length - 2).center));
+      await tester.pumpAndSettle();
+      expect((tapped.length, page), (1, 1), reason: 'the page has the tap');
+    });
+
     testWidgets('ragged text is not hyphenated', (tester) async {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(

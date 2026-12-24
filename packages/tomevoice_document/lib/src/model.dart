@@ -130,6 +130,9 @@ class WordSpan {
 /// A stretch of text as character offsets, end exclusive.
 typedef TextStretch = ({int start, int end});
 
+/// A stretch of a block's text that leads to a page on the web.
+typedef TextLink = ({int start, int end, String href});
+
 class Sentence {
   const Sentence({
     required this.startOffset,
@@ -197,6 +200,7 @@ class Block {
     this.image,
     this.imageWidth,
     this.imageHeight,
+    this.links = const [],
   });
 
   final String id;
@@ -213,6 +217,10 @@ class Block {
   final int? imageWidth;
   final int? imageHeight;
 
+  /// The words of it that lead to a page on the web, in order. A
+  /// [BlockRole.figure] with one stands for what is there: a video.
+  final List<TextLink> links;
+
   bool get isImage => image != null;
 
   /// This block as a [role] (a first line that repeats its chapter's title
@@ -227,6 +235,21 @@ class Block {
         image: image,
         imageWidth: imageWidth,
         imageHeight: imageHeight,
+        links: links,
+      );
+
+  /// This block with [links] in place of its own.
+  Block withLinks(List<TextLink> links) => Block(
+        id: id,
+        role: role,
+        text: text,
+        sentences: sentences,
+        anchor: anchor,
+        language: language,
+        image: image,
+        imageWidth: imageWidth,
+        imageHeight: imageHeight,
+        links: links,
       );
 
   bool get speakable =>
@@ -250,6 +273,7 @@ class Block {
         if (image != null) 'img': image,
         if (imageWidth != null) 'iw': imageWidth,
         if (imageHeight != null) 'ih': imageHeight,
+        if (links.isNotEmpty) 'ln': [for (final l in links) [l.start, l.end, l.href]],
       };
 
   static Block fromJson(Map<String, Object?> json) => Block(
@@ -267,6 +291,10 @@ class Block {
         image: json['img'] as String?,
         imageWidth: json['iw'] as int?,
         imageHeight: json['ih'] as int?,
+        links: [
+          for (final l in (json['ln'] as List? ?? const []))
+            if (l is List && l.length == 3) (start: l[0] as int, end: l[1] as int, href: l[2] as String),
+        ],
       );
 
   Block withImageSize(int width, int height) => Block(
@@ -279,6 +307,7 @@ class Block {
         image: image,
         imageWidth: width,
         imageHeight: height,
+        links: links,
       );
 }
 

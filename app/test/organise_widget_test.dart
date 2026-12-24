@@ -345,6 +345,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// The list is drawn down a little at its top.
+    Future<void> pullDown(WidgetTester tester) async {
+      await tester.drag(find.byType(BookRow).first, const Offset(0, 60));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('opens on Started, with To read and Finished either side', (tester) async {
       await pumpShelf(tester, library(), byProgress: true);
       expect(shelf(tester), unorderedEquals(['Begun', 'A Novel Begun']));
@@ -383,11 +389,12 @@ void main() {
       }
       await goTo(tester, 'Finished');
       expect(shelf(tester), unorderedEquals(['Read Through', 'Read On AI', 'A Novel Read']));
-      expect(find.text('Politics 2'), findsOneWidget);
+      expect(find.text('Politics 2').hitTestable(), findsNothing, reason: 'until it is pulled down');
+      await pullDown(tester);
       await tester.tap(find.text('AI 1'));
       await tester.pumpAndSettle();
       expect(shelf(tester), ['Read On AI']);
-      expect(find.text('Politics 2'), findsOneWidget, reason: 'the others are still there to pick');
+      expect(find.text('Politics 2').hitTestable(), findsOneWidget, reason: 'the others are still there to pick');
 
       await goTo(tester, 'Started');
       expect(shelf(tester), unorderedEquals(['Begun', 'A Novel Begun']), reason: 'only Finished is narrowed');
@@ -401,6 +408,10 @@ void main() {
       await tester.tap(find.text('Books 1'));
       await tester.pumpAndSettle();
       expect(shelf(tester), hasLength(3));
+      expect(find.text('Politics 2').hitTestable(), findsOneWidget);
+      await tester.drag(find.byType(BookRow).first, const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(find.text('Politics 2').hitTestable(), findsNothing, reason: 'put away again');
       await finish(tester);
     });
 
@@ -421,6 +432,7 @@ void main() {
       await tester.tap(find.byTooltip('Add to anthology'));
       await io(tester, until: () => find.text('Anthology 1').evaluate().isNotEmpty);
       expect(find.byIcon(Icons.star_rounded), findsOneWidget, reason: 'on its row');
+      await pullDown(tester);
       expect(tester.getTopLeft(find.text('Anthology 1')).dx, lessThan(tester.getTopLeft(find.text('Politics 1')).dx));
       late List<LibraryEntry> listed;
       await tester.runAsync(() async => listed = await LibraryStore(tmp).list());

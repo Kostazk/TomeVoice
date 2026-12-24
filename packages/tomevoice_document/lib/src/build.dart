@@ -15,6 +15,21 @@ const _silentClose = 0xFDD1;
 final _openMark = String.fromCharCode(_silentOpen);
 final _closeMark = String.fromCharCode(_silentClose);
 
+// And around words that are a link: the opening one is followed by a
+// character that says which of the links given to [makeBlock] it is.
+const _linkOpen = 0xFDD3;
+const _linkClose = 0xFDD4;
+const _firstLink = 0xE000;
+const _mostLinks = 0xF8FF - _firstLink;
+
+final _linkMark = RegExp('[${String.fromCharCodes(const [_linkOpen, _linkClose])}]');
+
+/// What opens and closes link number [n] of those handed to [makeBlock]
+/// with the text; null past the most there can be.
+({String open, String close})? linkMarks(int n) => n > _mostLinks
+    ? null
+    : (open: String.fromCharCodes([_linkOpen, _firstLink + n]), close: String.fromCharCode(_linkClose));
+
 /// [text] marked as shown but not spoken (a footnote marker), for a parser
 /// to put in the text it hands to [makeBlock].
 String silentMark(String text) => text.isEmpty ? '' : '$_openMark$text$_closeMark';
@@ -50,8 +65,9 @@ Block makeBlock({
   String? language,
   String? id,
   String? image,
+  List<String> hrefs = const [],
 }) {
-  final (:clean, :silent) = _takeSilent(collapseWhitespace(text));
+  final (:clean, :silent, :links) = _takeMarks(collapseWhitespace(text), hrefs);
   return Block(
     id: id ?? _blockId(),
     role: role,
@@ -60,18 +76,28 @@ Block makeBlock({
     anchor: anchor ?? OffsetAnchor(0, clean.length),
     language: language,
     image: image,
+    links: links,
   );
 }
 
-/// [text] without its silent marks, and where the marked stretches are.
-/// Spaces are collapsed again across a mark, so offsets are final.
-({String clean, List<TextStretch> silent}) _takeSilent(String text) {
-  if (!text.contains(_openMark) && !text.contains(_closeMark)) {
-    return (clean: text, silent: const []);
+/// [text] without its marks, and where the marked stretches are: those not
+/// spoken, and those that lead to one of [hrefs]. Spaces are collapsed again
+/// across a mark, so offsets are final.
+({String clean, List<TextStretch> silent, List<TextLink> links}) _takeMarks(String text, List<String> hrefs) {
+  if (!text.contains(_openMark) && !text.contains(_closeMark) && !text.contains(_linkMark)) {
+    return (clean: text, silent: const [], links: const []);
   }
   final out = StringBuffer();
   final silent = <TextStretch>[];
+  final links = <TextLink>[];
   var open = -1;
+  var linkFrom = -1;
+  var linkTo = '';
+  void closeLink() {
+    if (linkFrom >= 0 && out.length > linkFrom) links.add((start: linkFrom, end: out.length, href: linkTo));
+    linkFrom = -1;
+  }
+
   var lastSpace = true;
   for (var i = 0; i < text.length; i++) {
     final c = text.codeUnitAt(i);
@@ -84,11 +110,28 @@ Block makeBlock({
       open = -1;
       continue;
     }
+    if (c == _linkOpen) {
+      closeLink();
+      final n = i + 1 < text.length ? text.codeUnitAt(i + 1) - _firstLink : -1;
+      if (n >= 0 && n <= _mostLinks) {
+        i++;
+        if (n < hrefs.length) {
+          linkFrom = out.length;
+          linkTo = hrefs[n];
+        }
+      }
+      continue;
+    }
+    if (c == _linkClose) {
+      closeLink();
+      continue;
+    }
     final space = c == 0x20;
     if (space && lastSpace) continue;
     out.writeCharCode(c);
     lastSpace = space;
   }
+  closeLink();
   var clean = out.toString();
   if (clean.endsWith(' ')) clean = clean.substring(0, clean.length - 1);
   final kept = <TextStretch>[];
@@ -106,7 +149,20 @@ Block makeBlock({
     }
     kept.add((start: start, end: end));
   }
-  return (clean: clean, silent: kept);
+  final led = <TextLink>[];
+  for (final l in links) {
+    var start = l.start;
+    var end = l.end > clean.length ? clean.length : l.end;
+    // The words alone, not a space beside them.
+    while (start < end && clean.codeUnitAt(start) == 0x20) {
+      start++;
+    }
+    while (end > start && clean.codeUnitAt(end - 1) == 0x20) {
+      end--;
+    }
+    if (end > start) led.add((start: start, end: end, href: l.href));
+  }
+  return (clean: clean, silent: kept, links: led);
 }
 
 bool _closesUp(int c) =>
