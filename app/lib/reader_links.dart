@@ -153,7 +153,7 @@ Future<void> showLinkSheet(BuildContext context, String href, {String words = ''
           SheetHeader(words.isEmpty ? site : words),
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.s),
-            child: Text('$site$path', maxLines: 2, overflow: TextOverflow.ellipsis, style: Skin.body(ctx, size: 13.5)),
+            child: Text('$site$path', maxLines: 2, overflow: TextOverflow.ellipsis, style: Skin.label(ctx, size: 13.5)),
           ),
           SheetAction(
             icon: Icons.open_in_new_rounded,
