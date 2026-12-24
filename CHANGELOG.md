@@ -40,8 +40,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   choose Get it again from the site in its menu; your place and notes stay.
 
 - **Less that is not the article, read aloud.** Notes that some sites hide inside a sentence are shown
-  under their paragraph and passed over, as are credits for pictures and the name and date under a
-  post. A sentence set large beside the text is no longer read a second time, and emoji are not read
+  under their paragraph with their number and passed over, as are credits for pictures and the name and date under a
+  post. The number of a note is raised, and a web address written out in an article can be tapped.
+  A sentence set large beside the text is no longer read a second time, and emoji are not read
   out by name.
 
 - **Pasting a page.** Copy a whole page with Select all and paste it: its article is found, with its
@@ -63,7 +64,7 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   each book or article keeps the one you chose for it.
 
 - **Chapters in long articles.** Their own headings become chapters, and so do lines
-  in bold that stand in for them. Short articles stay whole. One with no headings has its chapters
+  in bold that stand in for them, in pasted articles too. Short articles stay whole. One with no headings has its chapters
   named by the summary model, in the same reading as its summary; the names are not read aloud.
 
 - **Tags for every article, by themselves.** A small model (563 MB) picks them on the phone in

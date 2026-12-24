@@ -105,6 +105,28 @@ class _LinkedTextState extends State<LinkedText> {
   }
 }
 
+final _shown = Expando<String>();
+final _noteNumber = RegExp(r'^[0-9]{1,4}$');
+
+/// [block]'s text as it is set on the page, letter for letter as long as it
+/// is: the number of a note, which no voice says, is raised ("union.¹").
+String shownText(Block block) => _shown[block] ??= () {
+      StringBuffer? out;
+      var at = 0;
+      for (final s in block.sentences) {
+        for (final r in s.silent) {
+          if (r.start < at || r.end > block.text.length || r.end <= r.start) continue;
+          final mark = block.text.substring(r.start, r.end);
+          if (!_noteNumber.hasMatch(mark)) continue;
+          (out ??= StringBuffer())
+            ..write(block.text.substring(at, r.start))
+            ..write([for (final d in mark.codeUnits) superscriptNumber(d - 0x30)].join());
+          at = r.end;
+        }
+      }
+      return out == null ? block.text : '$out${block.text.substring(at)}';
+    }();
+
 /// The laid-out paragraph in [r]: text may wrap its own in semantics or
 /// selection render objects.
 RenderParagraph? paragraphOf(RenderObject? r) {

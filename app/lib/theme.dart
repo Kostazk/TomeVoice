@@ -534,6 +534,8 @@ class Skin {
     final w = weight.clamp(100, 900);
     return TextStyle(
       fontFamily: greekSans ? 'sans-serif' : font == BookFont.own ? (OwnFonts.family ?? 'serif') : font.family,
+      // What Newsreader has not: a Greek word, a note's number past 4.
+      fontFamilyFallback: font == BookFont.newsreader ? const ['Literata'] : null,
       fontSize: size,
       height: height,
       letterSpacing: (font == BookFont.sans ? 0.05 : 0.1) + spacing,

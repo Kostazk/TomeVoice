@@ -102,7 +102,7 @@ class _BlockTextState extends State<BlockText> {
   Hyphenated? get _hyphenated {
     final h = widget.justify ? widget.hyphenator : null;
     if (h == null || Directionality.maybeOf(context) == TextDirection.rtl) return null;
-    final text = widget.item.block!.text;
+    final text = shownText(widget.item.block!);
     final set = _set;
     if (set != null && identical(set.original, text)) return set;
     return _set = h.hyphenate(text);
@@ -230,7 +230,7 @@ class _BlockTextState extends State<BlockText> {
   }
 
   Widget _span(BuildContext context, WordMark word) {
-    final text = widget.item.block!.text;
+    final text = shownText(widget.item.block!);
     final align = widget.justify ? TextAlign.justify : TextAlign.start;
     final lead = <InlineSpan>[
       if (widget.indent > 0) WidgetSpan(child: SizedBox(width: widget.indent)),

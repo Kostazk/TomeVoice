@@ -4088,7 +4088,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: LinkedText(
-              text: item.block!.text,
+              text: shownText(item.block!),
               links: item.block!.links,
               style: noteStyle(look),
               onLink: (l) => _onLink(item.block!, l),
