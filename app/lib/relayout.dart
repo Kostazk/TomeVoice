@@ -94,7 +94,7 @@ Future<T> _quietly<T>(LibraryStore store, String id, Future<T> Function() again)
 /// or the reader's).
 String pdfReadAgainSaid(PdfColumns columns) {
   final read = switch (columns) {
-    PdfColumns.auto => 'Read again with the columns TomeVoice finds.',
+    PdfColumns.auto => 'Read again with the columns Anagnost finds.',
     PdfColumns.one => 'Read again in one column, straight across.',
     PdfColumns.two => 'Read again in two columns, left then right.',
   };

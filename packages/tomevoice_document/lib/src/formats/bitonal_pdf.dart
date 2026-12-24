@@ -101,7 +101,7 @@ class BitonalPdfWriter {
     final info = [
       if (title != null && title.trim().isNotEmpty) '/Title ${_text(title.trim())}',
       if (author != null && author.trim().isNotEmpty) '/Author ${_text(author.trim())}',
-      '/Producer (TomeVoice)',
+      '/Producer (Anagnost)',
     ].join(' ');
     _object(3, '<< $info >>');
     final xref = _at;

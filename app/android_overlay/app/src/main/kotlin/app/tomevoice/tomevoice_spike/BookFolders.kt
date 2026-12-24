@@ -160,7 +160,7 @@ object BookFolders {
                 }
                 main.post { result.success(mapOf("files" to files, "capped" to capped)) }
             } catch (e: SecurityException) {
-                main.post { result.error("FOLDER", "TomeVoice can no longer read that folder. Pick it again.", null) }
+                main.post { result.error("FOLDER", "Anagnost can no longer read that folder. Pick it again.", null) }
             } catch (e: java.io.FileNotFoundException) {
                 main.post { result.error("FOLDER", "That folder is gone. Pick it again, or another.", null) }
             } catch (e: IllegalArgumentException) {
@@ -206,7 +206,7 @@ object BookFolders {
                     // Nothing half copied is left behind.
                     dir.deleteRecursively()
                     if (e is SecurityException) {
-                        error = "TomeVoice can no longer read that folder. Pick it again."
+                        error = "Anagnost can no longer read that folder. Pick it again."
                         break
                     }
                     if (DiskSpace.isFull(e)) {

@@ -17,7 +17,7 @@ on:
         required: false
         default: ""
       variant:
-        description: 'test: only a 64-bit APK of the separate test app (app.tomevoice.test, "TomeVoice Test"), never released. play: the Google Play app bundle (.aab), never released here. play-test: the Play build as the test app, to try on a phone. check: analyze and tests only, no APK'
+        description: 'test: only a 64-bit APK of the app, to sign and install by hand, never released. play: the Google Play app bundle (.aab), never released here. play-test: the Play build as the test app, to try on a phone. check: analyze and tests only, no APK'
         type: choice
         options: [release, test, play, play-test, check]
         default: release
@@ -146,13 +146,11 @@ jobs:
       matrix:
         abi: ${{ fromJSON((inputs.variant == 'release' || inputs.variant == '') && '["arm64", "arm"]' || '["arm64"]') }}
     env:
-      # variant=test builds the separate test app (tools/prepare_android.py):
-      # it installs beside TomeVoice with an empty library of its own, so a
-      # risky build never touches the reader's books. Signed with the same key,
-      # so each test build installs over the last. Empty for every other run,
-      # which builds the real app.
-      TV_APP_ID: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'app.tomevoice.test' || '' }}
-      TV_APP_LABEL: ${{ (inputs.variant == 'test' || inputs.variant == 'play-test') && 'TomeVoice Test' || '' }}
+      # variant=play-test builds a separate test app (tools/prepare_android.py):
+      # it installs beside Anagnost with an empty library of its own. Empty for
+      # every other run, which builds the real app.
+      TV_APP_ID: ${{ inputs.variant == 'play-test' && 'app.tomevoice.test' || '' }}
+      TV_APP_LABEL: ${{ inputs.variant == 'play-test' && 'Anagnost Test' || '' }}
       # variant=play builds the Google Play app bundle: no built-in source
       # list or starter web novels, no book sources, no self-updater, no
       # battery exemption request, no voices on your own key, only open voices
@@ -327,8 +325,8 @@ jobs:
           fi
           grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$M"
           test -f android/app/src/main/res/xml/data_extraction_rules.xml
-          # TomeVoice, or the test app when TV_APP_ID / TV_APP_LABEL say so.
-          grep -qF "android:label=\"${TV_APP_LABEL:-TomeVoice}\"" "$M"
+          # Anagnost, or the test app when TV_APP_ID / TV_APP_LABEL say so.
+          grep -qF "android:label=\"${TV_APP_LABEL:-Anagnost}\"" "$M"
           # The secret shelf's fingerprint, face or PIN prompt.
           grep -q "USE_BIOMETRIC" "$M"
           # Look up and Translate: those apps are invisible without it.
@@ -354,7 +352,7 @@ jobs:
           test -f android/app/proguard-rules.pro
           test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           grep -E "minSdk|targetSdk" android/app/build.gradle.kts
-          grep -qF "applicationId = \"${TV_APP_ID:-app.tomevoice}\"" android/app/build.gradle.kts
+          grep -qF "applicationId = \"${TV_APP_ID:-app.tomevoice.followup}\"" android/app/build.gradle.kts
 
       # Every package exactly as app/pubspec.lock pins it, each checked
       # against its hash; flutter_qjs (a git package) at its locked commit.
@@ -452,8 +450,8 @@ jobs:
             # Not verified, or a format this did not expect: show what it said.
             if [ -z "$cert" ]; then printf '%s\n' "$signed"; fi
             echo "$name: $id, $size bytes, $pqc entries under org/bouncycastle/pqc/, signer certificate SHA-256 ${cert:-unknown}"
-            if [ "$id" != "${TV_APP_ID:-app.tomevoice}" ]; then
-              echo "::error::$name is $id, not ${TV_APP_ID:-app.tomevoice}"
+            if [ "$id" != "${TV_APP_ID:-app.tomevoice.followup}" ]; then
+              echo "::error::$name is $id, not ${TV_APP_ID:-app.tomevoice.followup}"
               exit 1
             fi
             if [ "$pqc" != 0 ]; then

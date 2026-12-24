@@ -999,7 +999,7 @@ Future<bool> tellOfDictation(BuildContext context, {String into = 'into your jou
     context,
     title: 'Speak instead of typing',
     body: "Your phone's own speech service (on most phones, Google's) turns what you say into words. "
-        'It may send your voice to that service to do it. TomeVoice keeps no recording: only the words '
+        'It may send your voice to that service to do it. Anagnost keeps no recording: only the words '
         'come back, $into.',
     action: 'Speak',
   );

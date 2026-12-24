@@ -725,7 +725,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     if (!mounted) return;
     showSnack(
       context,
-      'Moving from another phone or an older TomeVoice? Restore your backup.',
+      'Moving from another phone, or from Anagnost? Restore your backup.',
       long: true,
       actionLabel: 'Restore',
       onAction: () => runRestore(context, store),
@@ -904,8 +904,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('TomeVoice', style: Skin.heading(context, size: 26)),
-                          Text('Any book, read aloud.',
+                          Text('Anagnost', style: Skin.heading(context, size: 26)),
+                          Text('Articles and books, read aloud.',
                               style: Skin.title(context, size: 14, italic: true, weight: FontWeight.w400,
                                   color: Skin.inkSoftOn(context))),
                         ],

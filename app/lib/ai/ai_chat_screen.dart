@@ -194,7 +194,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           child: EmptyState(
                             icon: Icons.forum_outlined,
                             title: 'Talk about your books',
-                            body: 'TomeVoice talks to the AI with a key of your own, straight from this phone. Add '
+                            body: 'Anagnost talks to the AI with a key of your own, straight from this phone. Add '
                                 "one in AI settings, then build a book's memory, and ask anything about it here.",
                             action: FilledButton.icon(
                               onPressed: () => unawaited(_push(const AiScreen())),

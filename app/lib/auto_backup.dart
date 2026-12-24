@@ -32,7 +32,7 @@ enum BackupEvery {
 
 /// Automatic backups are named apart from the ones saved by hand, which
 /// are never deleted to make room.
-const autoBackupPrefix = 'TomeVoice-auto-backup-';
+const autoBackupPrefix = 'Anagnost-auto-backup-';
 
 /// How many automatic backups are kept in the folder.
 const autoBackupsKept = 5;
@@ -246,7 +246,7 @@ class AutoBackup {
       return true;
     } on PlatformException catch (e) {
       problem.value = e.code == 'FOLDER'
-          ? 'TomeVoice can no longer write to ${folder.name}. Choose the folder again.'
+          ? 'Anagnost can no longer write to ${folder.name}. Choose the folder again.'
           : 'The last backup failed: ${e.message ?? e.code}';
       return false;
     } on Object catch (e) {

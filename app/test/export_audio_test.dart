@@ -111,7 +111,7 @@ void main() {
       expect(aacRate(23000), 24000);
       expect(aacRate(96000), 48000);
       expect(safeFileName('Emma: Volume / One?'), 'Emma Volume One');
-      expect(safeFileName('...'), 'TomeVoice');
+      expect(safeFileName('...'), 'Anagnost');
       expect(durationLabel(const Duration(minutes: 125)), '2 h 5 min');
       expect(durationLabel(const Duration(seconds: 20)), 'under a minute');
       expect(aboutDuration(const Duration(seconds: 20)), 'under a minute');
@@ -699,7 +699,7 @@ void main() {
       PlaybackScheduler.beforePlay = null;
     });
 
-    test("stopped by Android's limit with no window, it waits, and goes on as TomeVoice is opened", () async {
+    test("stopped by Android's limit with no window, it waits, and goes on as Anagnost is opened", () async {
       platform();
       final v = _Voices('t')..gateAt = 1;
       final job = AudioExport.start(plan: ExportPlan.book(layout), voice: _recipe(v, layout, dialogue: null), bookTitle: 'Save');

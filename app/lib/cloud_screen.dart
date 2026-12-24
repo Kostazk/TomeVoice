@@ -174,7 +174,7 @@ class _CloudVoicesScreenState extends State<CloudVoicesScreen> {
                   children: [
                     Text(
                       'Read in OpenAI, Google or Microsoft voices on your own key, paid by your account with them: '
-                      'a tenth of ElevenLabs\' price or less. TomeVoice has no account of its own: the sentences '
+                      'a tenth of ElevenLabs\' price or less. Anagnost has no account of its own: the sentences '
                       'being read go from your phone straight to the service, and nowhere else. Each is made once '
                       'and kept on the phone, so hearing it again, at any speed, costs nothing more.',
                       style: soft,

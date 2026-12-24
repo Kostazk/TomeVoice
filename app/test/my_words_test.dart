@@ -180,7 +180,7 @@ void main() {
       expect(ds.all.map((d) => d.name), ['English', 'My words']);
       expect(read(Dictionaries.listFile)['myWords'], {'at': 1, 'on': true});
       expect((read(Dictionaries.listFile)['dictionaries'] as List).map((d) => (d as Map)['id']), ['english'],
-          reason: 'the list of StarDict ones stays as an older TomeVoice reads it');
+          reason: 'the list of StarDict ones stays as an older Anagnost reads it');
       hits = await ds.lookUp('run');
       expect(hits.map((h) => h.dictionary), ['English', 'My words']);
 

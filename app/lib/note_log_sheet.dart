@@ -63,10 +63,10 @@ class _NoteLogSheetState extends State<NoteLogSheet> {
       if (dir == null) throw const FileSystemException('there is nowhere to put the file');
       final now = DateTime.now();
       String two(int n) => n.toString().padLeft(2, '0');
-      final file = File('$dir/TomeVoice ${widget.title.toLowerCase()} '
+      final file = File('$dir/Anagnost ${widget.title.toLowerCase()} '
           '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}${two(now.minute)}.txt');
       await file.writeAsString(widget.text(_log.events, header: header), flush: true);
-      await svc.shareFile(file.path, mime: 'text/plain', text: 'TomeVoice ${widget.title.toLowerCase()}');
+      await svc.shareFile(file.path, mime: 'text/plain', text: 'Anagnost ${widget.title.toLowerCase()}');
     } on Object catch (e) {
       if (mounted) showSnack(context, 'The log could not be shared: $e', long: true);
     } finally {

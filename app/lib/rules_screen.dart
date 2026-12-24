@@ -670,7 +670,7 @@ class _RulesScreenState extends State<RulesScreen> {
       await _svc.shareFile(
         file.path,
         mime: 'application/json',
-        text: '${list.name}: ${_n(list.size, 'word', 'words')} said right, for TomeVoice',
+        text: '${list.name}: ${_n(list.size, 'word', 'words')} said right, for Anagnost',
       );
     } on Object catch (e) {
       if (mounted) showSnack(context, 'The list could not be shared: ${_why(e)}', long: true);
@@ -707,7 +707,7 @@ class _RulesScreenState extends State<RulesScreen> {
       showSnack(
         context,
         '${files.length == 1 ? '“${files.single.name}” has no pronunciations in it' : 'Those files have no pronunciations in them'}. '
-        'TomeVoice takes a list shared from TomeVoice, or lines such as Zorian = Zor-ee-an.',
+        'Anagnost takes a list shared from Anagnost or TomeVoice, or lines such as Zorian = Zor-ee-an.',
         long: true,
       );
       return;
@@ -1027,7 +1027,7 @@ class _ShareSheetState extends State<_ShareSheet> {
             children: [
               SheetHeader(
                 'Share pronunciations',
-                subtitle: 'A small file, for TomeVoice on another phone',
+                subtitle: 'A small file, for Anagnost on another phone',
                 trailing: Icon(Icons.ios_share_rounded, color: Skin.accentInkOf(context)),
               ),
               Padding(

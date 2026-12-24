@@ -427,11 +427,11 @@ bool isDjvu(Uint8List bytes) {
 }
 
 const _noText = UnsupportedDocumentException(
-  'This DjVu has no text to read aloud: its pages are pictures only. TomeVoice reads text, not images.',
+  'This DjVu has no text to read aloud: its pages are pictures only. Anagnost reads text, not images.',
 );
 
 const _indirect = UnsupportedDocumentException(
-  'This DjVu is kept as one file per page (an "indirect" DjVu), and TomeVoice opens one file at a time. '
+  'This DjVu is kept as one file per page (an "indirect" DjVu), and Anagnost opens one file at a time. '
   'Bundle it into a single .djvu file (DjVuLibre\'s djvmcvt does this) and import that.',
 );
 

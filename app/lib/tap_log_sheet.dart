@@ -28,7 +28,7 @@ Future<void> showTapLog(BuildContext context) {
 Future<List<String>> tapLogHeader({required Size screen, required bool phoneStill}) async {
   final lines = await voiceLogHeader();
   final animations = !(ListeningPrefs.loaded?.animations ?? true)
-      ? 'off in TomeVoice'
+      ? 'off in Anagnost'
       : (phoneStill ? 'removed by the phone' : 'on');
   return [
     ...lines,
@@ -47,7 +47,7 @@ class TapLogSheet extends StatelessWidget {
   Widget build(BuildContext context) => NoteLogSheet(
         log: TapLog.instance,
         title: 'Tap log',
-        intro: 'For buttons that need tapping again and again. While it is on, TomeVoice notes where your '
+        intro: 'For buttons that need tapping again and again. While it is on, Anagnost notes where your '
             'finger comes down, how long it stays, which of its buttons was under it and whether that '
             "answered, and the moments the screen stuck. Never a book's words or what you type. Use the "
             'app as you normally do, then share the file with whoever is helping.',

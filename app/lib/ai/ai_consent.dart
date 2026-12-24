@@ -32,8 +32,8 @@ Future<bool> ensureAiConsent(BuildContext context, {AiRing? ring}) async {
 }
 
 /// The words of [ensureAiConsent].
-const aiConsentText = 'With your own key, TomeVoice sends text straight from this phone to the AI provider you '
-    'choose. There is no TomeVoice server, and nothing reaches the developer.\n\n'
+const aiConsentText = 'With your own key, Anagnost sends text straight from this phone to the AI provider you '
+    'choose. There is no Anagnost server, and nothing reaches the developer.\n\n'
     "To build a book's memory: the book's text, chapter by chapter.\n"
     'To answer a question: the passage you are at, the notes and parts of the book that bear on it, and journal '
     'entries that bear on it (you can turn that off).\n'

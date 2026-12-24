@@ -798,7 +798,7 @@ class AudiobookSession {
     unawaited(_svc.session(
       active: true,
       owner: this,
-      title: secret ? 'TomeVoice' : title,
+      title: secret ? 'Anagnost' : title,
       subtitle: secret ? '' : chapterNow.title,
       playing: playing,
       cover: secret ? null : _entry.shownCover,

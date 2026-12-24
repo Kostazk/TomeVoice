@@ -3,8 +3,8 @@
 
     python tools/brand/make_theme_icons.py      # from the repo root
 
-The mark is the logo's (make_logo.py): a page, its lines and sound bars in
-one colour, the spine in the accent, on a ground. Here it is cut into two
+The mark is the logo's (make_logo.py): the letter in one colour, the voice in
+it in the accent, on a ground. Here it is cut into two
 white layers, drawn once (drawable-xxxhdpi/ic_launcher_page.png and
 ic_launcher_spine.png, a few KB each), and every theme's icon is those two
 layers tinted in XML on a colour of its own, so forty icons weigh a few KB

@@ -124,7 +124,7 @@ Future<bool> removeBook(BuildContext context, LibraryStore store, LibraryEntry e
   ];
   final stays = secret ? '' : ' Your journal and the quotes you saved from it stay.';
   final source = entry.isWeb ? ' You can add it again from the site.' : ' The original file on your phone is not touched.';
-  final body = '"${entry.title}" is deleted from TomeVoice, with ${_listed(gone)}.$stays$source';
+  final body = '"${entry.title}" is deleted from Anagnost, with ${_listed(gone)}.$stays$source';
   final choice = await showDialog<bool>(
     context: context,
     animationStyle: sheetMotion(context),
@@ -266,7 +266,7 @@ class _RenameDialogState extends State<_RenameDialog> {
         children: [
           Text(
             own == null
-                ? 'The name it goes by in TomeVoice. Its file stays as it is.'
+                ? 'The name it goes by in Anagnost. Its file stays as it is.'
                 : 'Its own title is “$own”. Its file stays as it is.',
             style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45),
           ),

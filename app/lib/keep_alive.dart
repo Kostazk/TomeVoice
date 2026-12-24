@@ -129,7 +129,7 @@ String pickedUpLine(Iterable<KeepAliveKind> kinds) {
 String heldLine(Iterable<KeepAliveKind> kinds) {
   final k = {...kinds}.toList();
   final many = k.length > 1 || k.single.plural;
-  return '${_and([k.first.paused, for (final x in k.skip(1)) _lower(x.paused)])} paused while TomeVoice was away: '
+  return '${_and([k.first.paused, for (final x in k.skip(1)) _lower(x.paused)])} paused while Anagnost was away: '
       'Android allows six hours a day. ${many ? 'They go' : 'It goes'} on now.';
 }
 

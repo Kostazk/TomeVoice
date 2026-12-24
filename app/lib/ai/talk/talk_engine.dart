@@ -294,7 +294,7 @@ class TalkEngine {
   static final _noTools = <String>{};
 
   String _system(int? line) => [
-        'You are the reading companion in TomeVoice, talking with a reader about the book "$bookTitle". '
+        'You are the reading companion in Anagnost, talking with a reader about the book "$bookTitle". '
             'Be warm, direct and specific, like a friend who has read it closely.',
         ownKnowledge
             ? 'Use the material given first. You may add what you know of this book from elsewhere, '

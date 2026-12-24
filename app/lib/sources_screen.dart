@@ -266,10 +266,10 @@ class _SourcesScreenState extends State<SourcesScreen> {
                           padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.m),
                           child: Text(
                             playBuild
-                                ? 'No source lists: TomeVoice comes with none. Add the address of a list you '
+                                ? 'No source lists: Anagnost comes with none. Add the address of a list you '
                                     "trust, in LNReader's plugin format, to find web novels. The sites and what "
                                     'they publish belong to their owners.'
-                                : 'No source lists. Add the address of one to find web novels: TomeVoice reads '
+                                : 'No source lists. Add the address of one to find web novels: Anagnost reads '
                                     "lists in LNReader's format, so any LNReader plugin repository works. The "
                                     'sites belong to their owners; add only lists you trust.',
                             style: Skin.ui(size: 14.5, weight: FontWeight.w400, color: Skin.inkSoftOn(context))

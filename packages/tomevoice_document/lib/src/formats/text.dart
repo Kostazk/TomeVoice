@@ -87,7 +87,7 @@ class TextChapters {
       case TextChapterKind.lines:
         if (pattern.trim().isEmpty) return 'Say what a chapter’s first line starts with.';
         if (regex && _compile(pattern) == null) {
-          return 'TomeVoice can’t read this pattern. Check its brackets and backslashes.';
+          return 'Anagnost can’t read this pattern. Check its brackets and backslashes.';
         }
         return null;
     }

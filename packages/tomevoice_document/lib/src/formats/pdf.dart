@@ -261,7 +261,7 @@ Book bookFromPdfText({
 }) {
   const scanned = UnsupportedDocumentException(
     'This PDF has no selectable text — it looks like scanned page images. '
-    'TomeVoice can only read PDFs that contain real text.',
+    'Anagnost can only read PDFs that contain real text.',
   );
   final textChars = pages.fold<int>(0, (n, p) => n + p.trim().length);
   if (pages.isEmpty || textChars == 0) throw scanned;

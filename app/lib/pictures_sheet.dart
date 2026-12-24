@@ -39,9 +39,9 @@ Future<PicturesBook?> askPicturesBook(
 
 /// What the sheet says of the book under its name.
 String picturesNote(int pages) => pages == 1
-    ? 'The picture becomes a page. Then TomeVoice can read its words with OCR, to listen to.'
+    ? 'The picture becomes a page. Then Anagnost can read its words with OCR, to listen to.'
     : 'The $pages pictures become its pages, in this order: drag one to move it. '
-        'Then TomeVoice can read their words with OCR, to listen to.';
+        'Then Anagnost can read their words with OCR, to listen to.';
 
 class PicturesSheet extends StatefulWidget {
   const PicturesSheet({super.key, required this.pictures, this.takeAnother});

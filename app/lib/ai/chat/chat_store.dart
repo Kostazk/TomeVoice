@@ -319,7 +319,7 @@ class ChatStore {
               // not left waiting for ever.
               for (final m in c.messages) {
                 if (!m.mine && m.text.trim().isEmpty && m.error == null && !m.held) {
-                  m.error = 'Not finished: TomeVoice was closed while it answered. Ask again.';
+                  m.error = 'Not finished: Anagnost was closed while it answered. Ask again.';
                 }
               }
               _chats[c.id] = c;

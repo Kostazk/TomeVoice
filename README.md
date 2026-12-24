@@ -1,6 +1,25 @@
 <p align="center">
-  <img src="app/assets/brand/icon.png" width="128" alt="TomeVoice logo: a page of text turning into a voice waveform">
+  <img src="app/assets/brand/icon.png" width="128" alt="Anagnost logo: a capital A with a voice where its crossbar would be">
 </p>
+
+<h1 align="center">Anagnost</h1>
+
+<p align="center"><b>Keep the articles you want to read, and have them read aloud.</b><br>
+For Android, on the phone, with no account.</p>
+
+An *anagnostes* read aloud to others in an ancient Greek or Roman house. Anagnost saves articles
+from links, pasted pages, X threads and Instapaper, summarises and tags them on the phone, reads
+them aloud in natural voices, in Greek too, and keeps the best in an anthology. It opens books and
+documents as well.
+
+**Made from [TomeVoice](https://github.com/Sayandeep1013/TomeVoice)**, by Sayandeep and its
+contributors, and changed since December 2026: what is different is under Unreleased in the
+[changelog](CHANGELOG.md). Anagnost is an app of its own, not a release of TomeVoice; please do not
+report its problems there. Both are free software under the [GPL-3.0](LICENSE).
+
+What follows is TomeVoice's own README. Its downloads are TomeVoice's.
+
+---
 
 <h1 align="center">TomeVoice</h1>
 

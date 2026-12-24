@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Draw the TomeVoice logo and write every size the project uses.
+"""Draw the Anagnost logo and write every size the project uses.
 
-The mark: a page of text on the left becomes a voice waveform on the right,
-joined by an amber spine. Text turning into speech is the whole product.
-Flat, two colours plus one accent, so it holds up at 48 px on a launcher.
+The mark: a capital A, the same letter in Latin and in Greek, cut thick and
+thin as the app's titles are, with a voice where its crossbar would be. Black
+on terracotta, as a Greek vase is painted. Flat, two colours plus one accent,
+so it holds up at 48 px on a launcher.
 
     python tools/brand/make_logo.py          # from the repo root
 
@@ -14,7 +15,6 @@ square and round launcher icons. Needs Pillow.
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -22,23 +22,24 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 RES = ROOT / "app/android_overlay/app/src/main/res"
 
-INK = (20, 30, 25, 255)        # deep forest ink: the app's night ground
-CREAM = (242, 234, 218, 255)   # Skin.nightInk
-AMBER = (224, 123, 57, 255)    # Skin.amber
+CLAY = (196, 98, 58, 255)      # the vase
+BLACK = (27, 20, 16, 255)      # the figure on it
+CREAM = (250, 236, 212, 255)   # the voice
 CLEAR = (0, 0, 0, 0)
 
 SS = 4  # supersampling factor
 
 
 def _mark(size: int, scale: float, page: tuple, spine: tuple) -> Image.Image:
-    """The mark on a transparent square of [size] px. [scale] is the mark's
-    size relative to the 1024 design grid it was drawn on."""
+    """The mark on a transparent square of [size] px: the letter in [page],
+    the voice in [spine]. [scale] is the mark's size relative to the 1024
+    design grid it was drawn on."""
     n = size * SS
     im = Image.new("RGBA", (n, n), CLEAR)
     d = ImageDraw.Draw(im)
-    k = n / 1024 * scale
+    k = n / 1024 * scale * 0.92
     # Design-grid centre of the mark, moved to the canvas centre.
-    cx, cy = 516, 534
+    cx, cy = 526, 513
 
     def p(x, y):
         return ((x - cx) * k + n / 2, (y - cy) * k + n / 2)
@@ -48,33 +49,25 @@ def _mark(size: int, scale: float, page: tuple, spine: tuple) -> Image.Image:
         r = min(b[0] - a[0], b[1] - a[1]) / 2
         d.rounded_rectangle([a[0], a[1], b[0], b[1]], radius=r, fill=fill)
 
-    # Left: the page, its top and bottom edges gently curved like an open book.
-    pts = []
-    steps = 60
-    for i in range(steps + 1):
-        t = i / steps
-        pts.append(p(496 + (214 - 496) * t, 352 + (300 - 352) * t - 26 * math.sin(math.pi * t)))
-    for i in range(steps + 1):
-        t = 1 - i / steps
-        pts.append(p(496 + (214 - 496) * t, 742 + (702 - 742) * t - 16 * math.sin(math.pi * t)))
-    d.polygon(pts, fill=page)
+    # The letter: a thin stroke, a thick one, and their feet.
+    for shape in LETTER:
+        d.polygon([p(x, y) for x, y in shape], fill=page)
+    for x0, x1 in FEET:
+        pill(x0, 750, x1, 794, page)
 
-    # Lines of text, cut out of the page.
-    for i, y in enumerate((404, 464, 524, 584, 644)):
-        pill(268, y, 452 if i != 4 else 362, y + 24, CLEAR)
-
-    # Right: the same page as sound. Bars sit inside the page outline, their
-    # heights following a spoken phrase.
-    for x, e in zip((570, 632, 694, 756, 812), (0.94, 0.6, 0.84, 0.46, 0.66)):
-        t = (x - 528) / (812 - 528)
-        top = 352 + (300 - 352) * t - 26 * math.sin(math.pi * t)
-        bot = 742 + (702 - 742) * t - 16 * math.sin(math.pi * t)
-        mid, half = (top + bot) / 2, (bot - top) / 2 * e
-        pill(x - 21, mid - half, x + 21, mid + half, page)
-
-    # The spine: where text becomes voice.
-    pill(497, 316, 527, 772, spine)
+    # The voice, inside it.
+    for x, h in VOICE:
+        pill(x - 22, 636 - h / 2, x + 22, 636 + h / 2, spine)
     return im.resize((size, size), Image.LANCZOS)
+
+
+# The mark on its grid. lib/brand.dart draws the same one, at half the size.
+LETTER = (
+    ((474, 252), (505, 320), (302, 772), (252, 772)),
+    ((446, 232), (570, 232), (824, 772), (694, 772)),
+)
+FEET = ((180, 374), (630, 872))
+VOICE = ((424, 104), (490, 206), (556, 132))
 
 
 def _squircle(size: int, radius: float, color) -> Image.Image:
@@ -92,9 +85,9 @@ def _circle(size: int, color) -> Image.Image:
 
 
 def icon(size: int, *, round_: bool = False, scale: float = 1.08) -> Image.Image:
-    """The full icon: mark on the ink tile."""
-    tile = _circle(size, INK) if round_ else _squircle(size, 0.225, INK)
-    tile.alpha_composite(_mark(size, scale, CREAM, AMBER))
+    """The full icon: mark on the clay tile."""
+    tile = _circle(size, CLAY) if round_ else _squircle(size, 0.225, CLAY)
+    tile.alpha_composite(_mark(size, scale, BLACK, CREAM))
     return tile
 
 
@@ -109,7 +102,7 @@ def main() -> None:
     for folder, px in (("drawable", 324), ("drawable-xxxhdpi", 432)):
         out = RES / folder
         out.mkdir(parents=True, exist_ok=True)
-        _mark(px, 0.74, CREAM, AMBER).save(out / "ic_launcher_foreground.png")
+        _mark(px, 0.74, BLACK, CREAM).save(out / "ic_launcher_foreground.png")
         # Themed icons (Android 13+) tint this single-colour layer.
         _mark(px, 0.74, (255, 255, 255, 255), (255, 255, 255, 255)).save(
             out / "ic_launcher_monochrome.png"
@@ -121,7 +114,7 @@ def main() -> None:
         icon(px).save(out / "ic_launcher.png")
         icon(px, round_=True, scale=0.90).save(out / "ic_launcher_round.png")
 
-    hexcol = "#{:02X}{:02X}{:02X}".format(*INK[:3])
+    hexcol = "#{:02X}{:02X}{:02X}".format(*CLAY[:3])
     (RES / "values/ic_launcher_colors.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
         f'    <color name="ic_launcher_background">{hexcol}</color>\n</resources>\n',

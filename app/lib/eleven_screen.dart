@@ -155,7 +155,7 @@ class _ElevenLabsScreenState extends State<ElevenLabsScreen> {
                   children: [
                     Text(
                       'Read in the voices of your own ElevenLabs account, paid from its credits. '
-                      'TomeVoice has no account of its own: the sentences being read go from your phone '
+                      'Anagnost has no account of its own: the sentences being read go from your phone '
                       'straight to ElevenLabs, with your key, and nowhere else. Each sentence is made once '
                       'and kept on the phone, so hearing it again, at any speed, costs nothing more.',
                       style: soft,

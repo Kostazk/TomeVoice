@@ -188,7 +188,7 @@ OpdsFeed parseOpdsFeed(String text, Uri url) {
   try {
     doc = XmlDocument.parse(text.startsWith(_bom) ? text.substring(1) : text);
   } on XmlException {
-    throw const OpdsFormatException('This catalogue sent something TomeVoice cannot read.');
+    throw const OpdsFormatException('This catalogue sent something Anagnost cannot read.');
   }
   final root = doc.rootElement;
   if (root.name.local != 'feed') {
@@ -365,7 +365,7 @@ class OpdsClient {
   OpdsClient(this.root, {this.user, this.password, this.fallback}) {
     _http
       ..connectionTimeout = const Duration(seconds: 20)
-      ..userAgent = 'TomeVoice (OPDS reader; Android)'
+      ..userAgent = 'Anagnost (OPDS reader; Android)'
       ..authenticate = _signIn;
   }
 

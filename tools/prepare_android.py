@@ -32,9 +32,10 @@ copied in. The generated project cannot know about any of this:
 
 7. The launcher label, which `flutter create` sets to the project name.
 
-8. **The app's identity:** applicationId app.tomevoice, labelled "TomeVoice".
+8. **The app's identity:** applicationId app.tomevoice.followup, labelled
+   "Anagnost": an app of its own beside TomeVoice, which it is made from.
    TV_APP_ID and TV_APP_LABEL, when set, name a separate test app instead (CI
-   builds app.tomevoice.test, "TomeVoice Test", with variant=test): it installs
+   builds app.tomevoice.test, "Anagnost Test", with variant=play-test): it installs
    beside the real one with a library of its own, so a risky build never
    touches the reader's books.
 
@@ -91,12 +92,12 @@ import sys
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-# The id Android knows the app by, and its name on the launcher. The id was
-# changed once, in 0.6, from the template's app.tomevoice.tomevoice_spike; it
-# must never change again, or every install becomes a different app with an
-# empty library. TV_APP_ID / TV_APP_LABEL replace both only for the test app.
-APPLICATION_ID = "app.tomevoice"
-APP_LABEL = "TomeVoice"
+# The id Android knows the app by, and its name on the launcher. The id is
+# from when Anagnost was TomeVoice Follow-up. Nobody sees it, and it must never
+# change, or every install becomes a different app with an empty library.
+# TV_APP_ID / TV_APP_LABEL replace both only for the test app.
+APPLICATION_ID = "app.tomevoice.followup"
+APP_LABEL = "Anagnost"
 
 MIN_SDK = 26
 TARGET_SDK = 36

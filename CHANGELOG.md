@@ -5,6 +5,12 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 ## Unreleased
 
+- **Anagnost.** The app has a name and an icon of its own: it has grown into a place for articles,
+  and is no longer a version of TomeVoice, which it is made from. It installs over TomeVoice
+  Follow-up with the library as it was. Backups, synced places and shared pronunciations still go
+  either way between the two. New versions are looked for among its own releases, and a problem
+  report is shared from the phone, not opened on TomeVoice's page.
+
 - **A library by where you are.** It opens on what you have started, with To read and Finished
   either side, instead of shelves you sort things onto. Pull what is finished down a little and its
   tags are topics above it: tap one to see only that, with Books as one of them when there are any.

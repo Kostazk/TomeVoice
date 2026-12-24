@@ -275,7 +275,7 @@ void main() {
       expect(out.patterns, [said(_chapter, r'Chapter $1'), said('~+', '')]);
       expect(out.size, 3);
       final file = out.encode();
-      expect((jsonDecode(file) as Map)['words'], hasLength(1), reason: 'a TomeVoice from before them reads only the word');
+      expect((jsonDecode(file) as Map)['words'], hasLength(1), reason: 'an Anagnost from before them reads only the word');
       final back = PronunciationList.decode(file)!;
       expect(back.words, out.words);
       expect(back.patterns, out.patterns);

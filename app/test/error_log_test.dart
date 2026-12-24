@@ -200,8 +200,8 @@ void main() {
 
     test('says the app, Android and the phone, and the errors newest first', () {
       final r = problemReport(version: '1.3.0', device: device, errors: [error(1), error(2, from: 'android')]);
-      expect(r.title, 'Problem in TomeVoice 1.3.0');
-      expect(r.body, contains('- TomeVoice 1.3.0\n- Android 14 (API 34)\n- Nothing A059'));
+      expect(r.title, 'Problem in Anagnost 1.3.0');
+      expect(r.body, contains('- Anagnost 1.3.0\n- Android 14 (API 34)\n- Nothing A059'));
       expect(r.body, contains('2026-10-30 14:02 UTC · 1.3.0 · Android\nBad state: error 2'));
       expect(r.body.indexOf('error 2'), lessThan(r.body.indexOf('error 1')));
       // Eight lines of each stack, no more.
@@ -238,7 +238,7 @@ void main() {
       expect(none.body, contains('None from this version.'));
       expect(none.body, isNot(contains('Null check')));
       expect(none.body,
-          contains('One error from TomeVoice 1.4.1 is kept on the phone, left out here: fixed since, or not met again in 1.5.0.'));
+          contains('One error from Anagnost 1.4.1 is kept on the phone, left out here: fixed since, or not met again in 1.5.0.'));
 
       final mixed = problemReport(
         version: '1.3.0',
@@ -264,7 +264,9 @@ void main() {
       expect(deviceName((android: '14', sdk: 34, maker: 'Xiaomi', model: 'Xiaomi 13')), 'Xiaomi 13');
     });
 
-    testWidgets('About shows the report word for word, and only opens it in the browser', (tester) async {
+    testWidgets('About shows the report word for word, and only shares it', (tester) async {
+      final dir = Directory.systemTemp.createTempSync('tv_report');
+      addTearDown(() => dir.deleteSync(recursive: true));
       final calls = <MethodCall>[];
       final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(_channel, (call) async {
@@ -272,7 +274,7 @@ void main() {
         return switch (call.method) {
           'appVersion' => '1.3.0',
           'deviceInfo' => {'android': '14', 'sdk': 34, 'maker': 'Nothing', 'model': 'A059'},
-          'openUrl' => true,
+          'shareDir' => dir.path,
           _ => null,
         };
       });
@@ -298,12 +300,13 @@ void main() {
       expect(shown, '${report.title}\n\n${report.body}');
       expect(shown, contains('Bad state: the last one'));
       // Nothing has gone anywhere yet.
-      expect(calls.where((c) => c.method == 'openUrl'), isEmpty);
+      expect(calls.where((c) => c.method == 'openUrl' || c.method == 'shareFile'), isEmpty);
 
-      await tester.tap(find.text('Open GitHub'));
+      await tester.tap(find.text('Share'));
       await tester.pumpAndSettle();
-      final opened = calls.singleWhere((c) => c.method == 'openUrl');
-      expect((opened.arguments as Map)['url'], issueLink(report).toString());
+      final shared = calls.singleWhere((c) => c.method == 'shareFile').arguments as Map;
+      expect(File(shared['path'] as String).readAsStringSync(), shown);
+      expect(calls.where((c) => c.method == 'openUrl'), isEmpty);
       expect(find.byType(SelectableText), findsNothing);
     });
   });

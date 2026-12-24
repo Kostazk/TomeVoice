@@ -591,7 +591,7 @@ class _ProgressSheetState extends State<_ProgressSheet> {
                       if (s.waiting) ...[
                         const SizedBox(height: Gap.s),
                         Text(
-                          'Android paused it after six hours in the background. It goes on while TomeVoice is open.',
+                          'Android paused it after six hours in the background. It goes on while Anagnost is open.',
                           style: faint,
                         ),
                       ],

@@ -110,7 +110,7 @@ object ComicArchive {
                         continue
                     }
                     if (ArchiveEntry.isDataEncrypted(entry)) {
-                        throw ComicArchiveException("This comic is locked with a password. TomeVoice cannot open it.")
+                        throw ComicArchiveException("This comic is locked with a password. Anagnost cannot open it.")
                     }
                     if (ArchiveEntry.sizeIsSet(entry) && ArchiveEntry.size(entry) > MAX_ENTRY) {
                         Archive.readDataSkip(archive)
@@ -161,7 +161,7 @@ object ComicArchive {
         val m = (e.message ?: "").lowercase()
         return when {
             "passphrase" in m || "encrypt" in m || "password" in m ->
-                "This comic is locked with a password. TomeVoice cannot open it."
+                "This comic is locked with a password. Anagnost cannot open it."
             "multivolume" in m || "multi-volume" in m || "volume" in m ->
                 "This comic is one part of several (a multi-part RAR). Join the parts into one file first."
             else -> "This comic's archive could not be read: it may be damaged (${e.message ?: "unknown error"})."

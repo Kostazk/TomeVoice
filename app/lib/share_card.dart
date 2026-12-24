@@ -65,7 +65,7 @@ class QuoteCard extends StatelessWidget {
               Row(
                 children: [
                   const Spacer(),
-                  Text('TOMEVOICE', style: Skin.meta(context, color: Colors.white.withValues(alpha: 0.55), size: 9)),
+                  Text('ANAGNOST', style: Skin.meta(context, color: Colors.white.withValues(alpha: 0.55), size: 9)),
                 ],
               ),
               const Spacer(),

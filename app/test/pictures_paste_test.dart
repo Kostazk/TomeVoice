@@ -107,7 +107,7 @@ void main() {
 
       // Anything else is neither, and said so.
       expect(untypedKind('data.bin', noise), Untyped.neither);
-      expect(neitherBookNorPicture, 'TomeVoice opens books and pictures of pages, and this is neither.');
+      expect(neitherBookNorPicture, 'Anagnost opens books and pictures of pages, and this is neither.');
 
       // Typed as the picture it is, so it joins the pictures of pages.
       final typed = typedAsPicture(_f('IMG_0412', 'application/octet-stream'), heif('heic'));

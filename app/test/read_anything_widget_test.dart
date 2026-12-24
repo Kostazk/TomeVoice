@@ -618,13 +618,13 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('words shared while TomeVoice runs arrive as an opened file does, once', (tester) async {
+  testWidgets('words shared while Anagnost runs arrive as an opened file does, once', (tester) async {
     phone(tester);
     await tester.pumpWidget(const SpikeApp());
     await settle(tester, emptyShelf);
     const share = {
       'id': 'share-1',
-      'text': 'Shared from a notes app\n\nA few sentences somebody chose and shared to TomeVoice to hear them read.',
+      'text': 'Shared from a notes app\n\nA few sentences somebody chose and shared to Anagnost to hear them read.',
       'subject': '',
     };
     await _share(share);

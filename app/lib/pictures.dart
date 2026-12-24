@@ -50,7 +50,7 @@ enum Untyped {
 }
 
 /// What is said of a file that is neither a book nor a picture.
-const neitherBookNorPicture = 'TomeVoice opens books and pictures of pages, and this is neither.';
+const neitherBookNorPicture = 'Anagnost opens books and pictures of pages, and this is neither.';
 
 const _bookExtensions = {
   '.epub', '.pdf', '.djvu', '.djv', '.docx', '.doc', '.odt', '.rtf', '.mobi', '.azw', '.azw3', '.prc', '.pdb',

@@ -15,7 +15,7 @@ const legacyCharsets = {'GB18030', 'Big5', 'Shift_JIS', 'EUC-JP', 'EUC-KR', 'ISO
 /// Text in one of [legacyCharsets] arrived and nothing could decode it.
 class LegacyEncodingException extends ParseException {
   const LegacyEncodingException(this.charset)
-      : super('This text is in an older East Asian encoding ($charset) that TomeVoice cannot '
+      : super('This text is in an older East Asian encoding ($charset) that Anagnost cannot '
             'read yet. Save it as UTF-8 (for example from a text editor) and import that.');
 
   final String charset;

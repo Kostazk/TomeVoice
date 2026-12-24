@@ -378,7 +378,7 @@ class ExportQuotesButton extends StatelessWidget {
         onPressed: () async {
           final books = await quotesToExport(store, bookId: bookId, journal: journal);
           if (!context.mounted) return;
-          final name = bookId != null && books.length == 1 ? books.single.title : 'TomeVoice ${_today()}';
+          final name = bookId != null && books.length == 1 ? books.single.title : 'Anagnost ${_today()}';
           await exportQuotes(context, books, name: name, journal: journal, start: start);
         },
       );

@@ -109,7 +109,7 @@ void main() {
     phone(tester);
     await tester.pumpWidget(const MaterialApp(home: PremiumScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('TomeVoice Premium'), findsOneWidget);
+    expect(find.text('Anagnost Premium'), findsOneWidget);
     expect(find.text('You have Premium (preview: nothing is locked yet)'), findsOneWidget);
     final list = find.byType(Scrollable).first;
     for (final f in PremiumFeature.values) {

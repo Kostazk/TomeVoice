@@ -89,8 +89,8 @@ Future<void> exportAllMemories(BuildContext context) async {
   for (final b in books) {
     parts.add(await _pageOff(service.pathOf(b.id), b.title, b.authors.join(', '), _journalOf(b)));
   }
-  final file = File('${Directory.systemTemp.path}/TomeVoice memories.md');
-  await file.writeAsString('# TomeVoice: what the AI remembers\n\n${parts.join('\n---\n\n')}');
+  final file = File('${Directory.systemTemp.path}/Anagnost memories.md');
+  await file.writeAsString('# Anagnost: what the AI remembers\n\n${parts.join('\n---\n\n')}');
   if (!context.mounted) return;
   ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
   await const SpeechService().shareFile(file.path, mime: 'text/markdown');
@@ -174,7 +174,7 @@ class AiLogScreen extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
                     child: Text(
-                      'Each call TomeVoice made to an AI with your keys, kept on this phone alone (the last '
+                      'Each call Anagnost made to an AI with your keys, kept on this phone alone (the last '
                       '${AiRing.logKept}). What goes in each is said under AI > What is sent.',
                       style: Skin.label(context, size: 13.5),
                     ),

@@ -44,7 +44,7 @@ object KeepAlive {
     data class Notice(val title: String, val text: String, val done: Int, val total: Int, val paused: String)
 
     @Volatile
-    var notice = Notice("TomeVoice", "", 0, 0, "Work paused")
+    var notice = Notice("Anagnost", "", 0, 0, "Work paused")
         private set
 
     /** Dart has work going: the engine stays for it, the service shows it. */
@@ -65,7 +65,7 @@ object KeepAlive {
                         show(
                             app,
                             Notice(
-                                title = args["title"] as? String ?: "TomeVoice",
+                                title = args["title"] as? String ?: "Anagnost",
                                 text = args["text"] as? String ?: "",
                                 done = (args["done"] as? Number)?.toInt() ?: 0,
                                 total = (args["total"] as? Number)?.toInt() ?: 0,
@@ -195,7 +195,7 @@ class KeepAliveService : Service() {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(CHANNEL_ID, "Downloads and memories", NotificationManager.IMPORTANCE_LOW)
-                channel.description = "Chapters downloading, a memory being built or a voice downloading while TomeVoice is in the background."
+                channel.description = "Chapters downloading, a memory being built or a voice downloading while Anagnost is in the background."
                 channel.setShowBadge(false)
                 nm.createNotificationChannel(channel)
             }
@@ -303,7 +303,7 @@ class KeepAliveService : Service() {
         notice(
             this,
             KeepAlive.notice.paused,
-            "Android lets this work six hours a day in the background. Open TomeVoice to go on.",
+            "Android lets this work six hours a day in the background. Open Anagnost to go on.",
         )
         KeepAlive.send("timeout")
         finish()

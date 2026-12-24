@@ -784,7 +784,7 @@ class ReaderController {
     unawaited(_svc.session(
       active: true,
       owner: this,
-      title: secret ? 'TomeVoice' : _book.metadata.title,
+      title: secret ? 'Anagnost' : _book.metadata.title,
       subtitle: secret ? '' : layout.chapterTitle(chapter),
       playing: s != PlayState.paused,
       cover: secret ? null : cover,

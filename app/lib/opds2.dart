@@ -25,7 +25,7 @@ OpdsFeed parseOpds2Feed(String text, Uri url) {
   try {
     json = jsonDecode(text.startsWith(_bom) ? text.substring(1) : text);
   } on FormatException {
-    throw const OpdsFormatException('This catalogue sent something TomeVoice cannot read.');
+    throw const OpdsFormatException('This catalogue sent something Anagnost cannot read.');
   }
   if (json is! Map) throw const OpdsFormatException('That address is not an OPDS catalogue.');
   final metadata = json['metadata'];

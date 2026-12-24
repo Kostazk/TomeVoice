@@ -53,12 +53,12 @@ Book _parseMobi(Uint8List bytes, {required String id, String? filename}) {
   final encryption = h.getUint16(12);
   if (encryption != 0) {
     throw const EncryptedDocumentException(
-      'This Kindle book is DRM-protected. TomeVoice cannot open encrypted files.',
+      'This Kindle book is DRM-protected. Anagnost cannot open encrypted files.',
     );
   }
   if (compression != 1 && compression != 2) {
     throw const UnsupportedDocumentException(
-      'This Kindle book uses HUFF/CDIC compression, which TomeVoice cannot '
+      'This Kindle book uses HUFF/CDIC compression, which Anagnost cannot '
       'read yet. Convert it to EPUB (e.g. with Calibre) and import that.',
     );
   }

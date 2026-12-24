@@ -62,7 +62,7 @@ class ImportScreen extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xxl + MediaQuery.viewPaddingOf(context).bottom),
                   children: [
                     Text(
-                      'Shops sell most books locked (DRM) to their own apps, and TomeVoice never unlocks a book. '
+                      'Shops sell most books locked (DRM) to their own apps, and Anagnost never unlocks a book. '
                       'What can come out, and how, for each:',
                       style: soft,
                     ),

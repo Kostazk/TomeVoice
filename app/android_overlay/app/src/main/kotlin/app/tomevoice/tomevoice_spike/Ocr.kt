@@ -628,7 +628,7 @@ class OcrService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(CHANNEL_ID, "Reading scans", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "How far TomeVoice is through reading a scanned book's pages."
+            channel.description = "How far Anagnost is through reading a scanned book's pages."
             channel.setShowBadge(false)
             nm.createNotificationChannel(channel)
         }
@@ -690,7 +690,7 @@ class OcrService : Service() {
             val n = builder()
                 .setSmallIcon(R.drawable.ic_stat_tomevoice)
                 .setContentTitle("Finished reading “${job.title}”")
-                .setContentText("Open TomeVoice to listen to it.")
+                .setContentText("Open Anagnost to listen to it.")
                 .setContentIntent(openApp())
                 .setAutoCancel(true)
                 .build()

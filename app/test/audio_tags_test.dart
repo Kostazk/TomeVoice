@@ -47,7 +47,7 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   group('an MP3', () {
-    test('ID3v2.3 as TomeVoice writes it: tags, cover and CHAP chapters', () async {
+    test('ID3v2.3 as Anagnost writes it: tags, cover and CHAP chapters', () async {
       final tag = id3Tag(
         tags: AudioTags(title: 'Part One', artist: 'Jane Austen', album: 'Emma', cover: _jpeg),
         marks: const [
@@ -126,7 +126,7 @@ void main() {
   });
 
   group('an M4B', () {
-    test('iTunes items, cover and Nero chapters, as TomeVoice writes them', () async {
+    test('iTunes items, cover and Nero chapters, as Anagnost writes them', () async {
       final made = fakeMp4(moovFirst: false);
       final path = await _file(tmp, 'book.m4b', made.bytes);
       await writeChaptersAndTags(

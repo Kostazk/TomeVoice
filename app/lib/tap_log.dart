@@ -483,7 +483,7 @@ List<String> tapLogSummary(List<LogEvent> events) {
 /// summary, then every note, oldest first.
 String tapLogText(List<LogEvent> events, {required List<String> header}) {
   final b = StringBuffer()
-    ..writeln('TomeVoice tap log')
+    ..writeln('Anagnost tap log')
     ..writeln("It never holds a book's words or what you type: a tap is a place on the screen in dp, how long the "
         "finger stayed, and the name of the app's button under it.")
     ..writeln();

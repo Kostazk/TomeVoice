@@ -190,8 +190,8 @@ class _SyncScreenState extends State<SyncScreen> {
                       const SizedBox(height: Gap.l),
                       _card(context, 'Your own server (WebDAV)', [
                         Text(
-                          'A folder on Nextcloud, a NAS or any WebDAV server. TomeVoice keeps its files in a '
-                          'TomeVoice folder there.',
+                          'A folder on Nextcloud, a NAS or any WebDAV server. Anagnost keeps its files in '
+                          'a folder called TomeVoice there.',
                           style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context))
                               .copyWith(height: 1.45),
                         ),
@@ -291,7 +291,7 @@ class _SyncScreenState extends State<SyncScreen> {
                         builder: (context, s, _) => Text(
                           s.problem ??
                               (s.at == null
-                                  ? (BookSync.on ? 'Not synced yet since TomeVoice opened.' : 'Sync is off.')
+                                  ? (BookSync.on ? 'Not synced yet since Anagnost opened.' : 'Sync is off.')
                                   : 'Last synced at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(s.at!))}.'),
                           style: Skin.ui(
                             size: 13.5,

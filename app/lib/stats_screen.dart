@@ -470,7 +470,7 @@ Future<void> addWidget(BuildContext context, String kind) async {
   if (!ok && context.mounted) {
     showSnack(
       context,
-      'Press and hold an empty spot on your home screen, then Widgets → TomeVoice.',
+      'Press and hold an empty spot on your home screen, then Widgets → Anagnost.',
       long: true,
     );
   }

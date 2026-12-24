@@ -263,7 +263,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                           icon: Icons.travel_explore_rounded,
                           title: 'Find web novels',
                           body: playBuild
-                              ? 'TomeVoice comes with no sources. Add a source list you trust in Sources and '
+                              ? 'Anagnost comes with no sources. Add a source list you trust in Sources and '
                                   'install the sites you read; then search them all from here, add novels to '
                                   'your library, and listen to them like any book.'
                               : 'Install the sites you read from the list in Sources, or bring your own list. '

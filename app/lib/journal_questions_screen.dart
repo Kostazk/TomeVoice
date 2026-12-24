@@ -96,7 +96,7 @@ class _JournalQuestionsScreenState extends State<JournalQuestionsScreen> {
                           if (_own)
                             TextButton(
                               onPressed: () => _keep([...defaultJournalQuestions]),
-                              child: const Text("TomeVoice's questions"),
+                              child: const Text("Anagnost's questions"),
                             ),
                         ],
                       ),

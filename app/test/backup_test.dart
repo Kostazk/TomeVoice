@@ -750,7 +750,7 @@ void main() {
   });
 
   test('backup file names carry the date', () {
-    expect(backupFileName(DateTime(2026, 3, 7)), 'TomeVoice-backup-2026-03-07.zip');
+    expect(backupFileName(DateTime(2026, 3, 7)), 'Anagnost-backup-2026-03-07.zip');
   });
 
   test('versions compare as numbers', () {

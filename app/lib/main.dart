@@ -152,7 +152,7 @@ void _registerFontLicences() {
   });
 }
 
-const _djvuLibre = 'TomeVoice reads DjVu with decoders ported from DjVuLibre (the ZP-coder, BZZ, '
+const _djvuLibre = 'Anagnost reads DjVu with decoders ported from DjVuLibre (the ZP-coder, BZZ, '
     'JB2 and IW44).\n\n'
     'Copyright (c) 2002 Leon Bottou and Yann Le Cun.\n'
     'Copyright (c) 2001 AT&T.\n\n'
@@ -195,7 +195,7 @@ class SpikeApp extends StatelessWidget {
       );
 
   Widget _app(Palette palette, ThemeMode mode, Palette base) => MaterialApp(
-          title: 'TomeVoice',
+          title: 'Anagnost',
           navigatorKey: SecretShelf.navigator,
           // Leaving a book writes its place at once (see PlaceSettler).
           navigatorObservers: _observers,

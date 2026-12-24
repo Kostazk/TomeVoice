@@ -539,7 +539,7 @@ class _TalkSheetState extends State<TalkSheet> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Gap.s),
           child: Text(
-            'Answers come from what TomeVoice remembers of the book, and name the chapters they come from.',
+            'Answers come from what Anagnost remembers of the book, and name the chapters they come from.',
             style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.4),
           ),
         ),

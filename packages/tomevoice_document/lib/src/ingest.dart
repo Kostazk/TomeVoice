@@ -139,8 +139,8 @@ Book _parse(
   return book;
 }
 
-const _audio = UnsupportedDocumentException('That is already audio — TomeVoice turns text into speech.');
-const _pictures = UnsupportedDocumentException('That is a picture-based file. TomeVoice reads text, not images.');
+const _audio = UnsupportedDocumentException('That is already audio — Anagnost turns text into speech.');
+const _pictures = UnsupportedDocumentException('That is a picture-based file. Anagnost reads text, not images.');
 
 /// [ingestBytes] with a decoder that answers later, such as Android's
 /// java.nio Charset behind a platform channel. The file is parsed to learn
@@ -272,7 +272,7 @@ Book _finish(Book book) {
     throw book.sections.any((s) => s.blocks.any((b) => b.isImage || b.role == BlockRole.figure))
         ? const UnsupportedDocumentException(
             'This book has no text to read aloud: its pages are pictures (a comic or a scanned book). '
-            'TomeVoice reads text, not images.',
+            'Anagnost reads text, not images.',
           )
         : const ParseException('There is no readable text in this file.');
   }
@@ -291,7 +291,7 @@ UnsupportedDocumentException _unknownFormat(String? filename, Uint8List bytes) {
     // Not a Word 97-2003 compound file (those are read): a Word 2 or
     // older, or a damaged one.
     return const UnsupportedDocumentException(
-      'This .doc is not a Word 97-2003 document TomeVoice can read (it may be from an older Word). '
+      'This .doc is not a Word 97-2003 document Anagnost can read (it may be from an older Word). '
       'Open it in Word or LibreOffice, save it as .docx and import that.',
     );
   }
@@ -302,7 +302,7 @@ UnsupportedDocumentException _unknownFormat(String? filename, Uint8List bytes) {
     return _audio;
   }
   return const UnsupportedDocumentException(
-    'TomeVoice does not recognise this file. It reads EPUB, PDF, DjVu, DOCX, DOC, ODT, '
+    'Anagnost does not recognise this file. It reads EPUB, PDF, DjVu, DOCX, DOC, ODT, '
     'MOBI/AZW, FB2, RTF, HTML, Markdown, plain text and comics (CBZ, CBR, CBT).',
   );
 }
@@ -318,7 +318,7 @@ bool _isAcsm(String? filename, Uint8List bytes) {
 
 const _acsm = UnsupportedDocumentException(
   'That is an Adobe .acsm licence, not the book: the shop sells this one locked (DRM), and '
-  'TomeVoice cannot open locked books. Books the shop sells without DRM download as EPUB or PDF.',
+  'Anagnost cannot open locked books. Books the shop sells without DRM download as EPUB or PDF.',
 );
 
 Book ingestString(

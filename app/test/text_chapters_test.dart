@@ -81,7 +81,7 @@ void main() {
       await MarkStore.instance.attach(tmp);
       final (store, entry) = await imported('road.txt', _novel);
       final before = await store.loadLayout(entry.id);
-      expect(before.chapters, hasLength(1), reason: 'TomeVoice knows no "#1" chapter line');
+      expect(before.chapters, hasLength(1), reason: 'Anagnost knows no "#1" chapter line');
 
       // The reader is in the third chapter's text; a bookmark and a quote
       // are in the fourth's and the second's.
@@ -200,8 +200,8 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: entry)));
       await settle(tester, () => find.text('1 CHAPTER').evaluate().isNotEmpty);
 
-      expect(find.text('Found by TomeVoice'), findsOneWidget);
-      await tester.tap(find.text('Found by TomeVoice'));
+      expect(find.text('Found by Anagnost'), findsOneWidget);
+      await tester.tap(find.text('Found by Anagnost'));
       // The book's text is read from its file, then what it makes is shown.
       await settle(tester, () => find.text('Split the book').evaluate().isNotEmpty && find.text('Reading the book…').evaluate().isEmpty);
       FilledButton split() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Split the book'));
@@ -245,7 +245,7 @@ void main() {
       await tester.runAsync(() async => (store, entry) = await imported('road.md', '# One\n\nText here.\n\n# Two\n\nMore.'));
       await tester.pumpWidget(MaterialApp(home: BookScreen(store: store, entry: entry)));
       await settle(tester, () => find.text('2 CHAPTERS').evaluate().isNotEmpty);
-      expect(find.text('Found by TomeVoice'), findsNothing);
+      expect(find.text('Found by Anagnost'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });

@@ -134,7 +134,7 @@ Uint8List zipRead(String path, ZipEntry entry) {
   try {
     final raw = _read(f, zipDataOffset(f, entry), entry.compressedSize);
     if (entry.stored) return raw;
-    if (entry.method != 8) throw FormatException('${entry.name} is packed in a way TomeVoice cannot unpack');
+    if (entry.method != 8) throw FormatException('${entry.name} is packed in a way Anagnost cannot unpack');
     return Uint8List.fromList(ZLibCodec(raw: true).decode(raw));
   } finally {
     f.closeSync();
@@ -151,7 +151,7 @@ void zipUnpack(String path, ZipEntry entry, String to) {
     final sink = _FileSink(out);
     final inflate = entry.stored ? null : ZLibDecoder(raw: true).startChunkedConversion(sink);
     if (!entry.stored && entry.method != 8) {
-      throw FormatException('${entry.name} is packed in a way TomeVoice cannot unpack');
+      throw FormatException('${entry.name} is packed in a way Anagnost cannot unpack');
     }
     var left = entry.compressedSize;
     while (left > 0) {

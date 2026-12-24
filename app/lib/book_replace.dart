@@ -108,7 +108,7 @@ Future<LibraryEntry?> askReplaceBookFile(BuildContext context, LibraryStore stor
     title: 'Replace the file?',
     body: 'Pick another file of this book, a corrected edition say. It takes this one\'s place: your place, '
         'quotes, bookmarks, voices, shelf and memory go with it, found again by their sentences. The file it replaces '
-        'is removed from TomeVoice.',
+        'is removed from Anagnost.',
     action: 'Pick a file',
   );
   if (!ok || !context.mounted) return null;

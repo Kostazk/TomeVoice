@@ -256,7 +256,7 @@ class ReadAloudService : MediaBrowserService() {
             starting = false
             if (reading) return
             val running = instance
-            if (running != null) running.standDown("TomeVoice could not open that book") else ReadingCore.idle()
+            if (running != null) running.standDown("Anagnost could not open that book") else ReadingCore.idle()
         }
 
         private val afterEnd = Runnable {
@@ -292,7 +292,7 @@ class ReadAloudService : MediaBrowserService() {
      * the background says (a Play from outside for it carries on with it).
      */
     data class NowReading(
-        val title: String = "TomeVoice",
+        val title: String = "Anagnost",
         val subtitle: String = "",
         val playing: Boolean = false,
         val cover: String? = null,
@@ -490,7 +490,7 @@ class ReadAloudService : MediaBrowserService() {
         }
         val book = bookId?.let { Shelf.book(this, it) } ?: Shelf.continueBook(this)
         if (book == null) {
-            publishState("Add a book to TomeVoice first")
+            publishState("Add a book to Anagnost first")
             return
         }
         starting = true
@@ -503,7 +503,7 @@ class ReadAloudService : MediaBrowserService() {
                 started = true
             } catch (e: Exception) {
                 starting = false
-                publishState("TomeVoice could not start reading")
+                publishState("Anagnost could not start reading")
                 return
             }
         }
@@ -530,7 +530,7 @@ class ReadAloudService : MediaBrowserService() {
     private val giveUp = Runnable {
         if (!starting || reading) return@Runnable
         starting = false
-        standDown("TomeVoice could not start reading")
+        standDown("Anagnost could not start reading")
     }
 
     private fun giveUpLater(on: Boolean) {
@@ -943,7 +943,7 @@ object Shelf {
             out.add(
                 Book(
                     id = id,
-                    title = b.optString("title", "TomeVoice"),
+                    title = b.optString("title", "Anagnost"),
                     author = (0 until (authors?.length() ?: 0)).mapNotNull { authors?.optString(it) }
                         .filter { it.isNotBlank() }.joinToString(", "),
                     where = b.optString("where"),

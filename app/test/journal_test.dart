@@ -267,7 +267,7 @@ void main() {
   });
 
   group('the questions', () {
-    test("TomeVoice's own until the reader sets theirs", () {
+    test("Anagnost's own until the reader sets theirs", () {
       final p = ListeningPrefs();
       expect(journalQuestionsOf(p), defaultJournalQuestions);
       p.journalQuestions = [const JournalQuestion('Who do I trust?', picks: ['Nephis', 'Cassie']).toJson()];

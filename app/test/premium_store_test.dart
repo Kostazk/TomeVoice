@@ -278,7 +278,7 @@ void main() {
     testWidgets('an open one asks nothing', (tester) async {
       Premium.instanceForTests = make(FakePlay(), sold: false);
       expect(await gate(tester), [true]);
-      expect(find.text('IN TOMEVOICE PREMIUM'), findsNothing);
+      expect(find.text('IN ANAGNOST PREMIUM'), findsNothing);
     });
 
     testWidgets("asks first, with Play's price; bought there, the reader goes on", (tester) async {
@@ -286,12 +286,12 @@ void main() {
       await tester.runAsync(lock);
       final answers = await gate(tester);
       expect(answers, isEmpty);
-      expect(find.text('IN TOMEVOICE PREMIUM'), findsOneWidget);
+      expect(find.text('IN ANAGNOST PREMIUM'), findsOneWidget);
       expect(find.text('Get Premium · ₹499.00'), findsOneWidget);
       await tester.tap(find.text('Get Premium · ₹499.00'));
       await settle(tester);
       expect(answers, [true]);
-      expect(find.text('IN TOMEVOICE PREMIUM'), findsNothing);
+      expect(find.text('IN ANAGNOST PREMIUM'), findsNothing);
     });
 
     testWidgets('bought on the Premium screen opened from it: the reader goes on all the same', (tester) async {
@@ -300,7 +300,7 @@ void main() {
       final answers = await gate(tester);
       await tester.tap(find.text('See everything in it'));
       await tester.pumpAndSettle();
-      expect(find.text('TomeVoice Premium'), findsOneWidget);
+      expect(find.text('Anagnost Premium'), findsOneWidget);
       await tester.tap(find.text('Get Premium · ₹499.00'));
       await settle(tester);
       // The Premium screen stays, to say so; nothing closes under it.
@@ -309,7 +309,7 @@ void main() {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(answers, [true]);
-      expect(find.text('IN TOMEVOICE PREMIUM'), findsNothing);
+      expect(find.text('IN ANAGNOST PREMIUM'), findsNothing);
       expect(find.text('Go'), findsOneWidget, reason: 'only the sheet closed');
     });
 
@@ -407,7 +407,7 @@ void main() {
       await tester.ensureVisible(find.text('Read it with OCR'));
       await tester.tap(find.text('Read it with OCR'));
       await tester.pumpAndSettle();
-      expect(find.text('IN TOMEVOICE PREMIUM'), findsOneWidget);
+      expect(find.text('IN ANAGNOST PREMIUM'), findsOneWidget);
 
       await offer(100, left: [for (var p = ocrFreePages; p < 100; p++) p]);
       expect(find.text('Read the rest?'), findsOneWidget);

@@ -214,7 +214,7 @@ void _refuseDrm(Archive archive, Map<String, ({String href, String media, String
     final font = fonts.contains(path) || RegExp(r'\.(ttf|otf|woff2?|eot)$', caseSensitive: false).hasMatch(path);
     if (!_fontObfuscation.contains(algorithm.trim()) || !font) {
       throw const EncryptedDocumentException(
-        'This book is DRM-protected. TomeVoice cannot open encrypted files.',
+        'This book is DRM-protected. Anagnost cannot open encrypted files.',
       );
     }
   }

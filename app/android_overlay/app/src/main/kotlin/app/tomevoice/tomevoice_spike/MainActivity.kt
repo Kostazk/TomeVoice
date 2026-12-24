@@ -444,7 +444,7 @@ class MainActivity : FlutterActivity() {
                         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "application/zip"
-                            putExtra(Intent.EXTRA_TITLE, call.argument<String>("fileName") ?: "TomeVoice-backup.zip")
+                            putExtra(Intent.EXTRA_TITLE, call.argument<String>("fileName") ?: "Anagnost-backup.zip")
                         }
                         startPick(REQ_BACKUP, intent, pick, "BACKUP")
                     }
@@ -679,7 +679,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "deviceSecure" -> result.success(keyguard().isDeviceSecure)
-                "confirmUser" -> confirmUser(call.argument<String>("title") ?: "TomeVoice", call.argument<String>("subtitle"), result)
+                "confirmUser" -> confirmUser(call.argument<String>("title") ?: "Anagnost", call.argument<String>("subtitle"), result)
                 "hideRecents" -> {
                     hideRecents(call.argument<Boolean>("on") == true)
                     result.success(null)
@@ -1073,7 +1073,7 @@ class MainActivity : FlutterActivity() {
                         val doc = createInFolder(
                             tree,
                             call.argument<String>("mime") ?: "text/plain",
-                            call.argument<String>("name") ?: "TomeVoice.txt"
+                            call.argument<String>("name") ?: "Anagnost.txt"
                         )
                         val stream = contentResolver.openOutputStream(doc, "wt")
                             ?: throw IllegalStateException("Android would not open the new file")
@@ -1088,7 +1088,7 @@ class MainActivity : FlutterActivity() {
                         val ours = listOfNotNull(cacheDir, codeCacheDir, filesDir, externalCacheDir, getExternalFilesDir(null))
                             .map { it.canonicalPath + File.separator }
                         if (!source.isFile || ours.none { source.path.startsWith(it) }) {
-                            throw IllegalStateException("That file is not one TomeVoice made")
+                            throw IllegalStateException("That file is not one Anagnost made")
                         }
                         val doc = createInFolder(
                             tree,
@@ -1116,7 +1116,7 @@ class MainActivity : FlutterActivity() {
                         null
                     }
                     "backupToFolder" -> {
-                        val doc = createInFolder(tree, "application/zip", call.argument<String>("name") ?: "TomeVoice-backup.zip")
+                        val doc = createInFolder(tree, "application/zip", call.argument<String>("name") ?: "Anagnost-backup.zip")
                         try {
                             var total = 0L
                             val stream = contentResolver.openOutputStream(doc, "wt")
@@ -1147,7 +1147,7 @@ class MainActivity : FlutterActivity() {
                 }
                 main.post { result.success(out) }
             } catch (e: SecurityException) {
-                main.post { result.error("FOLDER", "TomeVoice may no longer write to that folder. Choose it again.", null) }
+                main.post { result.error("FOLDER", "Anagnost may no longer write to that folder. Choose it again.", null) }
             } catch (e: java.io.FileNotFoundException) {
                 main.post { result.error("FOLDER", "That folder is gone. Choose another.", null) }
             } catch (e: Throwable) {
@@ -1483,7 +1483,7 @@ class MainActivity : FlutterActivity() {
                 )
                 reply.success(mapOf("uri" to uri.toString(), "name" to (folderName(uri) ?: "Folder")))
             } catch (e: Exception) {
-                reply.error("FOLDER", e.message ?: "Android would not let TomeVoice keep that folder", null)
+                reply.error("FOLDER", e.message ?: "Android would not let Anagnost keep that folder", null)
             }
             return
         }
