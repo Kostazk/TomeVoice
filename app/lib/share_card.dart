@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import 'book_tint.dart';
+import 'greek_text.dart';
 import 'marks.dart';
 import 'speech_service.dart';
 import 'theme.dart';
@@ -102,9 +103,10 @@ class QuoteCard extends StatelessWidget {
                             style: Skin.title(context, size: 16, color: Colors.white)),
                         const SizedBox(height: 3),
                         Text(
-                          [if (author != null && author!.isNotEmpty) author!, if (mark.chapter != null) mark.chapter!]
-                              .join(' · ')
-                              .toUpperCase(),
+                          inCapitals([
+                            if (author != null && author!.isNotEmpty) author!,
+                            if (mark.chapter != null) mark.chapter!,
+                          ].join(' · ')),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Skin.meta(context, size: 9.5, color: Colors.white.withValues(alpha: 0.6)),

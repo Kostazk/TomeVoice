@@ -589,7 +589,8 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
         borderRadius: BorderRadius.circular(Radii.row),
         onTap: () async {
           await Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => RulesScreen(bookTitles: const {}, bookId: c.bookId, bookTitle: c.bookTitle),
+            builder: (_) =>
+                RulesScreen(bookTitles: const {}, bookId: c.bookId, bookTitle: c.bookTitle, article: c.article),
           ));
           // What it skips now, on the card.
           if (mounted) setState(() {});

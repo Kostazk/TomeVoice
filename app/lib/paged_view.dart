@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'greek_text.dart';
 import 'highlights.dart';
 import 'hyphenation.dart';
 import 'marks.dart';
@@ -1085,7 +1086,7 @@ class _PagedBookState extends State<PagedBook> {
               height: _statusBand,
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(widget.chapterName(page.chapter).toUpperCase(),
+                child: Text(inCapitals(widget.chapterName(page.chapter)),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: look.status),
               ),
             ),

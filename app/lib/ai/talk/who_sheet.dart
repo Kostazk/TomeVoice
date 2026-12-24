@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../greek_text.dart';
 import '../../theme.dart';
 import '../../ui.dart';
 import 'name_card.dart' show FoundCard;
@@ -258,7 +259,7 @@ class _Edge extends StatelessWidget {
         );
     final add = button(Icons.add_circle_outline_rounded, addTip, onAdd);
     final drop = button(Icons.remove_circle_outline_rounded, dropTip, onDrop);
-    final text = Text(label.toUpperCase(), style: Skin.meta(context, size: 10.5));
+    final text = Text(inCapitals(label), style: Skin.meta(context, size: 10.5));
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: addFirst ? [add, text, drop] : [drop, text, add],

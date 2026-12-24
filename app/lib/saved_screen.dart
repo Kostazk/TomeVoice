@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'book_card.dart';
 import 'book_tint.dart';
+import 'greek_text.dart';
 import 'highlights.dart';
 import 'library_store.dart';
 import 'marks.dart';
@@ -397,7 +398,7 @@ class _SavedScreenState extends State<SavedScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  [if (m.chapter != null) m.chapter!, _when(m.created)].join(' · ').toUpperCase(),
+                                  inCapitals([if (m.chapter != null) m.chapter!, _when(m.created)].join(' · ')),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Skin.meta(context, size: 10),
@@ -566,7 +567,7 @@ class BookSavedSection extends StatelessWidget {
                                     Padding(
                                       padding: const EdgeInsets.only(top: 4),
                                       child: Text(
-                                        m.chapter!.toUpperCase(),
+                                        inCapitals(m.chapter!),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: Skin.meta(context, size: 10),

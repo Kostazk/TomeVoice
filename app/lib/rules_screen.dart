@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
+import 'greek_text.dart';
 import 'pronunciation_list.dart';
 import 'reading_rules.dart';
 import 'speech_service.dart';
@@ -20,6 +21,7 @@ Future<void> showSayDialog(
   required String word,
   String? bookId,
   String? bookTitle,
+  bool article = false,
   String? sentence,
   SayRule? editing,
   Future<void> Function(String text)? preview,
@@ -31,6 +33,7 @@ Future<void> showSayDialog(
         word: word,
         bookId: bookId,
         bookTitle: bookTitle,
+        article: article,
         sentence: sentence,
         editing: editing,
         preview: preview,
@@ -38,11 +41,12 @@ Future<void> showSayDialog(
     );
 
 class _SayDialog extends StatefulWidget {
-  const _SayDialog({required this.word, this.bookId, this.bookTitle, this.sentence, this.editing, this.preview});
+  const _SayDialog({required this.word, this.bookId, this.bookTitle, this.article = false, this.sentence, this.editing, this.preview});
 
   final String word;
   final String? bookId;
   final String? bookTitle;
+  final bool article;
   final String? sentence;
   final SayRule? editing;
   final Future<void> Function(String text)? preview;
@@ -250,7 +254,7 @@ class _SayDialogState extends State<_SayDialog> {
             if (widget.bookId != null) ...[
               const SizedBox(height: Gap.s),
               SwitchRow(
-                title: 'Only in this book',
+                title: 'Only in this ${widget.article ? 'article' : 'book'}',
                 subtitle: widget.bookTitle,
                 value: _onlyThisBook,
                 padding: EdgeInsets.zero,
@@ -336,22 +340,24 @@ Future<bool> showSkipDialog(
   String? siteName,
   String? bookId,
   String? bookTitle,
+  bool article = false,
 }) async =>
     await showDialog<bool>(
       context: context,
       animationStyle: sheetMotion(context),
-      builder: (_) => _SkipDialog(line: line, plugin: plugin, siteName: siteName, bookId: bookId, bookTitle: bookTitle),
+      builder: (_) => _SkipDialog(line: line, plugin: plugin, siteName: siteName, bookId: bookId, bookTitle: bookTitle, article: article),
     ) ==
     true;
 
 class _SkipDialog extends StatefulWidget {
-  const _SkipDialog({required this.line, this.plugin, this.siteName, this.bookId, this.bookTitle});
+  const _SkipDialog({required this.line, this.plugin, this.siteName, this.bookId, this.bookTitle, this.article = false});
 
   final String line;
   final String? plugin;
   final String? siteName;
   final String? bookId;
   final String? bookTitle;
+  final bool article;
 
   @override
   State<_SkipDialog> createState() => _SkipDialogState();
@@ -416,7 +422,7 @@ class _SkipDialogState extends State<_SkipDialog> {
                 )
               else if (widget.bookId != null)
                 SwitchRow(
-                  title: 'Only in this book',
+                  title: 'Only in this ${widget.article ? 'article' : 'book'}',
                   subtitle: _onlyHere ? widget.bookTitle : 'Every book',
                   value: _onlyHere,
                   padding: EdgeInsets.zero,
@@ -439,7 +445,7 @@ class _SkipDialogState extends State<_SkipDialog> {
 /// With [bookId], one book's: its own pronunciations, the presets it reads
 /// with, every book's or its own, and its skipped lines.
 class RulesScreen extends StatefulWidget {
-  const RulesScreen({super.key, required this.bookTitles, this.bookId, this.bookTitle});
+  const RulesScreen({super.key, required this.bookTitles, this.bookId, this.bookTitle, this.article = false});
 
   /// Book id → title, to say which book a rule is for, and to pick the
   /// books a list taken in is for.
@@ -448,6 +454,9 @@ class RulesScreen extends StatefulWidget {
   /// The book whose rules these are; null for every book's.
   final String? bookId;
   final String? bookTitle;
+
+  /// The book is an article, and is called one.
+  final bool article;
 
   @override
   State<RulesScreen> createState() => _RulesScreenState();
@@ -502,7 +511,7 @@ class _RulesScreenState extends State<RulesScreen> {
                       Gap.page, 0, Gap.page, Gap.xxl + MediaQuery.viewPaddingOf(context).bottom),
                   children: [
                     if (book != null) ...[
-                      Eyebrow(_title ?? 'This book'),
+                      Eyebrow(_title ?? (widget.article ? 'This article' : 'This book')),
                       const SizedBox(height: Gap.l),
                     ],
                     ..._pronunciations(context),
@@ -547,7 +556,7 @@ class _RulesScreenState extends State<RulesScreen> {
             label: const Text('Add from a file'),
           ),
           TextButton.icon(
-            onPressed: () => unawaited(showSayDialog(context, word: '', bookId: _book, bookTitle: _title)),
+            onPressed: () => unawaited(showSayDialog(context, word: '', bookId: _book, bookTitle: _title, article: widget.article)),
             icon: const Icon(Icons.add_rounded, size: 20),
             label: const Text('New rule'),
           ),
@@ -582,6 +591,7 @@ class _RulesScreenState extends State<RulesScreen> {
           word: r.from,
           editing: r,
           bookId: r.book,
+          article: widget.article && r.book == _book,
           bookTitle: r.book == null ? null : (r.book == _book ? _title : widget.bookTitles[r.book]),
         )),
         onDelete: () => _rules.removeSay(r),
@@ -737,7 +747,7 @@ class _RulesScreenState extends State<RulesScreen> {
       _hint(context, 'The page still shows every word: only the voice passes over these.'),
       if (book != null)
         SwitchRow(
-          title: 'For this book only',
+          title: 'For this ${widget.article ? 'article' : 'book'} only',
           subtitle: own
               ? 'Every other book: ${everyBook.isEmpty ? 'nothing skipped' : everyBook.join(', ')}'
               : 'Off: what you switch below is for every book',
@@ -783,7 +793,7 @@ class _RulesScreenState extends State<RulesScreen> {
   String _scopeOf(SkipRule r) {
     final book = r.book;
     if (r.everyBook) return 'Every book';
-    if (book != null) return book == _book ? 'This book' : 'Only in ${widget.bookTitles[book] ?? 'a book not on the shelves'}';
+    if (book != null) return book == _book ? (widget.article ? 'This article' : 'This book') : 'Only in ${widget.bookTitles[book] ?? 'a book not on the shelves'}';
     return r.plugin == null ? 'Every site' : 'Only on ${r.plugin}';
   }
 
@@ -803,7 +813,7 @@ class _RulesScreenState extends State<RulesScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: Skin.ui(size: 15, weight: FontWeight.w600, color: Skin.inkOn(context))),
-        if (detail != null) Text(detail.toUpperCase(), style: Skin.meta(context, size: 10)),
+        if (detail != null) Text(inCapitals(detail), style: Skin.meta(context, size: 10)),
       ],
     );
     return Padding(

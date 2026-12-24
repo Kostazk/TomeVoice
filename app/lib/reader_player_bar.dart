@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 
+import 'greek_text.dart';
 import 'listen_sheet.dart' show trimSpeed;
 import 'now_playing.dart' show PlayerCoverHero;
 import 'player_controls.dart';
@@ -476,7 +477,7 @@ class ReaderPlayerBar extends StatelessWidget {
                                 key: const ValueKey('left'),
                                 // With a sleep timer there is no room for all three.
                                 [
-                                  if (away) 'READING ${layout.chapterTitle(chapter).toUpperCase()}'
+                                  if (away) 'READING ${inCapitals(layout.chapterTitle(chapter))}'
                                   else if (sleepNote == null) '$pct%',
                                   partial ? '${durationLabel(minutes)} LEFT IN CHAPTER' : '${durationLabel(minutes)} LEFT',
                                   if (sleepNote != null) sleepNote!,

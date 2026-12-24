@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult, PipelineOwner, RenderLeaderLayer, RenderProxyBox;
 
+import 'greek_text.dart';
 import 'scene.dart';
 import 'motion.dart';
 import 'premium.dart';
@@ -86,7 +87,7 @@ class SectionTitle extends StatelessWidget {
                 : Text(text, style: Skin.heading(context, size: size)),
           ),
           if (note != null)
-            Text(note!.toUpperCase(), style: Skin.meta(context)),
+            Text(inCapitals(note!), style: Skin.meta(context)),
         ],
       );
 }
@@ -100,7 +101,7 @@ class Eyebrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: Skin.meta(context, color: color));
+      Text(inCapitals(text), style: Skin.meta(context, color: color));
 }
 
 /// A small outlined fact: "EPUB", "ENGLISH", "2 H 45 M".
@@ -119,7 +120,7 @@ class TagChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.pill),
         border: Border.all(color: color.withValues(alpha: accent ? 0.8 : 0.45)),
       ),
-      child: Text(label.toUpperCase(), style: Skin.meta(context, size: 10, color: color)),
+      child: Text(inCapitals(label), style: Skin.meta(context, size: 10, color: color)),
     );
   }
 }
@@ -855,7 +856,7 @@ class SheetHeader extends StatelessWidget {
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: Gap.xs),
-                    Text(subtitle!.toUpperCase(), style: Skin.meta(context)),
+                    Text(inCapitals(subtitle!), style: Skin.meta(context)),
                   ],
                 ],
               ),

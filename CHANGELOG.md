@@ -19,9 +19,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **Article covers.** Longer titles and simpler rows, with room for the article's own words, the
   site each article is from, and that site's icon when the article has no picture. Article tiles are
-  smaller and show how long each takes, pasted ones too; covers on every shelf leave out the format
-  and language, which are on the book's page. A title with a long word is set a little smaller, so
-  that the word is not cut in two.
+  smaller and show how long each takes, pasted ones too, with their words easy to read over a pale
+  picture; covers on every shelf leave out the format and language, which are on the book's page. A
+  title with a long word is set a little smaller, so that the word is not cut in two.
 
 - **Whole articles.** Articles laid out in several blocks, as the New Yorker does, are read from
   their first paragraph. The picture over an article comes with it, pasted words keep the pictures
@@ -42,10 +42,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Threads from X, as one article.** Share any post of a thread and the whole of it is saved: its
   writer's posts in order, with their pictures, the posts they quote, and a link to each video.
   Words that are only in a picture, such as a photographed page, are read out of it on the phone and
-  put under it, to be read aloud with the rest. Articles written on X itself come with their
-  headings. X shows threads only on its own pages, so they come by way of a public service,
-  FxTwitter, which is told which post is asked for and nothing else; when it cannot be reached, X
-  gives the words of the one post, and the box before it is saved says so.
+  put under it, to be read aloud with the rest, in Greek too, names in Latin letters and all.
+  Articles written on X itself come with their headings. X shows threads only on its own pages, so
+  they come by way of a public service, FxTwitter, which is told which post is asked for and nothing
+  else; when it cannot be reached, X gives the words of the one post, and the box before it is saved
+  says so.
 
 - **Found via.** Share a post that only points to an article, and the article is what is saved, with
   whose post it was on its page; tap that to go back to the post. Articles saved from a link inside
@@ -127,8 +128,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **Titles are easier to read,** in a heavier cut whose thin strokes no longer vanish.
 
-- **Clearer Greek highlighting.** Reading Greek uses a font that includes its letters, spaces and
-  punctuation together, so the sentence's wash has even edges.
+- **Clearer Greek.** Reading Greek uses a font that includes its letters, spaces and punctuation
+  together, so the sentence's wash has even edges. Names set in capitals have no accents, as Greek
+  capitals are written.
 
 - **More text while reading.** The compact player leaves the text beside it visible. Full screen
   hides Android's bars and gives the page room up to the top edge.

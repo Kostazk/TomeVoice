@@ -112,6 +112,22 @@ void main() {
     );
   });
 
+  test('a word the page ends inside is left out', () {
+    expect(
+      pageTextOf(page([
+        'The mill had stood by the river for longer than',
+        'anybody in the village could say on princi-',
+      ]), width: 1000).single,
+      'The mill had stood by the river for longer than anybody in the village could say on …',
+    );
+  });
+
+  test('how sure it has to be is asked for', () {
+    final lines = page(['The mill had stood by the river for longer than', 'anybody in the village could say.'], sure: 74);
+    expect(pageTextOf(lines, width: 1000), isEmpty);
+    expect(pageTextOf(lines, width: 1000, sureFrom: 72), hasLength(1));
+  });
+
   test('nothing is read off a photograph, a chart, or what is hardly made out', () {
     expect(pageTextOf(const [], width: 1000), isEmpty);
     expect(pageTextOf(page(['OLD MILL', 'OPEN DAILY']), width: 1000), isEmpty);

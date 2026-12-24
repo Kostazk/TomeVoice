@@ -9,6 +9,7 @@ import 'ai/memory/memory_section.dart';
 import 'article_headings.dart';
 import 'article_metadata.dart';
 import 'article_metadata_section.dart';
+import 'greek_text.dart';
 import 'local_article_model.dart';
 import 'book_actions.dart';
 import 'book_card.dart';
@@ -669,6 +670,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                         bookTitles: {for (final e in _index?.entries ?? const <LibraryEntry>[]) e.id: e.title},
                         bookId: _entry.id,
                         bookTitle: _entry.title,
+                        article: _article,
                       ),
                     ));
                   case 'journal':
@@ -1043,7 +1045,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
           // Its figures roll as they change (the voice reading on in the
           // background).
           RollingText(
-            line.toUpperCase(),
+            inCapitals(line),
             style: Skin.meta(context, size: 10.5),
           ),
           const SizedBox(height: Gap.l),

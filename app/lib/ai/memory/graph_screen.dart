@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
+import '../../greek_text.dart';
 import '../../theme.dart';
 import '../../ui.dart';
 import '../talk/name_card.dart';
@@ -2318,7 +2319,7 @@ class _ControlRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(title.toUpperCase(),
+            Text(inCapitals(title),
                 style: Skin.meta(context, size: 10.5).copyWith(letterSpacing: 1.1, shadows: halo)),
             const SizedBox(width: Gap.s),
             Expanded(

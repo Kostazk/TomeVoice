@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'ai/memory/memory_db.dart' show MemoryDb;
 import 'ai/memory/memory_service.dart' show MemoryService;
 import 'book_card.dart';
+import 'greek_text.dart';
 import 'library_store.dart';
 import 'listening_session.dart' show BackgroundReading;
 import 'speech_service.dart';
@@ -357,7 +358,7 @@ Future<void> changeCover(BuildContext context, LibraryStore store, LibraryEntry 
                           weight: FontWeight.w700,
                           color: selected ? Skin.accentInkOf(context) : Skin.inkOn(ctx))),
                   const SizedBox(height: 2),
-                  Text(detail.toUpperCase(), textAlign: TextAlign.center, style: Skin.meta(ctx, size: 9.5)),
+                  Text(inCapitals(detail), textAlign: TextAlign.center, style: Skin.meta(ctx, size: 9.5)),
                 ],
               ),
             ),

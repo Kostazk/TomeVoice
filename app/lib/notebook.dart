@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'book_card.dart';
+import 'greek_text.dart';
 import 'highlights.dart';
 import 'journal.dart';
 import 'journal_page.dart' show JournalEntryCard;
@@ -549,7 +550,7 @@ class _Taped extends StatelessWidget {
                       height: width * 1.5,
                       child: Center(
                         child: Text(
-                          title.isEmpty ? '?' : title.characters.first.toUpperCase(),
+                          title.isEmpty ? '?' : inCapitals(title.characters.first),
                           style: handwriting(44, ink.tone.inkSoft!, weight: FontWeight.w700),
                         ),
                       ),
