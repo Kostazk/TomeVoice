@@ -404,6 +404,12 @@ void main() {
     expect(read('', hero).images.values.single.path, '/hero.jpg');
     expect(read('<meta property="og:image" content="/site-logo.png">', hero).images.values.single.path, '/hero.jpg');
     expect(read('', '').images, isEmpty, reason: 'the menu’s, and another article’s');
+    // The one shared is the photographer's own file: as the page shows it,
+    // before any other.
+    final large = read('<meta property="og:image" content="/fire.jpg"><meta name="twitter:image" content="/b.jpg">',
+        '<img src="/fire.jpg?w=100" srcset="/fire.jpg?w=100 100w, /fire.jpg?w=1024 1024w">');
+    expect(large.images.values, [Uri.parse('https://example.org/fire.jpg')]);
+    expect(large.spare.map((u) => '$u'), ['https://example.org/fire.jpg?w=1024', 'https://example.org/b.jpg']);
   });
 
   test('a page that stops short for those who do not subscribe is said to be an excerpt', () {
@@ -479,6 +485,27 @@ void main() {
     expect(logo.images, isEmpty);
     expect(extractArticle(page('<meta property="og:image" content="/lead.jpg">', ''), url: url).images, isEmpty,
         reason: 'pictures not asked for');
+  });
+
+  test('a picture that opens larger when tapped is kept with its caption', () {
+    final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
+    String page(String more) => '<html><head><title>Garden</title></head><body><article><p>$body</p>$more<p>$body</p></article></body></html>';
+    const figure = '<figure><button aria-label="Open larger"><span>Enlarge</span><picture><source srcset="/beds.webp 1200w">'
+        '<img src="/beds.jpg" alt="Beds"></picture></button><figcaption>The beds in May.</figcaption></figure>';
+    const small = '<button><img src="/play.png" width="24" height="24"> Play</button>'
+        '<button><img src="/another-story.jpg" width="400"> Another story</button>'
+        '<figure><button><img src="/zoom.png" width="16"></button><img src="/path.jpg" width="900"></figure>';
+    List<String> kept(String more) => [
+          for (final u in extractArticle(page(more), url: Uri.parse('https://example.org/story'), includeImages: true).images.values)
+            u.path,
+        ];
+    expect(kept(figure), ['/beds.webp']);
+    expect(kept(small), ['/path.jpg'], reason: 'what a button does is no picture of the article');
+    final a = extractArticle(page(figure), url: Uri.parse('https://example.org/story'), includeImages: true);
+    expect(a.html.indexOf('<img'), lessThan(a.html.indexOf('The beds in May.')));
+    expect(a.text, isNot(contains('Enlarge')));
+    final pasted = pastedDocument(page(figure.replaceAll('"/beds', '"https://example.org/beds')), 'Garden');
+    expect(pasted.images.values.map((u) => u.path), ['/beds.jpg']);
   });
 
   test("the site's icons, the largest first, drawings left out", () {

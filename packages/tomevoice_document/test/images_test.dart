@@ -67,11 +67,35 @@ Uint8List _epub() {
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
+/// The start of an AVIF file with a size for each of [sizes].
+Uint8List _avif(List<(int, int)> sizes, {String brand = 'avif'}) {
+  final out = BytesBuilder();
+  void number(int n) => out.add([n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255]);
+  number(24);
+  out.add(ascii.encode('ftypmif1'));
+  number(0);
+  out.add(ascii.encode('mif1$brand'));
+  for (final (width, height) in sizes) {
+    number(20);
+    out.add(ascii.encode('ispe'));
+    number(0);
+    number(width);
+    number(height);
+  }
+  return out.toBytes();
+}
+
 void main() {
   test('image sizes from headers', () {
     expect(imageSize(_png(3, 2)), (width: 3, height: 2));
     expect(imageSize(_jpeg(640, 480)), (width: 640, height: 480));
     expect(imageSize(Uint8List(40)), isNull);
+    // A picture of two tiles, and what it is made of.
+    final avif = _avif([(1024, 1024), (1800, 1024), (1024, 1024)]);
+    expect(isAvif(avif), isTrue);
+    expect(imageSize(avif), (width: 1800, height: 1024));
+    expect(isAvif(_avif([(8, 8)], brand: 'heic')), isFalse);
+    expect(isAvif(_png(3, 2)), isFalse);
   });
 
   group('EPUB pictures', () {

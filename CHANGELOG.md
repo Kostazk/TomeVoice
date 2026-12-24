@@ -19,19 +19,23 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **Article covers.** Longer titles and simpler rows, with room for the article's own words, the
   site each article is from, and that site's icon when the article has no picture. Article
-  tiles are smaller and show how long each takes; covers on every shelf leave out the format and
-  language, which are on the book's page.
+  tiles are smaller and show how long each takes, pasted ones too; covers on every shelf leave out
+  the format and language, which are on the book's page. A title with a long word is set a little
+  smaller, so that the word is not cut in two.
 
 - **Whole articles.** Articles laid out in several blocks, as the New Yorker does, are read from
   their first paragraph. The picture over an article comes with it, pasted words keep the pictures
   copied with them, and web addresses pulled apart from their links are no longer read out.
   A page pasted whole starts at its headline, not its menu. The browser finds the author too.
   Articles left with no picture are looked at again for one, on Wi-Fi if that is when pictures are
-  fetched.
+  fetched. Pictures you can tap to enlarge are kept, AVIF ones too, and one shared at a size too
+  large to fetch comes at the size the page shows it. The box before an article is saved says how
+  long it takes to listen to, and no longer how it was fetched.
 
 - **Links, videos and captions in articles.** Words that were a link still are: tap them to open the
   page, or to save it to read here. A video in an article from YouTube, Vimeo and the like has its
-  picture in its place, or a line that says what it is; a tap plays it where it is. The words under
+  picture in its place, or a line that says what it is; a tap plays it, in the site's own app if the
+  phone has it. The words under
   a picture are set small and no longer read out. An article saved before this has them once you
   choose Get it again from the site in its menu; your place and notes stay.
 
@@ -64,7 +68,7 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **Tags for every article, by themselves.** A small model (563 MB) picks them on the phone in
   seconds. Long articles also get a summary from the larger one, with a title that says more shown
-  under their own. Pasted text, which has only its first line, is called by the suggested title,
+  under their own; one you remove while it is written stops there. Pasted text, which has only its first line, is called by the suggested title,
   unless you named it. A title or summary that names somebody the article does not is written again,
   and goes without the name if it is there still; those you have already are gone over once. Some phones pause this with the screen off until TomeVoice is allowed in
   Settings, under Keep reading with the screen off; the summary then goes on from the part it was

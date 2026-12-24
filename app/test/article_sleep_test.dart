@@ -57,6 +57,23 @@ class _Model implements ArticleModelSession {
   Future<void> close() async {}
 }
 
+/// [model], saying when it is closed.
+class _Shut implements ArticleModelSession {
+  _Shut(this.model, this.closed);
+  final _Model model;
+  final void Function() closed;
+
+  @override
+  Future<int> tokens(String text) => model.tokens(text);
+
+  @override
+  Future<Map<String, dynamic>> complete(String system, String body, Map<String, Object?> schema, {int most = 384}) =>
+      model.complete(system, body, schema, most: most);
+
+  @override
+  Future<void> close() async => closed();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tmp;
@@ -129,6 +146,40 @@ void main() {
     expect(await chapters(), ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']);
     expect(jobs.isWaiting(entry.id), isFalse);
     expect(File('${store.bookDir(entry.id)}/article-progress.json').existsSync(), isFalse);
+  });
+
+  test('one whose article is removed stops there, and the next is written', () async {
+    final other = await store.importMade(
+      id: 'fedcba9876543210',
+      name: 'Other.html',
+      bytes: Uint8List.fromList(utf8.encode('<html><body>${'<p>${'Other words to read here. ' * 60}</p>' * 8}</body></html>')),
+    );
+    final read = <int>[];
+    final closed = Completer<Never>();
+    var shut = 0;
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Shut(_Model(read, (part) async {
+          if (part == 2) await closed.future;
+        }), () {
+          shut++;
+          // As the server does when it is closed on an answer.
+          if (read.contains(1) && !closed.isCompleted) closed.completeError(StateError('Closed.'));
+        }));
+    var over = false;
+    unawaited(jobs.summarise(store, entry).then((_) => over = true));
+    await until(() => read.contains(1));
+    // A change to another article stops nothing.
+    await store.renameBook(other.id, 'Another');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(jobs.activeId, entry.id);
+    unawaited(jobs.summarise(store, other));
+    await store.remove(entry.id);
+    await until(() => over);
+    expect(read, [1], reason: 'no part read after it went');
+    expect(shut, greaterThan(0));
+    expect(jobs.failedId, isNull);
+    expect(jobs.isWaiting(entry.id), isFalse);
+    expect(await jobs.read(store, entry.id), isNull);
+    expect((await jobs.read(store, other.id))!.summary, 'All of it.');
   });
 
   test('one the app was closed over goes on at the next start', () async {

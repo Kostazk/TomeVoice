@@ -163,31 +163,66 @@ class BookCover extends StatelessWidget {
           Container(width: width * 0.22, height: 2, color: Skin.accentOf(context)),
           SizedBox(height: width * 0.08),
           Expanded(
-            child: Text(
+            child: WholeWords(
               entry.title,
+              room: width * 0.8,
               maxLines: 4,
-              overflow: TextOverflow.ellipsis,
               style: Skin.title(context, size: width * 0.15, color: Skin.nightInk)
                   .copyWith(height: 1.1),
             ),
           ),
-          Row(
-            children: [
-              if (SiteIcon.of(entry, width * 0.17) case final icon?) ...[icon, SizedBox(width: width * 0.05)],
-              Expanded(
-                child: Text(
-                  entry.site ?? entry.formatLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Skin.meta(context, color: Skin.nightInk.withValues(alpha: 0.7), size: width * 0.095)
-                      .copyWith(height: 1),
+          if (entry.site case final site?)
+            Row(
+              children: [
+                if (SiteIcon.of(entry, width * 0.17) case final icon?) ...[icon, SizedBox(width: width * 0.05)],
+                Expanded(
+                  child: Text(
+                    site,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Skin.meta(context, color: Skin.nightInk.withValues(alpha: 0.7), size: width * 0.095)
+                        .copyWith(height: 1),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );
+  }
+}
+
+/// A title in a narrow place, [room] across: a little smaller when its
+/// longest word would not fit, which was cut in two with no hyphen
+/// ("Distinguishin-g").
+class WholeWords extends StatelessWidget {
+  const WholeWords(this.text, {super.key, required this.room, required this.maxLines, required this.style});
+
+  final String text;
+  final double room;
+  final int maxLines;
+  final TextStyle style;
+
+  /// Smaller than this of its size, a word is cut after all.
+  static const _least = 0.72;
+
+  @override
+  Widget build(BuildContext context) {
+    var style = this.style;
+    final words = TextPainter(
+      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    // A hair to spare: the same letters come out a little wider or narrower
+    // at another size.
+    final widest = words.minIntrinsicWidth + 0.5;
+    words.dispose();
+    if (widest > room) {
+      final by = math.max(_least, room / widest * 0.99);
+      style = style.copyWith(fontSize: style.fontSize! * by, letterSpacing: (style.letterSpacing ?? 0) * by);
+    }
+    return Text(text, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: style);
   }
 }
 
@@ -796,10 +831,11 @@ class BookTile extends StatelessWidget {
                                             color: Skin.accentSoftOf(context)),
                                       ),
                                     ),
-                                  Text(
+                                  WholeWords(
                                     e.title,
+                                    // Less the border and the band's sides.
+                                    room: w - 5 - (small ? 16 : 20),
                                     maxLines: articleView || e.site != null ? 5 : 2,
-                                    overflow: TextOverflow.ellipsis,
                                     style: Skin.title(context, size: small ? 13 : 15.5, color: white).copyWith(height: 1.15),
                                   ),
                                   if (e.authorLine.isNotEmpty)

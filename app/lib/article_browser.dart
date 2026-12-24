@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'article.dart';
+import 'book_card.dart' show tileTime;
+import 'prefs.dart' show ListeningPrefs;
 import 'shared_text.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
@@ -37,8 +39,11 @@ Future<FetchedPage?> openArticleBrowser(Uri url) async {
 Future<bool> clearArticleLogins() async =>
     (await _channel.invokeMapMethod<String, Object?>('articleBrowser', {'clear': true}))?['cleared'] == true;
 
+/// The speed [article] would be read at: the one for its language.
+double _speedFor(Article article) =>
+    (ListeningPrefs.loaded ?? ListeningPrefs.memory).speedFor(null, language: article.language ?? 'en');
+
 Future<ArticleAction> showArticlePreview(BuildContext context, Article? article, String? problem, Uri url) async {
-  final estimated = article == null ? 0 : (article.words / 165).ceil();
   final short = article == null || article.suspicious;
   return await showDialog<ArticleAction>(
     context: context,
@@ -53,15 +58,14 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
             Text([article.site, if (article.byline != null) article.byline!,
               if (article.published != null) dateLabel(article.published!)].join(' · ')),
             const SizedBox(height: 12),
-            Text('${article.webView ? 'WebView' : 'Fast HTTP'} · ${article.words} words · about $estimated min'),
-            if (article.language != null) Text('Language: ${article.language}'),
+            Text('About ${tileTime(article.words, speed: _speedFor(article))} to listen to.'),
           ] else Text(url.host),
           if (short || problem != null) ...[
             const SizedBox(height: 16),
             Text(
-              problem ?? 'This may be a short preview or a paywall. '
-                  '${article?.expectedWords == null ? '' : 'The site reports ${article!.expectedWords} words. '}'
-                  'Open the browser extractor to check the full article.',
+              problem ?? 'This may be only the start of the article'
+                  '${article?.expectedWords == null ? '' : ': the site says it has ${article!.expectedWords} words, and ${article.words} were found'}. '
+                  'Open the page here to look, and to sign in if it asks.',
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
@@ -69,7 +73,7 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, ArticleAction.cancel), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(context, ArticleAction.browser), child: const Text('Open in Browser Extractor')),
+        TextButton(onPressed: () => Navigator.pop(context, ArticleAction.browser), child: const Text('Open the page')),
         FilledButton(
           onPressed: article == null ? null : () => Navigator.pop(context, ArticleAction.save),
           child: const Text('Save'),

@@ -731,8 +731,14 @@ List<Uri> _leadPictures(HtmlNode root, _Meta meta, Uri url, List<Uri> inPage) {
     if (!const {'http', 'https'}.contains(lead.scheme) || lead.host.isEmpty) continue;
     final name = _pictureName(lead);
     if (_sitePicture.hasMatch(name) || lead.path.toLowerCase().endsWith('.svg')) continue;
-    if (found.contains(lead) || (name.isNotEmpty && !names.add(name))) continue;
-    found.add(lead);
+    if (found.contains(lead)) continue;
+    if (name.isEmpty || names.add(name)) {
+      found.add(lead);
+    } else if (inPage.contains(lead)) {
+      // The same picture as the page shows it, in place of one shared at a
+      // size too large to fetch.
+      found.insert(found.indexWhere((u) => _pictureName(u) == name) + 1, lead);
+    }
   }
   if (found.isEmpty) return const [];
   final name = _pictureName(found.first);
@@ -749,22 +755,50 @@ List<Uri> _leadPictures(HtmlNode root, _Meta meta, Uri url, List<Uri> inPage) {
   return found.take(4).toList();
 }
 
+/// How wide [img] comes, at its largest, as far as the page says; 0 when it
+/// does not.
+int _widthOf(HtmlNode img) {
+  var width = int.tryParse(img.attr('width') ?? '') ?? 0;
+  final sets = [img, if (img.parent?.tag == 'picture') ...img.parent!.children.where((n) => n.tag == 'source')];
+  for (final node in sets) {
+    for (final key in ['data-srcset', 'srcset']) {
+      for (final m in _srcsetEntry.allMatches(node.attr(key) ?? '')) {
+        if (m[2]!.endsWith('w')) width = math.max(width, int.tryParse(m[2]!.substring(0, m[2]!.length - 1)) ?? 0);
+      }
+    }
+  }
+  return width;
+}
+
+/// The figures of [doc] that are buttons, to open them larger, taken out of
+/// them: a button goes with all it holds. Only a figure's pictures, and not
+/// its small ones: any other is what the button does ("play"), or a menu's.
+void _outOfButtons(HtmlNode doc) {
+  for (final button in doc.elements.where((e) => e.tag == 'button').toList()) {
+    var figure = false;
+    for (var p = button.parent; p != null && !figure; p = p.parent) {
+      figure = p.tag == 'figure';
+    }
+    if (!figure) continue;
+    for (final img in button.elements.where((e) => e.tag == 'img').toList()) {
+      final width = _widthOf(img);
+      if (width > 0 && width < 300) continue;
+      final picture = img.parent?.tag == 'picture' ? img.parent! : img;
+      final to = button.parent;
+      if (to == null) continue;
+      picture.remove();
+      to.children.insert(to.children.indexOf(button), picture..parent = to);
+    }
+  }
+}
+
 /// The first large pictures [doc] shows, for a page that names none to be
 /// shared with: not in its menus or its foot, nor one that leads to another
 /// page (another article's).
 List<Uri> _shownPictures(HtmlNode doc, Uri base) {
   final found = <Uri>[];
   for (final img in doc.elements.where((e) => e.tag == 'img')) {
-    var width = int.tryParse(img.attr('width') ?? '') ?? 0;
-    final sets = [img, if (img.parent?.tag == 'picture') ...img.parent!.children.where((n) => n.tag == 'source')];
-    for (final node in sets) {
-      for (final key in ['data-srcset', 'srcset']) {
-        for (final m in _srcsetEntry.allMatches(node.attr(key) ?? '')) {
-          if (m[2]!.endsWith('w')) width = math.max(width, int.tryParse(m[2]!.substring(0, m[2]!.length - 1)) ?? 0);
-        }
-      }
-    }
-    if (width < 600) continue;
+    if (_widthOf(img) < 600) continue;
     var elsewhere = false;
     for (var p = img.parent; p != null && !elsewhere; p = p.parent) {
       final href = p.tag == 'a' ? (p.attr('href') ?? '').toLowerCase() : '';
@@ -823,6 +857,7 @@ Article extractArticle(String page, {
 
   _placeStreamed(doc);
   _placeEmbeds(doc, canonical, pictures: includeImages);
+  _outOfButtons(doc);
   _markCaptions(doc);
   _findNotes(doc);
   _prune(doc, (e) => _never.contains(e.tag) ||
@@ -1994,6 +2029,7 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
     n.text = _cleanInvisible(n.text);
   }
   _placeEmbeds(doc, nowhere, pictures: true);
+  _outOfButtons(doc);
   _markCaptions(doc);
   _findNotes(doc);
   _prune(doc, (e) => _never.contains(e.tag));

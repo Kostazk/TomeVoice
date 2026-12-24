@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-/// Pixel size of a PNG, JPEG, GIF or WebP from its header, or null.
+/// Pixel size of a PNG, JPEG, GIF, WebP or AVIF from its header, or null.
 ///
 /// The reader needs the size before the picture is decoded so a lazily built
 /// list can reserve the right height; otherwise every image that loads pushes
@@ -37,6 +37,17 @@ import 'dart:typed_data';
     }
     return null;
   }
+  // AVIF: an "ispe" box for each picture in it, the whole one the largest
+  // (one for each tile of a picture made in tiles).
+  if (isAvif(b)) {
+    ({int width, int height})? whole;
+    for (var i = 16; i + 16 <= b.length && i < 8192; i++) {
+      if (b[i] != 0x69 || b[i + 1] != 0x73 || b[i + 2] != 0x70 || b[i + 3] != 0x65) continue;
+      final size = _ok(d.getUint32(i + 8), d.getUint32(i + 12));
+      if (size != null && (whole == null || size.width * size.height > whole.width * whole.height)) whole = size;
+    }
+    return whole;
+  }
   // JPEG: walk segments to the first start-of-frame.
   if (b[0] == 0xFF && b[1] == 0xD8) {
     var i = 2;
@@ -62,6 +73,17 @@ import 'dart:typed_data';
     }
   }
   return null;
+}
+
+/// Whether [b] is an AVIF picture: a "ftyp" box that names it, first or
+/// among the kinds it is also good for.
+bool isAvif(Uint8List b) {
+  if (b.length < 16 || String.fromCharCodes(b, 4, 8) != 'ftyp') return false;
+  final end = ByteData.sublistView(b).getUint32(0).clamp(16, b.length < 64 ? b.length : 64);
+  for (var i = 8; i + 4 <= end; i += 4) {
+    if (i != 12 && String.fromCharCodes(b, i, i + 4) == 'avif') return true;
+  }
+  return false;
 }
 
 ({int width, int height})? _ok(int w, int h) =>

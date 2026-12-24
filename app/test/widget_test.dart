@@ -283,6 +283,7 @@ void main() {
       tester.view.physicalSize = const Size(1080, 2340);
       tester.view.devicePixelRatio = 3.0; // a 360 dp wide phone
       addTearDown(tester.view.reset);
+      late String pasted;
       await tester.runAsync(() async {
         final store = LibraryStore(_tmp);
         for (final name in ['first.txt', 'second.md']) {
@@ -290,7 +291,8 @@ void main() {
             ..createSync(recursive: true)
             // Different text per file: the book id is a hash of the contents.
             ..writeAsStringSync('${'A sentence with several words in it. ' * 400}\n\nThe end of $name.');
-          await store.importFile(PickedFile(path: f.path, name: name));
+          final entry = await store.importFile(PickedFile(path: f.path, name: name));
+          if (name == 'second.md') await store.notePasted(pasted = entry.id);
         }
       });
       await tester.pumpWidget(const SpikeApp());
@@ -305,6 +307,10 @@ void main() {
         expect(find.text(fact), findsNothing, reason: 'a cover has its name, not its facts: $fact');
       }
       expect(find.text('NEW'), findsNWidgets(2), reason: 'tiles mark unopened books');
+      final tiles = tester.widgetList<BookTile>(find.byType(BookTile));
+      expect([for (final t in tiles) if (t.articleView) t.entry.id], [pasted],
+          reason: 'pasted words are an article, with room for their title and how long they take');
+      expect(find.textContaining(' min'), findsOneWidget);
       expect(find.byType(BookTile), findsNWidgets(2), reason: 'covers are the default view');
       expect(find.byTooltip('Add books'), findsOneWidget);
       expect(find.byType(ContinueDock), findsNothing, reason: 'nothing has been opened yet');
