@@ -350,12 +350,16 @@ void main() {
     test('a sentence set large beside the text is not said twice', () {
       const quote = 'Evolution has entangled this form of computation with feeling';
       const whole = '<p>Yet interference alone is not enough for a mind like ours. $quote, and it cannot now be pulled apart from it by anybody.</p>';
-      for (final large in ['<p class="pullquote">$quote</p>', '<blockquote><p>“$quote”</p></blockquote>', '<p>$quote.</p>']) {
+      for (final large in ['<p class="pullquote">$quote</p>', '<blockquote><p>“$quote”</p></blockquote>']) {
         expect(between('$large$whole').where((b) => b.$2.contains('Evolution has')), hasLength(1), reason: large);
       }
       expect(between('$whole<ul><div><p>„$quote“</p></div></ul>').where((b) => b.$2.contains('Evolution has')), hasLength(2), reason: 'a list');
-      // One that is led up to, and one the text quotes, stay.
-      for (final kept in ['<p>He wrote:</p><blockquote><p>$quote.</p></blockquote>$whole', '<p>$quote.</p>${whole.replaceFirst(quote, '“$quote”')}']) {
+      // One that is led up to, one the text quotes, and one the writer says twice, stay.
+      for (final kept in [
+        '<p>He wrote:</p><blockquote><p>$quote.</p></blockquote>$whole',
+        '<blockquote><p>$quote.</p></blockquote>${whole.replaceFirst(quote, '“$quote”')}',
+        '<p>$quote.</p>$whole',
+      ]) {
         expect(between(kept).where((b) => b.$2.contains('Evolution has')), hasLength(2), reason: kept);
       }
     });
