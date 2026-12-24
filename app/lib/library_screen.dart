@@ -9,6 +9,7 @@ import 'ads/ad_views.dart';
 import 'article.dart' show ArticleProblem;
 import 'article_browser.dart';
 import 'article_metadata.dart' show ArticleMetadataJobs;
+import 'found_via.dart';
 import 'audiobook.dart'
     show AudiobookFiles, audioFilesAwayText, importAudiobookFolder, importAudiobooksAmong, isAudiobookFile;
 import 'audiobook_player.dart' show AudiobookSession;
@@ -39,6 +40,7 @@ import 'prefs.dart';
 import 'reader_screen.dart';
 import 'secret_shelf.dart';
 import 'settings_screen.dart';
+import 'picture_words.dart';
 import 'shared_text.dart';
 import 'speech_service.dart';
 import 'scene.dart' show Scene, SceneFillPainter, SketchDiscPainter, SketchFillPainter;
@@ -75,6 +77,10 @@ class _Importing {
 
   /// What is happening, when it is not a file being opened.
   final String? note;
+
+  /// The same as it goes on: the words in a thread's pictures, one after
+  /// another.
+  final said = ValueNotifier<String?>(null);
 
   /// Pages read of how many: only the card listens, so a big PDF's pages
   /// counting up do not build the whole library again four times a second.
@@ -430,16 +436,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   /// A link in a book's words, kept to read: fetched with the book still
   /// open, and asked about over it as any page is.
-  StreamSubscription<String>? _links;
+  StreamSubscription<LinkToSave>? _links;
 
-  void _saveLink(String address) {
+  void _saveLink(LinkToSave link) {
     if (!mounted) return;
     if (_index == null || _importing != null) {
       showSnack(context, 'Still adding something else. Try again in a moment.');
       return;
     }
     showSnack(context, 'Fetching the page…');
-    unawaited(_readShared(address, quietly: true));
+    unawaited(_readShared(link.address, quietly: true, via: link.via));
   }
 
   void _onPlatformEvent(Map<String, Object?> e) {
@@ -500,7 +506,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// shown as an opened file is, on its shelf and with its page open.
   /// With [quietly], nothing is opened when it was here already: a book is
   /// being read over the shelf.
-  Future<void> _readShared(String text, {String? subject, String? html, String? title, Uri? source, bool quietly = false}) async {
+  Future<void> _readShared(String text, {String? subject, String? html, String? title, Uri? source, bool quietly = false, FoundVia? via}) async {
     final link = sharedLink(tidyShared(text));
     final job = _Importing(shareName(text), note: link == null ? null : 'Fetching the page…');
     setState(() => _importing = job);
@@ -536,6 +542,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         browser: openArticleBrowser,
         downloadImages: images != ArticleImages.off,
         mayDownloadImages: images == ArticleImages.wifi ? articleOnWifi : null,
+        via: via,
+        words: PhonePictureReader(_store.root),
+        progress: (said) => job.said.value = said,
       );
     } on ArticleProblem catch (e) {
       problem = e.message;
@@ -562,13 +571,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     switch (got) {
       case SharedFile(:final file):
         await _importAll([file], openAfter: true);
-      case SharedBook(:final entry, :final existing):
+      case SharedBook(:final entry, :final existing, :final note):
         if (!existing) unawaited(ArticleMetadataJobs.instance.summariseNew(_store, entry));
         if (quietly) {
           _placeSaved();
-          if (mounted) showSnack(context, existing ? '“${entry.title}” is in your library already.' : 'Added “${entry.title}”.');
+          if (mounted) showSnack(context, existing ? '“${entry.title}” is in your library already.' : 'Added “${entry.title}”.${note == null ? '' : ' $note'}', long: note != null);
         } else {
-          await _arrive(entry, open: existing);
+          await _arrive(entry, open: existing, note: note);
         }
       case SharedCancelled():
         break;
@@ -578,8 +587,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   /// [entry], come from a share: the shelf it is on. A new one is only said
   /// to be there, to read when its reader likes; with [open], one the
-  /// library had already, its page.
-  Future<void> _arrive(LibraryEntry entry, {bool open = false}) async {
+  /// library had already, its page. [note] is said with it.
+  Future<void> _arrive(LibraryEntry entry, {bool open = false, String? note}) async {
     final idx = await _store.index();
     if (!mounted) return;
     setState(() {
@@ -594,7 +603,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     if (!open) {
       showSnack(
         context,
-        'Added “${(shown ?? entry).title}”.',
+        'Added “${(shown ?? entry).title}”.${note == null ? '' : ' $note'}',
         long: true,
         actionLabel: 'Read',
         onAction: () {
@@ -2297,10 +2306,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
 
   Widget _importCard(BuildContext context, _Importing job) => ValueListenableBuilder<(int, int)>(
         valueListenable: job.progress,
-        builder: (context, progress, _) => _importCardAt(context, job, progress.$1, progress.$2),
+        builder: (context, progress, _) => ValueListenableBuilder<String?>(
+          valueListenable: job.said,
+          builder: (context, said, _) => _importCardAt(context, job, progress.$1, progress.$2, said ?? job.note),
+        ),
       );
 
-  Widget _importCardAt(BuildContext context, _Importing job, int done, int total) {
+  Widget _importCardAt(BuildContext context, _Importing job, int done, int total, String? note) {
     final frac = total > 0 ? done / total : null;
     return Container(
       padding: const EdgeInsets.fromLTRB(Gap.l, 14, Gap.l, 14),
@@ -2315,7 +2327,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           Text(job.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Skin.title(context, size: 17)),
           const SizedBox(height: Gap.xs),
           Eyebrow(
-            job.note ?? (frac == null ? 'Opening and finding chapters…' : 'Reading page $done of $total…'),
+            note ?? (frac == null ? 'Opening and finding chapters…' : 'Reading page $done of $total…'),
           ),
           const SizedBox(height: 10),
           ClipRRect(

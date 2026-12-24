@@ -28,6 +28,8 @@ class Article {
     this.icons = const [],
     this.webView = false,
     this.paywall = false,
+    this.whole = false,
+    this.about,
   });
 
   final String title;
@@ -48,7 +50,14 @@ class Article {
   final bool webView;
   final bool paywall;
 
-  bool get suspicious => paywall || words < 150 ||
+  /// All there is of it, however short: a post, not a page read for its
+  /// article.
+  final bool whole;
+
+  /// What there is to it, when that is more than its words.
+  final String? about;
+
+  bool get suspicious => paywall || (!whole && words < 150) ||
       (expectedWords != null && words * 2 < expectedWords!);
 
   /// The site's own name ("The Guardian"), or its address ("example.com").
@@ -64,6 +73,14 @@ class Article {
   /// when (shown, not read), then the article's headings, paragraphs,
   /// lists, quotes and captioned figures.
   final String html;
+
+  /// This one, with [more] said of it.
+  Article saying(String more) => Article(
+        title: title, site: site, url: url, html: html, text: text, byline: byline, published: published,
+        language: language, expectedWords: expectedWords, images: images, spare: spare, icons: icons,
+        webView: webView, paywall: paywall, whole: whole,
+        about: [if (about != null) about!, more].join('\n'),
+      );
 
   /// The article's words, a paragraph a line.
   final String text;
@@ -924,6 +941,44 @@ Article extractArticle(String page, {
     html: _document(meta.title, meta.byline, _dateline(meta.site, meta.published), body, language: language),
   );
 }
+
+/// An article made of [body], XHTML whose pictures are named by the keys of
+/// [images], and not read from a page: a thread. [heading] stands over it,
+/// and who wrote it under that when it is [signed].
+Article madeArticle({
+  required String title,
+  required String heading,
+  required String byline,
+  required bool signed,
+  required String site,
+  required ({int year, int month, int day})? published,
+  required Uri url,
+  required String body,
+  required Map<String, Uri> images,
+  List<Uri> icons = const [],
+  String? language,
+  String? about,
+}) {
+  final text = _plainText(parseHtml('<html><body>$body</body></html>'));
+  final tongue = articleLanguage(text, language);
+  return Article(
+    title: title,
+    byline: byline,
+    site: site,
+    published: published,
+    url: url,
+    text: text,
+    language: tongue,
+    images: images,
+    icons: icons,
+    whole: true,
+    about: about,
+    html: _document(heading, signed ? byline : null, _dateline(site, published), body, language: tongue),
+  );
+}
+
+/// The words of a piece of HTML, with the line breaks it has.
+String plainOfHtml(String html) => _cleanInvisible(parseHtml('<html><body>$html</body></html>').textContent);
 
 String _dateline(String site, ({int year, int month, int day})? published) =>
     ['From $site', if (published != null) dateLabel(published)].join(' · ');

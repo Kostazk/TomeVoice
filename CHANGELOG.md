@@ -39,6 +39,19 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   a picture are set small and no longer read out. An article saved before this has them once you
   choose Get it again from the site in its menu; your place and notes stay.
 
+- **Threads from X, as one article.** Share any post of a thread and the whole of it is saved: its
+  writer's posts in order, with their pictures, the posts they quote, and a link to each video. Words
+  that are only in a picture, such as a photographed page, are read out of it on the phone and put
+  under it, to be read aloud with the rest. Articles written on X itself come with their headings. X
+  shows threads only on its own pages, so they come by way of a public service, FxTwitter, which is
+  told which post is asked for and nothing else; when it cannot be reached, X gives the words of the
+  one post, and the box before it is saved says so.
+
+- **Found via.** Share a post that only points to an article, and the article is what is saved, with
+  whose post it was on its page; tap that to go back to the post. Articles saved from a link inside
+  another say which one it was. For any other, choose Found via… in its menu and paste the post's
+  link, or write who sent it.
+
 - **Less that is not the article, read aloud.** Notes that some sites hide inside a sentence are shown
   under their paragraph with their number and passed over, as are credits for pictures and the name and date under a
   post. The number of a note is raised, and a web address written out in an article can be tapped.

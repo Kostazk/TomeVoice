@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'book_actions.dart' show openOriginal;
+import 'found_via.dart';
 import 'prefs.dart';
 import 'shared_text.dart' show copiedLinkAt, saveLink, savesLinks;
 import 'theme.dart';
@@ -157,8 +158,9 @@ Iterable<(int start, int end, bool linked)> cutAtLinks(List<TextLink> links, int
   if (at < end) yield (at, end, false);
 }
 
-/// What a tapped link offers: its page in the browser, or saved to read.
-Future<void> showLinkSheet(BuildContext context, String href, {String words = ''}) async {
+/// What a tapped link offers: its page in the browser, or saved to read, as
+/// found by way of [via], what it was in.
+Future<void> showLinkSheet(BuildContext context, String href, {String words = '', FoundVia? via}) async {
   final to = Uri.tryParse(href);
   final site = (to?.host ?? '').replaceFirst(RegExp(r'^www\.'), '');
   final path = to == null || to.path.length < 2 ? '' : Uri.decodeFull(_decodable(to.path));
@@ -205,7 +207,7 @@ Future<void> showLinkSheet(BuildContext context, String href, {String words = ''
     case 'open':
       await openOriginal(context, href);
     case 'save':
-      saveLink(href);
+      saveLink(href, via: via);
     case 'copy':
       await Clipboard.setData(ClipboardData(text: href));
       // Not offered back in the library.

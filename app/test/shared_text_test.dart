@@ -12,12 +12,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/article.dart';
 import 'package:tomevoice_spike/book_replace.dart';
+import 'package:tomevoice_spike/found_via.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/sources/net.dart';
+import 'package:tomevoice_spike/x_thread.dart';
 
 import 'article_pages.dart';
+import 'x_posts.dart';
 
 /// windows-1251 for "Пример текста", a few times over: Russian bytes no UTF-8
 /// reader could take for UTF-8.
@@ -30,10 +33,34 @@ List<int> _cp1251(String ascii, int times) {
   ];
 }
 
+/// Says of every picture the same, or fails at it.
+class _Reader implements PictureReader {
+  _Reader(this.said);
+
+  final List<String>? said;
+  final languages = <String?>[];
+  var finished = 0;
+
+  @override
+  int toFetch(String? language) => 4100000;
+
+  @override
+  Future<List<String>> read(Uint8List picture, {String? language}) async {
+    languages.add(language);
+    return said ?? (throw StateError('no data'));
+  }
+
+  @override
+  void done() => finished++;
+}
+
 class _Site {
   late HttpServer server;
   final hits = <String, int>{};
   late Uint8List epub;
+
+  /// What is answered at an address, for one test.
+  final answers = <String, String>{};
 
   String get base => 'http://127.0.0.1:${server.port}';
 
@@ -44,6 +71,12 @@ class _Site {
       final path = req.uri.path;
       hits[path] = (hits[path] ?? 0) + 1;
       final res = req.response;
+      if (answers[path] case final said?) {
+        res.headers.contentType = ContentType.json;
+        res.write(said);
+        await res.close();
+        return;
+      }
       switch (path) {
         case '/preview' || '/article':
           res.headers.contentType = ContentType.html;
@@ -125,6 +158,7 @@ void main() {
     tmp = Directory.systemTemp.createTempSync('tv_shared');
     store = LibraryStore(tmp);
     site.hits.clear();
+    site.answers.clear();
   });
 
   tearDown(() => tmp.deleteSync(recursive: true));
@@ -142,6 +176,7 @@ void main() {
     final place = ReadingCursor(sectionIndex: at.sectionIndex, blockIndex: at.blockIndex, sentenceIndex: at.sentenceIndex);
     await store.saveCursor(entry.id, place, .5);
     await store.tagBooks({entry.id}, 'Rice');
+    await store.noteFoundVia(entry.id, const FoundVia('Maria'));
     expect((await readShared(store, '$url') as SharedBook).existing, isTrue);
 
     final got = await readAgain(store, entry, url) as SharedBook;
@@ -153,8 +188,138 @@ void main() {
     final after = await store.loadLayout(entry.id);
     expect(unitAtCursor(after.units, await store.cursorFor(entry.id)), before.units.length ~/ 2);
     expect(now.progress, .5);
+    expect(store.foundVia(entry.id)!.name, 'Maria');
     await expectLater(readAgain(store, entry, Uri.parse('${site.base}/missing')), throwsA(isA<ArticleProblem>()));
     expect(await store.list(all: true), hasLength(1));
+  });
+
+  group('a post on X', () {
+    setUp(() {
+      final old = Net.allowPrivateAddresses;
+      Net.allowPrivateAddresses = true;
+      xThreadSource = (id) => Uri.parse('${site.base}/thread/$id');
+      xPostSource = (id) => Uri.parse('${site.base}/post/$id');
+      addTearDown(() {
+        Net.allowPrivateAddresses = old;
+        xThreadSource = xThreadAddress;
+        xPostSource = xPostAddress;
+      });
+    });
+
+    void thread(List<Map<String, Object?>> posts) {
+      for (final p in posts) {
+        site.answers['/thread/${p['id']}'] = answer(p, posts);
+      }
+    }
+
+    String own(String words) => jsonEncode({
+          'author_name': 'Ada Field',
+          'author_url': 'https://twitter.com/ada',
+          'html': '<blockquote><p>$words</p></blockquote>',
+        });
+
+    test('is its whole thread, once, with the words in its pictures', () async {
+      thread([
+        post('1', 'The old mill has stood by the river for years.', photos: [{'url': '${site.base}/garden.png'}]),
+        post('2', 'And it still turns.', to: '1', photos: [{'url': '${site.base}/garden.png?b'}]),
+      ]);
+      final reader = _Reader(['Read out of the picture.']);
+      final told = <String>[];
+      Article? shown;
+      final got = await readShared(store, 'https://x.com/ada/status/2?s=20',
+          downloadImages: true, words: reader, progress: told.add, preview: (a, problem, url) async {
+        shown = a;
+        expect(problem, isNull);
+        return ArticleAction.save;
+      }) as SharedBook;
+      expect(shown!.about, allOf(contains('A thread of 2 posts, with 2 pictures.'), contains('5 MB'), contains('FxTwitter')));
+      expect(got.entry.title, 'The old mill has stood by the river for years');
+      expect(got.entry.site, 'X');
+      expect(got.note, isNull);
+      expect((await shelfOf(got.entry)).name, 'Articles');
+      final l = await store.loadLayout(got.entry.id);
+      final said = [for (final u in l.units) u.text];
+      expect(said.where((s) => s == 'Read out of the picture.'), hasLength(2));
+      expect(said.indexOf('Read out of the picture.'), lessThan(said.indexOf('And it still turns.')));
+      expect(l.items.where((i) => i.isImage), hasLength(2));
+      expect(told, ['Reading the words in its pictures, 1 of 2…', 'Reading the words in its pictures, 2 of 2…']);
+      expect((reader.languages, reader.finished).toString(), '([en, en], 1)');
+      // Another of its posts is the same article.
+      final again = await readShared(store, 'https://twitter.com/ada/status/1') as SharedBook;
+      expect((again.existing, again.entry.id), (true, got.entry.id));
+    });
+
+    test('whose pictures could not be read, or were not fetched, says so', () async {
+      thread([post('1', 'The old mill by the river.', photos: [{'url': '${site.base}/garden.png'}])]);
+      final got = await readShared(store, 'https://x.com/ada/status/1', downloadImages: true, words: _Reader(null)) as SharedBook;
+      expect(got.note, contains('could not be read'));
+      expect((await store.loadLayout(got.entry.id)).items.where((i) => i.isImage), hasLength(1));
+
+      thread([post('5', 'The new mill by the river.', photos: [{'url': '${site.base}/garden.png'}])]);
+      final reader = _Reader(['Not asked for.']);
+      final off = await readShared(store, 'https://x.com/ada/status/5',
+          downloadImages: true, mayDownloadImages: () async => false, words: reader) as SharedBook;
+      expect(off.note, contains('Wi-Fi'));
+      expect(reader.languages, isEmpty);
+      expect([for (final u in (await store.loadLayout(off.entry.id)).units) u.text].join(), isNot(contains('<!--')));
+    });
+
+    test('that points to an article is that article, found via the post', () async {
+      thread([post('1', 'Worth reading: ${site.base}/news')]);
+      final got = await readShared(store, 'https://x.com/ada/status/1') as SharedBook;
+      expect(got.entry.id, articleIdOf(Uri.parse('${site.base}/news')));
+      expect(got.entry.site, '127.0.0.1');
+      final via = store.foundVia(got.entry.id)!;
+      expect((via.name, '${via.url}'), ('Ada Field on X', 'https://x.com/ada/status/1'));
+      // Shared again by another, it keeps where it was first found.
+      thread([post('7', 'And I say so too: ${site.base}/news', by: 'bob', name: 'Bob')]);
+      final again = await readShared(store, 'https://x.com/bob/status/7') as SharedBook;
+      expect((again.existing, store.foundVia(again.entry.id)!.name), (true, 'Ada Field on X'));
+      await store.noteFoundVia(again.entry.id, null);
+      expect(store.foundVia(again.entry.id), isNull);
+    });
+
+    test('that points to a page that cannot be read is itself, and the page can be opened', () async {
+      thread([post('1', 'Worth reading, every word of it: ${site.base}/missing')]);
+      final got = await readShared(store, 'https://x.com/ada/status/1', preview: (a, problem, url) async {
+        expect(problem, contains('could not be read'));
+        return ArticleAction.save;
+      }) as SharedBook;
+      expect(got.entry.site, 'X');
+      expect(store.foundVia(got.entry.id), isNull, reason: 'it was not found via itself');
+
+      thread([post('2', 'This one too, every word: ${site.base}/missing')]);
+      Uri? opened;
+      var asked = 0;
+      final page = await readShared(store, 'https://x.com/ada/status/2',
+          preview: (a, problem, url) async => asked++ == 0 ? ArticleAction.browser : ArticleAction.save,
+          browser: (url) async {
+            opened = url;
+            return FetchedPage(url: Uri.parse('${site.base}/found'), html: newsPage);
+          }) as SharedBook;
+      expect('$opened', '${site.base}/missing');
+      expect(store.foundVia(page.entry.id)!.name, 'Ada Field on X');
+    });
+
+    test('is the words X gives of it when the thread cannot be had', () async {
+      site.answers['/post/1'] = own('The old mill by the river.');
+      Article? shown;
+      final got = await readShared(store, 'https://x.com/ada/status/1', preview: (a, problem, url) async {
+        shown = a;
+        return ArticleAction.save;
+      }) as SharedBook;
+      expect(shown!.about, contains('only the words of this one post'));
+      expect(got.entry.title, 'The old mill by the river');
+      // What is here whole is not made less by asking for it again.
+      await expectLater(readAgain(store, got.entry, Uri.parse('https://x.com/ada/status/1')),
+          throwsA(isA<ArticleProblem>().having((e) => e.message, 'message', contains('nothing was changed'))));
+    });
+
+    test('that is gone says so', () async {
+      await expectLater(readShared(store, 'https://x.com/ada/status/404'),
+          throwsA(isA<ArticleProblem>().having((e) => e.message, 'message', contains('gone'))));
+      expect(await store.list(all: true), isEmpty);
+    });
   });
 
   group('what was shared', () {

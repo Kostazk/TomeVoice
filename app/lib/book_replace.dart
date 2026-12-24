@@ -12,6 +12,7 @@ import 'library_store.dart';
 import 'listening_session.dart' show BackgroundReading;
 import 'marks.dart';
 import 'novel_move.dart' show movePrefs;
+import 'picture_words.dart';
 import 'prefs.dart';
 import 'reading_rules.dart';
 import 'shared_text.dart';
@@ -162,10 +163,16 @@ Future<LibraryEntry?> getArticleAgain(BuildContext context, LibraryStore store, 
       browser: openArticleBrowser,
       downloadImages: images != ArticleImages.off,
       mayDownloadImages: images == ArticleImages.wifi ? articleOnWifi : null,
+      words: PhonePictureReader(store.root),
+      progress: (said) {
+        if (context.mounted) showSnack(context, said);
+      },
     );
     if (got is! SharedBook) return null;
     final now = await settleArticle(store, old, got.entry, before, place);
-    if (context.mounted) showSnack(context, 'It is as the site has it now. Your place and notes came with it.');
+    if (context.mounted) {
+      showSnack(context, got.note ?? 'It is as the site has it now. Your place and notes came with it.', long: got.note != null);
+    }
     return now;
   } on Object catch (e) {
     if (context.mounted) {

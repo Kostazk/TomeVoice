@@ -13,9 +13,12 @@ import 'package:tomevoice_document/tomevoice_document.dart'
 import 'article.dart';
 import 'article_images.dart';
 import 'formed_text.dart';
+import 'found_via.dart';
 import 'library_store.dart';
 import 'safe_file.dart';
+import 'sources/net.dart';
 import 'speech_service.dart' show PickedFile;
+import 'x_thread.dart';
 
 // Reading anything: a link or words shared to TomeVoice (Chrome's Share,
 // chosen text) or pasted from the clipboard. A link to a web page becomes
@@ -39,10 +42,26 @@ typedef ArticleBrowser = Future<FetchedPage?> Function(Uri url);
 
 /// A book in the library: made now, or [existing] (it came before).
 class SharedBook extends SharedOutcome {
-  const SharedBook(this.entry, {this.existing = false});
+  const SharedBook(this.entry, {this.existing = false, this.note});
 
   final LibraryEntry entry;
   final bool existing;
+
+  /// What was left out of it, for the reader to know.
+  final String? note;
+}
+
+/// Reads the words in the pictures of an article that is made of them.
+abstract interface class PictureReader {
+  /// How much is to be fetched before the first can be read; 0 once it has
+  /// been.
+  int toFetch(String? language);
+
+  /// The paragraphs in [picture]; none in one that is not of text.
+  Future<List<String>> read(Uint8List picture, {String? language});
+
+  /// No more to read for now.
+  void done();
 }
 
 /// The book file a link led to, downloaded for the usual import (a PDF's
@@ -88,16 +107,19 @@ PendingShare? shareOf(Map<Object?, Object?> raw) {
   return (id: raw['id']?.toString() ?? '', text: text, subject: subject.isEmpty ? null : subject);
 }
 
-final _toSave = StreamController<String>.broadcast();
+/// A link to save, and what it was in.
+typedef LinkToSave = ({String address, FoundVia? via});
+
+final _toSave = StreamController<LinkToSave>.broadcast();
 
 /// Links chosen in a book to be saved as articles, which the library does,
 /// with the book still open over it.
-Stream<String> get linksToSave => _toSave.stream;
+Stream<LinkToSave> get linksToSave => _toSave.stream;
 
 /// Whether the library is there to save one.
 bool get savesLinks => _toSave.hasListener;
 
-void saveLink(String address) => _toSave.add(address);
+void saveLink(String address, {FoundVia? via}) => _toSave.add((address: address, via: via));
 
 /// One share at a time: two at once could each make an Articles shelf.
 Future<void> _queue = Future<void>.value();
@@ -113,7 +135,9 @@ void resetShareQueue() => _queue = Future<void>.value();
 /// [html] is the same words as copied with their look (headings, bold,
 /// lists): words that are not a link become a book of it, kept as they
 /// were. [title] is what they are to be called and [source] the page they
-/// are from, where these are known.
+/// are from, where these are known. [via] is where the link was found, and
+/// [words] reads the pictures of a thread; how far it has come is told to
+/// [progress].
 ///
 /// Throws [ArticleProblem] in words for the reader, and what an import
 /// throws (a ParseException, say).
@@ -129,8 +153,11 @@ Future<SharedOutcome> readShared(
   ArticleBrowser? browser,
   bool downloadImages = false,
   Future<bool> Function()? mayDownloadImages,
+  FoundVia? via,
+  PictureReader? words,
+  void Function(String said)? progress,
 }) {
-  final run = _queue.then((_) => _read(store, text, subject: subject, html: html, title: title, source: source, legacy: legacy ?? _platformCharset,
+  final run = _queue.then((_) => _read(store, text, via: via, words: words, progress: progress, subject: subject, html: html, title: title, source: source, legacy: legacy ?? _platformCharset,
       preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
@@ -148,8 +175,9 @@ Future<SharedOutcome> readKept(
   CharsetDecoder? legacy,
   bool downloadImages = false,
   Future<bool> Function()? mayDownloadImages,
+  PictureReader? words,
 }) {
-  final run = _queue.then((_) => _readLink(store, link, subject: title, legacy: legacy ?? _platformCharset, copy: copy,
+  final run = _queue.then((_) => _readLink(store, link, words: words, subject: title, legacy: legacy ?? _platformCharset, copy: copy,
       downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
@@ -167,8 +195,10 @@ Future<SharedOutcome> readAgain(
   ArticleBrowser? browser,
   bool downloadImages = false,
   Future<bool> Function()? mayDownloadImages,
+  PictureReader? words,
+  void Function(String said)? progress,
 }) {
-  final run = _queue.then((_) => _readLink(store, link, renew: old, legacy: legacy ?? _platformCharset, preview: preview,
+  final run = _queue.then((_) => _readLink(store, link, renew: old, words: words, progress: progress, legacy: legacy ?? _platformCharset, preview: preview,
       browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
@@ -186,6 +216,9 @@ Future<SharedOutcome> _read(
   ArticleBrowser? browser,
   required bool downloadImages,
   Future<bool> Function()? mayDownloadImages,
+  FoundVia? via,
+  PictureReader? words,
+  void Function(String said)? progress,
 }) async {
   final text = tidyShared(raw);
   if (text.isEmpty) throw const ArticleProblem('There is nothing to read in that.');
@@ -193,7 +226,7 @@ Future<SharedOutcome> _read(
   return link == null
       ? _readText(store, text,
           html: html, given: title, from: source, legacy: legacy, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages)
-      : _readLink(store, link, subject: subject, legacy: legacy, preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages);
+      : _readLink(store, link, via: via, words: words, progress: progress, subject: subject, legacy: legacy, preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages);
 }
 
 /// Words as a book named from their first line, on the shelf new books go
@@ -380,16 +413,31 @@ Future<SharedOutcome> _readLink(
   LibraryEntry? renew,
   required bool downloadImages,
   Future<bool> Function()? mayDownloadImages,
+  FoundVia? via,
+  PictureReader? words,
+  void Function(String said)? progress,
 }) async {
   // One asked for again is known, under this address or another of its own.
   Future<LibraryEntry?> held(Uri url) async => renew == null ? await _known(store, articleIdOf(url)) : null;
+  // One here already keeps where it was first found.
+  SharedBook here(LibraryEntry e) {
+    if (via case final found? when store.foundVia(e.id) == null) unawaited(store.noteFoundVia(e.id, found));
+    return SharedBook(e, existing: true);
+  }
+
   final known = await held(link);
-  if (known != null) return SharedBook(known, existing: true);
+  if (known != null) return here(known);
   Article? article;
   String? problem;
   var address = cleanUrl(link);
-  try {
-    final got = await fetchLink(link, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
+
+  // The page a post is there to point to, and the post.
+  Uri? pointed;
+  FoundVia? byPost;
+
+  /// Reads the article at [url]; or gives what that came to instead.
+  Future<SharedOutcome?> open(Uri url, String? subject) async {
+    final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
     if (got case FetchedFile(:final path, :final name, :final mime)) {
       if (renew != null) throw const ArticleProblem('That address leads to a file now, not to an article.');
       return SharedFile(PickedFile(path: path, name: name, mime: mime));
@@ -397,8 +445,53 @@ Future<SharedOutcome> _readLink(
     final page = got as FetchedPage;
     address = cleanUrl(page.url);
     final again = await held(address);
-    if (again != null) return SharedBook(again, existing: true);
+    if (again != null) return here(again);
     article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
+    return null;
+  }
+
+  try {
+    if (xPostOf(link) case final post?) {
+      final (:thread, :through) = await _threadAt(post, whole: renew != null);
+      final page = renew == null ? xPageOf(thread) : null;
+      if (page != null) {
+        // A post that is there to point to an article: that is what is read.
+        final before = via;
+        byPost = FoundVia('${thread.first.name} on X', thread.first.url);
+        via = byPost;
+        try {
+          final had = await held(page.url);
+          if (had != null) return here(had);
+          if (await open(page.url, page.title) case final other?) return other;
+          article = article?.saying('Found via ${byPost.name}.');
+        } on Object {
+          article = null;
+        }
+        if (article == null) {
+          via = before;
+          pointed = page.url;
+          problem = 'The page this post links to could not be read. This is the post itself.';
+        }
+      }
+      if (article == null) {
+        var made = xArticle(thread);
+        if (thread.pictures == 0) {
+          // Nothing to say of them.
+        } else if (!downloadImages) {
+          made = made.saying('Its pictures, and any words in them, are left out: “Download article images” is off in Settings.');
+        } else if (mayDownloadImages != null && !await mayDownloadImages()) {
+          made = made.saying('Without Wi-Fi its pictures, and any words in them, are left out.');
+        } else if (words != null) {
+          final more = words.toFetch(made.language);
+          made = made.saying('Any words in its pictures are read out as well, on top of that time.'
+              '${more == 0 ? '' : ' What reads them is fetched the first time (${(more / 1e6).ceil()} MB).'}');
+        }
+        article = made.saying(through);
+        address = made.url;
+      }
+    } else if (await open(link, subject) case final other?) {
+      return other;
+    }
   } on ArticleProblem catch (e) {
     if (preview == null && copy == null) rethrow;
     problem = e.message;
@@ -418,7 +511,7 @@ Future<SharedOutcome> _readLink(
     final found = article;
     if (found != null) {
       final again = await held(found.url);
-      if (again != null) return SharedBook(again, existing: true);
+      if (again != null) return here(again);
     }
     if (preview == null) break;
     final action = await preview(article, problem, article?.url ?? address);
@@ -426,10 +519,11 @@ Future<SharedOutcome> _readLink(
     if (action == ArticleAction.save && article != null) break;
     if (action != ArticleAction.browser || browser == null) return const SharedCancelled();
     try {
-      final rendered = await browser(article?.url ?? address);
+      final rendered = await browser(pointed ?? article?.url ?? address);
       if (rendered == null) return const SharedCancelled();
       address = cleanUrl(rendered.url);
       article = await _extract(rendered.html, address, subject, downloadImages, true, true);
+      if (pointed != null) via = byPost;
       problem = null;
     } on ArticleProblem catch (e) {
       problem = e.message;
@@ -442,7 +536,27 @@ Future<SharedOutcome> _readLink(
   final url = cleanUrl(accepted.url);
   final title = bookTitle(accepted.title);
   final fetch = downloadImages && (mayDownloadImages == null || await mayDownloadImages());
-  final file = await articleFile(accepted, download: fetch);
+  // Words that are only in a picture, in a thread most often: read out of it.
+  final reader = accepted.whole ? words : null;
+  var unread = false;
+  final file = await articleFile(
+    accepted,
+    download: fetch,
+    // A thread's pictures are what it is made of.
+    most: accepted.whole ? 40 : 12,
+    words: reader == null
+        ? null
+        : (picture, nth, of) async {
+            progress?.call(of == 1 ? 'Reading the words in its picture…' : 'Reading the words in its pictures, $nth of $of…');
+            try {
+              return await reader.read(picture, language: accepted.language);
+            } on Object {
+              unread = true;
+              return const <String>[];
+            }
+          },
+  );
+  reader?.done();
   final date = accepted.published;
   var entry = await store.importMade(
     id: renew?.id ?? articleIdOf(url),
@@ -464,7 +578,67 @@ Future<SharedOutcome> _readLink(
     final icon = await fetchSiteIcon(accepted.icons);
     if (icon != null) entry = await store.keepSiteIcon(entry.id, icon.bytes, icon.extension) ?? entry;
   }
-  return SharedBook(entry);
+  if (via case final found? when renew == null) await store.noteFoundVia(entry.id, found);
+  return SharedBook(
+    entry,
+    note: !accepted.whole || accepted.images.isEmpty
+        ? null
+        : downloadImages && !fetch
+            ? 'Its pictures, and any words in them, were left out: they wait for Wi-Fi. '
+                'Then “Get it again from the site” has them.'
+            : unread
+                ? 'The words in its pictures could not be read. “Get it again from the site” tries again.'
+                : null,
+  );
+}
+
+/// Where threads are asked for (tests stand in for both).
+@visibleForTesting
+Uri Function(String post) xThreadSource = xThreadAddress;
+@visibleForTesting
+Uri Function(String post) xPostSource = xPostAddress;
+
+/// The thread with [post] in it, and what is to be said of how it was had.
+/// When only the one post can be had, that is it, unless the [whole] is
+/// wanted: an article asked for again is not to lose the rest of itself.
+Future<({XThread thread, String through})> _threadAt(String post, {required bool whole}) async {
+  Future<NetResponse> ask(Uri url) => Net.instance.request('$url',
+      headers: {'Accept': 'application/json'}, timeout: const Duration(seconds: 20),
+      total: const Duration(seconds: 30), maxBytes: 4 << 20);
+  Object? trouble;
+  var gone = false;
+  try {
+    final got = await ask(xThreadSource(post));
+    final thread = got.ok ? readXThread(got.text('utf-8'), post) : null;
+    if (thread != null) {
+      return (thread: thread, through: 'It comes by way of FxTwitter, as X shows threads only on its own pages.');
+    }
+    gone = got.ok || got.status == 404 || got.status == 401;
+  } on Object catch (e) {
+    trouble = e;
+  }
+  try {
+    final got = await ask(xPostSource(post));
+    final thread = got.ok ? readXPost(got.text('utf-8'), post) : null;
+    if (thread != null) {
+      if (whole) throw const ArticleProblem('X gave only a part of it just now, so nothing was changed. Try again later.');
+      return (thread: thread, through: 'X gave only the words of this one post just now, without the rest of its thread or any pictures.');
+    }
+    gone = gone && (got.status == 404 || got.status == 403);
+  } on ArticleProblem {
+    rethrow;
+  } on Object catch (e) {
+    trouble ??= e;
+    gone = false;
+  }
+  throw ArticleProblem(
+    gone
+        ? 'That post is gone, or only those its writer lets in can see it.'
+        : trouble == null
+            ? 'X did not give that post just now. Try again in a while.'
+            : friendlyError(trouble),
+    browse: true,
+  );
 }
 
 /// The article in [html], read three times: by the app's own reader, by

@@ -59,6 +59,7 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
               if (article.published != null) dateLabel(article.published!)].join(' · ')),
             const SizedBox(height: 12),
             Text('About ${tileTime(article.words, speed: _speedFor(article))} to listen to.'),
+            if (article.about case final about?) ...[const SizedBox(height: 12), Text(about)],
           ] else Text(url.host),
           if (short || problem != null) ...[
             const SizedBox(height: 16),

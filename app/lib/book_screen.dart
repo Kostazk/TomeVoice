@@ -20,6 +20,7 @@ import 'cast_sheet.dart';
 import 'comic_reader.dart' show openComic;
 import 'chapter_finder.dart';
 import 'export_audio_sheet.dart';
+import 'found_via.dart';
 import 'fast_scroller.dart';
 import 'journal.dart' show JournalStamp, JournalStore;
 import 'journal_page.dart';
@@ -671,6 +672,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     ));
                   case 'journal':
                     await openJournal(context, bookId: _entry.id, bookTitle: _entry.title, stampNow: _stampNow);
+                  case 'via':
+                    await _askVia();
                   case 'cover':
                     await changeCover(context, _store, _entry);
                   case 'rename':
@@ -745,6 +748,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     const PopupMenuItem(value: 'chapters', child: Text('Chapters…')),
                   if (localArticleBuild && LocalArticleModel.summaries.ready && !_summarised)
                     const PopupMenuItem(value: 'summarise', child: Text('Summarise')),
+                  const PopupMenuItem(value: 'via', child: Text('Found via…')),
                 ],
                 const PopupMenuItem(value: 'rules', child: Text('Reading rules')),
                 const PopupMenuItem(value: 'cover', child: Text('Change cover')),
@@ -810,6 +814,14 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     more: Icons.open_in_new_rounded,
                   ),
                 ),
+        if (_store.foundVia(e.id) case final via?)
+          _detail(
+            context,
+            icon: Icons.forum_outlined,
+            label: 'Found via ${via.name}',
+            onTap: () => unawaited(via.url == null ? _askVia() : openOriginal(context, '${via.url}')),
+            more: via.url == null ? Icons.edit_outlined : Icons.open_in_new_rounded,
+          ),
         if (e.tags.isNotEmpty)
           _detail(
             context,
@@ -965,6 +977,19 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         ),
       ),
     );
+  }
+
+  /// Where this article was found, as its reader puts it.
+  Future<void> _askVia() async {
+    final via = _store.foundVia(_entry.id);
+    final said = await showDialog<String>(
+      context: context,
+      animationStyle: sheetMotion(context),
+      builder: (_) => _ViaDialog(via: via),
+    );
+    if (said == null) return;
+    await _store.noteFoundVia(_entry.id, FoundVia.of(said));
+    if (mounted) setState(() {});
   }
 
   /// The book's series in its order; another of them opens its own page.
@@ -1507,4 +1532,59 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       ),
     );
   }
+}
+
+/// Where an article was found: a link to the post, a name, or both. Pops
+/// what was written, nothing for one to be forgotten, or null (Cancel).
+class _ViaDialog extends StatefulWidget {
+  const _ViaDialog({required this.via});
+
+  final FoundVia? via;
+
+  @override
+  State<_ViaDialog> createState() => _ViaDialogState();
+}
+
+class _ViaDialogState extends State<_ViaDialog> {
+  late final TextEditingController _words = TextEditingController(
+    text: [if (widget.via != null) widget.via!.name, if (widget.via?.url != null) '${widget.via!.url}'].join(' '),
+  );
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Found via'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'A link to the post you found it in, or the name of whoever sent it.',
+              style: Skin.ui(size: 14, weight: FontWeight.w400, color: Skin.inkSoftOn(context)).copyWith(height: 1.45),
+            ),
+            const SizedBox(height: Gap.l),
+            TextField(
+              key: const Key('via-words'),
+              autofillHints: null,
+              controller: _words,
+              autofocus: true,
+              minLines: 1,
+              maxLines: 4,
+              style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context)),
+              decoration: const InputDecoration(hintText: 'https://… or a name'),
+            ),
+          ],
+        ),
+        actions: [
+          if (widget.via != null)
+            TextButton(onPressed: () => Navigator.pop(context, ''), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, _words.text), child: const Text('Save')),
+        ],
+      );
 }
