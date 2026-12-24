@@ -63,8 +63,14 @@ void main() {
       expect(madeUpNames(text, title: 'Peter Rivers Brings Water', summary: 'The author praises Peter Rivers for his plan.'), {'Peter Rivers'});
     });
 
-    test('is judged in the article’s own alphabet only', () {
-      expect(madeUpNames(coward, title: 'Criticism of the Prime Minister', summary: 'The Greek Parliament waits.'), isEmpty);
+    test('is found in English too, of a Greek article', () {
+      expect(madeUpNames(coward, title: 'Criticism of Michalis Deilos'), {'Michalis Deilos'});
+      expect(madeUpNames(coward, title: 'The coward', summary: 'He criticises Prime Minister Kyriakos Mitsotakis.'), {'Kyriakos Mitsotakis'});
+      expect(madeUpNames(coward, title: 'Mitsotakis, a coward'), {'Mitsotakis'});
+      expect(madeUpNames(coward, title: 'Criticism of the Prime Minister', summary: 'The Greek Parliament waits. Maria Karystianou asked him.'), isEmpty);
+      const named = 'Ο Κυριάκος Μητσοτάκης μίλησε στη Βουλή. Απάντησε ο Ευάγγελος Βενιζέλος, και μετά πάλι ο Μητσοτάκης.';
+      expect(madeUpNames(named, title: 'Kyriakos Mitsotakis in Parliament', summary: 'Evangelos Venizelos answered him in Athens, Attica.'), isEmpty);
+      expect(madeUpNames('A cowardly prime minister.', title: 'Ο Μιχάλης Δειλός'), isEmpty, reason: 'no telling');
     });
 
     test('goes with its sentence', () {

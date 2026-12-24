@@ -87,10 +87,11 @@ bool keepsNames(String own, String suggested, String text) {
 /// article, never gives: "Michael Craven" for one that only calls somebody
 /// craven. Two words or more with a capital, one of them nowhere in the
 /// article and none a name in it; in Greek, where little else has a capital
-/// inside a sentence, a surname by itself too. Empty when there is no
-/// telling, the two being in different alphabets.
+/// inside a sentence, a surname by itself too. Of a Greek article told in
+/// English, only names that sound Greek; the other way about there is no
+/// telling, and none are found.
 Set<String> madeUpNames(String text, {required String title, String summary = ''}) {
-  if (_greek('$title $summary') != _greek(text)) return const {};
+  if (_greek('$title $summary') != _greek(text)) return _greek(text) ? _madeUpInLatin(text, '$title. $summary') : const {};
   final names = _namesIn(text);
   final words = {for (final m in _titleWord.allMatches(text)) _plain(m[0]!)};
   final short = {
@@ -123,6 +124,53 @@ Set<String> madeUpNames(String text, {required String title, String summary = ''
   if (!_everyWord(title)) return out..addAll(strangers(title));
   final has = _wordsOf(title).map(_plain).toSet();
   return out..addAll([for (final n in out) if (n.split(' ').any((w) => has.any((h) => _sameName(h, _plain(w))))) n]);
+}
+
+/// How [word] sounds, near enough, in Latin letters whichever it has:
+/// "Μητσοτάκης" and "Mitsotakis" are the same.
+String _sound(String word) {
+  var s = _plain(word);
+  for (final (from, to) in const [
+    ('ου', 'u'), ('αι', 'e'), ('ει', 'i'), ('οι', 'i'), ('ευ', 'ev'), ('αυ', 'av'), ('μπ', 'b'), ('ντ', 'd'), ('γκ', 'g'), ('γγ', 'ng'), //
+    ('α', 'a'), ('β', 'v'), ('γ', 'g'), ('δ', 'd'), ('ε', 'e'), ('ζ', 'z'), ('η', 'i'), ('θ', 'th'), ('ι', 'i'), ('κ', 'k'), ('λ', 'l'), ('μ', 'm'),
+    ('ν', 'n'), ('ξ', 'x'), ('ο', 'o'), ('π', 'p'), ('ρ', 'r'), ('σ', 's'), ('τ', 't'), ('υ', 'i'), ('φ', 'f'), ('χ', 'h'), ('ψ', 'ps'), ('ω', 'o'),
+    ('ph', 'f'), ('ch', 'h'), ('kh', 'h'), ('gh', 'g'), ('dh', 'd'), ('ou', 'u'), ('ei', 'i'), ('oi', 'i'), ('ai', 'e'), ('y', 'i'), ('c', 'k'), ('w', 'o'),
+  ]) {
+    s = s.replaceAll(from, to);
+  }
+  return s.replaceAllMapped(RegExp(r'(.)\1+'), (m) => m[1]!);
+}
+
+/// How Greek names end in Latin letters, and surnames that can be no other
+/// word.
+final _greekEnding = RegExp(r'(as|is|os|ou|a|i)$');
+final _greekSurname = RegExp(r'..(akis|idis|iadis|opoulos|opoulou|oglou)$');
+
+/// The names in [written], in English, that sound Greek and that [text], in
+/// Greek, never gives.
+Set<String> _madeUpInLatin(String text, String written) {
+  final names = {for (final n in _namesIn(text)) _sound(n)};
+  final words = {for (final w in {for (final m in _titleWord.allMatches(text)) m[0]!}) _sound(w)};
+  bool made(List<String> run) {
+    final said = run.map(_sound);
+    return !names.any((n) => said.any((w) => _sameName(n, w))) && !said.every((w) => words.any((t) => _sameName(t, w)));
+  }
+
+  final out = <String>{};
+  for (final run in _capitalised(written)) {
+    // "Prime Minister Kyriakos Mitsotakis": the end of it is the name.
+    var at = run.length;
+    while (at > 0 && _greekEnding.hasMatch(run[at - 1])) {
+      at--;
+    }
+    final name = run.sublist(at);
+    if (name.length > 1 && made(name)) out.add(name.join(' '));
+  }
+  for (final word in _wordsOf(written)) {
+    if (word[0] == word[0].toLowerCase() || !_greekSurname.hasMatch(word) || out.any((n) => n.contains(word))) continue;
+    if (made([word])) out.add(word);
+  }
+  return out;
 }
 
 /// What a Greek summary may write with a capital though its article does
