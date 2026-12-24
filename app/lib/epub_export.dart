@@ -6,7 +6,7 @@ import 'dart:isolate';
 import 'package:archive/archive_io.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
-import 'package:tomevoice_document/tomevoice_document.dart' show BlockRole, Section;
+import 'package:tomevoice_document/tomevoice_document.dart' show BlockRole, Section, isAvif;
 
 import 'folders.dart';
 import 'library_store.dart';
@@ -424,12 +424,14 @@ String? _imageExt(List<int> bytes) {
   if (at(0, const [0x89, 0x50, 0x4E, 0x47])) return '.png';
   if (at(0, ascii.encode('GIF87a')) || at(0, ascii.encode('GIF89a'))) return '.gif';
   if (at(0, ascii.encode('RIFF')) && at(8, ascii.encode('WEBP'))) return '.webp';
+  if (isAvif(bytes)) return '.avif';
   return null;
 }
 
 String _imageType(String href) => switch (href.substring(href.lastIndexOf('.'))) {
       '.png' => 'image/png',
       '.webp' => 'image/webp',
+      '.avif' => 'image/avif',
       '.gif' => 'image/gif',
       _ => 'image/jpeg',
     };

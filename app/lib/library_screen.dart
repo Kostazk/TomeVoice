@@ -138,10 +138,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// The page [id] is on, or -1.
   int _pageOf(String id, LibraryIndex idx) => _pagesOf(idx).indexWhere((p) => p.booksIn(idx).any((e) => e.id == id));
 
-  /// Whether [e] is an article: from a web page, or on the Articles shelf,
-  /// where pasted words go.
+  /// Whether [e] is an article: from a web page, pasted, or on the Articles
+  /// shelf.
   bool _isArticle(LibraryEntry e) =>
       e.site != null ||
+      _store.isPasted(e) ||
       (_index?.categories.any((c) => isArticlesShelf(c) && c.id == e.category) ?? false);
 
   final _searchController = TextEditingController();

@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
-import 'package:tomevoice_document/tomevoice_document.dart' show imageSize;
+import 'package:tomevoice_document/tomevoice_document.dart' show imageSize, isAvif;
 
 import 'article.dart';
 import 'sources/net.dart';
@@ -21,14 +22,32 @@ typedef ArticlePicture = ({Uint8List bytes, String extension, String type, int w
   if (b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 && b[8] == 0x57 && b[9] == 0x45) {
     return (extension: 'webp', type: 'image/webp');
   }
+  // Not asked for, but some servers send it whatever they are asked.
+  if (isAvif(b)) return (extension: 'avif', type: 'image/avif');
   return null;
 }
 
-ArticlePicture? _pictureOf(Uint8List bytes) {
+Future<ArticlePicture?> _pictureOf(Uint8List bytes) async {
   final kind = _pictureKind(bytes);
   final size = kind == null ? null : imageSize(bytes);
   if (kind == null || size == null || size.width <= 2 || size.height <= 2) return null;
+  if (kind.extension == 'avif' && !await _opensHere(bytes)) return null;
   return (bytes: bytes, extension: kind.extension, type: kind.type, width: size.width, height: size.height);
+}
+
+/// Whether this phone can show [bytes]: Android has known AVIF since 12.
+Future<bool> _opensHere(Uint8List bytes) async {
+  try {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    try {
+      (await ui.ImageDescriptor.encoded(buffer)).dispose();
+      return true;
+    } finally {
+      buffer.dispose();
+    }
+  } on Object {
+    return false;
+  }
 }
 
 const _maxPicture = 3 * 1024 * 1024;
@@ -62,7 +81,7 @@ Future<ArticlePicture?> fetchPicture(
       timeout: const Duration(seconds: 10),
       total: total,
     );
-    return response.status == 200 ? _pictureOf(response.bytes) : null;
+    return response.status == 200 ? await _pictureOf(response.bytes) : null;
   } on Object {
     // The text and the other pictures still make a readable book.
     return null;
@@ -83,7 +102,7 @@ Future<ArticlePicture?> fetchSiteIcon(List<Uri> icons) async {
         total: const Duration(seconds: 8),
       );
       if (response.status != 200) continue;
-      final picture = _pictureOf(response.bytes) ?? _pictureOf(pngInIcon(response.bytes) ?? Uint8List(0));
+      final picture = await _pictureOf(response.bytes) ?? await _pictureOf(pngInIcon(response.bytes) ?? Uint8List(0));
       if (picture != null && picture.width >= 32 && picture.height >= 32) return picture;
     } on Object {
       continue;

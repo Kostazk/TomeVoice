@@ -851,6 +851,14 @@ class ArticleMetadataJobs extends ChangeNotifier {
     phase = 'Loading the local model…';
     LongJobs.instance.begin(_keepJob(store), hint: byHand);
     notifyListeners();
+    // Removed while it is read: there is nothing to write it for.
+    Future<void> stopIfRemoved() async {
+      final there = (await store.index(all: true)).entries.any((e) => e.id == entry.id);
+      if (!there && activeId == entry.id) cancel();
+    }
+
+    void changed() => unawaited(stopIfRemoved().catchError((Object _) {}));
+    store.changes.addListener(changed);
     try {
       final text = articleMetadataText(layout);
       if (text.trim().isEmpty) {
@@ -1001,6 +1009,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
         error = e.toString();
       }
     } finally {
+      store.changes.removeListener(changed);
       await _session?.close();
       _session = null;
       activeId = null;

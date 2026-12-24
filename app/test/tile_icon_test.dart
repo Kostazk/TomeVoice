@@ -1,5 +1,6 @@
 // An article with no picture shows its site's icon on its tile: clear of the
-// words at the foot and of the badge, however long its title is.
+// words at the foot and of the badge, however long its title is. No word of
+// a title is cut in two for want of room.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,4 +62,47 @@ void main() {
       });
     }
   }
+
+  testWidgets('a long word makes its title smaller, and is not cut', (tester) async {
+    Future<TextStyle> style(String title, {double width = 120}) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: width,
+            height: width * 1.6,
+            child: BookTile(entry: article(title), onOpen: () {}, onLongPress: () {}, articleView: true),
+          ),
+        ),
+      ));
+      return tester.widget<Text>(find.text(title)).style!;
+    }
+
+    final plain = await style('On the web');
+    // The test font is as wide as it is high: 8 letters of 13 are wider than
+    // the 99 a tile of 120 leaves.
+    final long = await style('Exchange on the web');
+    expect(long.fontSize, lessThan(plain.fontSize!));
+    expect(long.fontSize! * 8, lessThanOrEqualTo(99));
+    // One that would have to be tiny is cut after all.
+    final longest = await style('Internationalisation');
+    expect(longest.fontSize, closeTo(plain.fontSize! * 0.72, 0.01));
+  });
+
+  testWidgets('a cover drawn from the title says its site, and no file type', (tester) async {
+    Future<void> show(LibraryEntry entry) =>
+        tester.pumpWidget(MaterialApp(home: Center(child: BookCover(entry: entry, width: 112))));
+    await show(article('On the web'));
+    expect(find.text('The New Yorker'), findsOneWidget);
+    await show(LibraryEntry(
+      id: 'b',
+      title: 'Pasted words',
+      authors: const [],
+      source: SourceKind.text,
+      wordCount: 300,
+      sourcePath: '/b/book.txt',
+      addedAt: DateTime(2026, 12, 23),
+    ));
+    expect(find.text('Pasted words'), findsOneWidget);
+    expect(find.text('TXT'), findsNothing);
+  });
 }

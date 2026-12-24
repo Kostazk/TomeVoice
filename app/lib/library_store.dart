@@ -1970,15 +1970,20 @@ class LibraryStore {
   Future<void> notePasted(String id, {bool titled = false}) async {
     try {
       await File('${bookDir(id)}/pasted').writeAsString(titled ? 'titled' : '');
+      _pasted[id] = true;
+      changes.value++;
     } on FileSystemException {
       // It keeps its first line for a title.
     }
   }
 
+  /// The books known to be noted as pasted, or not: every tile asks.
+  final _pasted = <String, bool>{};
+
   /// Whether [entry] was: noted, or from no site and called by a first line
   /// cut short (one from before it was noted).
   bool isPasted(LibraryEntry entry) =>
-      File('${bookDir(entry.id)}/pasted').existsSync() ||
+      (_pasted[entry.id] ??= File('${bookDir(entry.id)}/pasted').existsSync()) ||
       (entry.site == null && (entry.ownTitle ?? entry.title).endsWith('…'));
 
   /// Whether [entry] is pasted and has no title but its first line: it is
@@ -2501,6 +2506,7 @@ class LibraryStore {
     _window = null;
     _unwritten.clear();
     _madeDirs.clear();
+    _pasted.clear();
     _layoutEpoch++;
     _layouts.clear();
     _novels.clear();
@@ -2738,6 +2744,7 @@ class LibraryStore {
       _downloads.remove(id);
     });
     _madeDirs.remove(id);
+    _pasted.remove(id);
     _forgetLayout(id);
     _novelWritten(id);
     await _change((entries) => [for (final e in entries) if (e.id != id) e]);

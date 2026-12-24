@@ -546,6 +546,12 @@ class Net {
         }
         continue;
       }
+      // Said to be too long: nothing of it is fetched. (Not said, -1, for one
+      // that comes compressed.)
+      if (res.contentLength > maxBytes) {
+        await res.listen(null).cancel();
+        throw HttpException('The page is too large', uri: uri);
+      }
       final builder = BytesBuilder(copy: false);
       // Each piece within the step's time, and all of them by the deadline.
       await for (final chunk in res.timeout(step())) {
