@@ -8,55 +8,55 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **A library by where you are.** It opens on what you have started, with To read and Finished
   either side, instead of shelves you sort things onto. Pull what is finished down a little and its
   tags are topics above it: tap one to see only that, with Books as one of them when there are any.
-  What is worth
-  keeping goes in your anthology once it is finished: a star on its tile, and first of the topics.
-  The covers of the rest fade a little once they are finished. Books can be marked as finished from
-  the library, and sorted by the shortest first. Your own shelves are still there, in Settings under
-  Library.
+  What is worth keeping goes in your anthology once it is finished: a star on its tile, and first of
+  the topics. The covers of the rest fade a little once they are finished. Books can be marked as
+  finished from the library, and sorted by the shortest first. In the list, an article says how long
+  it takes, as its tile does. Your own shelves are still there, in Settings under Library; there,
+  finished articles are grouped below those still to read.
 
-- **Find voices more easily.** Voice pickers group voices by their engine, with speakers folded
-  away until opened. Natural voice downloads show speed control and the measured generation rate.
+- **Find voices more easily.** Voice pickers group voices by their engine, with speakers folded away
+  until opened. Natural voice downloads show speed control and the measured generation rate.
 
 - **Article covers.** Longer titles and simpler rows, with room for the article's own words, the
-  site each article is from, and that site's icon when the article has no picture. Article
-  tiles are smaller and show how long each takes, pasted ones too; covers on every shelf leave out
-  the format and language, which are on the book's page. A title with a long word is set a little
-  smaller, so that the word is not cut in two.
+  site each article is from, and that site's icon when the article has no picture. Article tiles are
+  smaller and show how long each takes, pasted ones too; covers on every shelf leave out the format
+  and language, which are on the book's page. A title with a long word is set a little smaller, so
+  that the word is not cut in two.
 
 - **Whole articles.** Articles laid out in several blocks, as the New Yorker does, are read from
   their first paragraph. The picture over an article comes with it, pasted words keep the pictures
-  copied with them, and web addresses pulled apart from their links are no longer read out.
-  A page pasted whole starts at its headline, not its menu. The browser finds the author too.
-  Articles left with no picture are looked at again for one, on Wi-Fi if that is when pictures are
-  fetched. Pictures you can tap to enlarge are kept, AVIF ones too, and one shared at a size too
-  large to fetch comes at the size the page shows it. The box before an article is saved says how
-  long it takes to listen to, and no longer how it was fetched.
+  copied with them, and web addresses pulled apart from their links are no longer read out. A page
+  pasted whole starts at its headline, not its menu. The browser finds the author too. Articles left
+  with no picture are looked at again for one, on Wi-Fi if that is when pictures are fetched.
+  Pictures you can tap to enlarge are kept, AVIF ones too, and one shared at a size too large to
+  fetch comes at the size the page shows it. The box before an article is saved says how long it
+  takes to listen to, and no longer how it was fetched.
 
 - **Links, videos and captions in articles.** Words that were a link still are: tap them to open the
   page, or to save it to read here. A video in an article from YouTube, Vimeo and the like has its
   picture in its place, or a line that says what it is; a tap plays it, in the site's own app if the
-  phone has it. The words under
-  a picture are set small and no longer read out. An article saved before this has them once you
-  choose Get it again from the site in its menu; your place and notes stay.
+  phone has it. The words under a picture are set small and no longer read out. An article saved
+  before this has them once you choose Get it again from the site in its menu; your place and notes
+  stay, and its summary and chapter names are written again if the text has changed.
 
 - **Threads from X, as one article.** Share any post of a thread and the whole of it is saved: its
-  writer's posts in order, with their pictures, the posts they quote, and a link to each video. Words
-  that are only in a picture, such as a photographed page, are read out of it on the phone and put
-  under it, to be read aloud with the rest. Articles written on X itself come with their headings. X
-  shows threads only on its own pages, so they come by way of a public service, FxTwitter, which is
-  told which post is asked for and nothing else; when it cannot be reached, X gives the words of the
-  one post, and the box before it is saved says so.
+  writer's posts in order, with their pictures, the posts they quote, and a link to each video.
+  Words that are only in a picture, such as a photographed page, are read out of it on the phone and
+  put under it, to be read aloud with the rest. Articles written on X itself come with their
+  headings. X shows threads only on its own pages, so they come by way of a public service,
+  FxTwitter, which is told which post is asked for and nothing else; when it cannot be reached, X
+  gives the words of the one post, and the box before it is saved says so.
 
 - **Found via.** Share a post that only points to an article, and the article is what is saved, with
   whose post it was on its page; tap that to go back to the post. Articles saved from a link inside
   another say which one it was. For any other, choose Found via… in its menu and paste the post's
   link, or write who sent it.
 
-- **Less that is not the article, read aloud.** Notes that some sites hide inside a sentence are shown
-  under their paragraph with their number and passed over, as are credits for pictures and the name and date under a
-  post. The number of a note is raised, and a web address written out in an article can be tapped.
-  A sentence set large beside the text is no longer read a second time, and emoji are not read
-  out by name.
+- **Less that is not the article, read aloud.** Notes that some sites hide inside a sentence are
+  shown under their paragraph with their number and passed over, as are credits for pictures and the
+  name and date under a post. The number of a note is raised, and a web address written out in an
+  article can be tapped. A sentence set large beside the text is no longer read a second time, and
+  emoji are not read out by name.
 
 - **Pasting a page.** Copy a whole page with Select all and paste it: its article is found, with its
   headline for a title and its headings, links and pictures, and the menus, comments and other
@@ -68,25 +68,30 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   page, or from Instapaper's copy when the site will not let the app in. Connect it in Settings,
   under Instapaper, with an access token for your own account.
 
-- **The voice starts sooner, and does not stop for a summary.** A summary being written gives
-  way while a sentence is made to be read aloud. On a phone with 12 GB of memory or more the
-  voice of what you read last is loaded as the app opens, and stays loaded for longer. A long
-  first sentence is begun at an earlier comma, or where a reader would breathe.
+- **The voice starts sooner, and does not stop for a summary.** A summary being written gives way
+  while a sentence is made to be read aloud. On a phone with 12 GB of memory or more the voice of
+  what you read last is loaded as the app opens, and stays loaded for longer. A long first sentence
+  is begun at an earlier comma, or where a reader would breathe.
 
 - **Quick reading.** The speed has two sides, Careful and Quick, each with a speed of its own, and
   each book or article keeps the one you chose for it.
 
-- **Chapters in long articles.** Their own headings become chapters, and so do lines
-  in bold that stand in for them, in pasted articles too. Short articles stay whole. One with no headings has its chapters
-  named by the summary model, in the same reading as its summary; the names are not read aloud.
+- **Chapters in long articles.** Their own headings become chapters, and so do lines in bold that
+  stand in for them, in pasted articles too, those copied as plain words among them. Short articles
+  stay whole. One with no headings has its chapters named by the summary model, in the same reading
+  as its summary; the names are not read aloud.
 
 - **Tags for every article, by themselves.** A small model (563 MB) picks them on the phone in
   seconds. Long articles also get a summary from the larger one, with a title that says more shown
-  under their own; one you remove while it is written stops there. Pasted text, which has only its first line, is called by the suggested title,
-  unless you named it. A title or summary that names somebody the article does not is written again,
-  and goes without the name if it is there still; those you have already are gone over once. Some phones pause this with the screen off until TomeVoice is allowed in
-  Settings, under Keep reading with the screen off; the summary then goes on from the part it was
-  at when you are back. It can be turned off there too.
+  under their own; one you remove while it is written stops there. Pasted text, which has only its
+  first line, is called by the suggested title, unless you named it. A title or summary that names
+  somebody the article does not is written again, and goes without the name if it is there still;
+  those you have already are gone over once. Some phones pause this with the screen off until
+  TomeVoice is allowed in Settings, under Keep reading with the screen off; the summary then goes on
+  from the part it was at when you are back. It can be turned off there too. A tag you take off
+  stays off, a summary in your own words is left alone, and Stop on the notification stops all that
+  wait. The models download with the screen off, and go on from where they were after a pause or a
+  lost connection.
 
 - **An article's contents on its page**, under its summary: tap a heading to read from there. The
   article's place moves with you, with a way back to where you were, and the part you are in is
@@ -111,39 +116,39 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   text size, spacing, margins and full screen. The cover starts out closer set.
 
 - **Room for the title over an article.** Its bar has the way back, the title on two lines, the
-  site, and how the page looks; the rest is in one menu, with the original page. A narrow screen has
-  two smaller margins, down to none, and no Line width, which cannot change anything there.
+  site, and how the page looks; the rest is in one menu, with the original page, and with Contents
+  when it has headings. A narrow screen has two smaller margins, down to none, and no Line width,
+  which cannot change anything there.
 
 - **Mark as finished** at the foot of an article.
 
-- **A link shared while TomeVoice is open** no longer closes it when its icon is due to change
-  with the theme.
+- **A link shared while TomeVoice is open** no longer closes it when its icon is due to change with
+  the theme.
 
 - **Titles are easier to read,** in a heavier cut whose thin strokes no longer vanish.
 
-- **Clearer Greek highlighting.** Reading Greek uses a font that includes its letters, spaces
-  and punctuation together, so the sentence's wash has even edges.
+- **Clearer Greek highlighting.** Reading Greek uses a font that includes its letters, spaces and
+  punctuation together, so the sentence's wash has even edges.
 
-- **More text while reading.** The compact player leaves the text beside it visible.
-  Full screen hides Android's bars and gives the page room up to the top edge.
-- **Finished articles.** The Articles shelf groups finished articles beneath those still to read.
+- **More text while reading.** The compact player leaves the text beside it visible. Full screen
+  hides Android's bars and gives the page room up to the top edge.
 
-- **Reading speed for each language.** Greek, English and other languages remember their own
-  speed. A book can still have a speed of its own. Settings keeps the default for new languages.
+- **Reading speed for each language.** Greek, English and other languages remember their own speed.
+  A book can still have a speed of its own. Settings keeps the default for new languages.
 
-- **Greek Pocket TTS.** Eight downloadable Greek voices, including two Cypriot voices,
-  can be chosen alongside Supertonic. Both read on the phone and have a speed test.
+- **Greek Pocket TTS.** Eight downloadable Greek voices, including two Cypriot voices, can be chosen
+  alongside Supertonic. Both read on the phone and have a speed test.
 
-- **Check a web article before reading it.** A preview shows its source, words and time to
-  listen. Short extracts can be opened in an article browser that remembers your sign-in.
-  Download pictures with the article to read offline. Greek articles use their own language.
+- **Check a web article before reading it.** A preview shows its source, words and time to listen.
+  Short extracts can be opened in an article browser that remembers your sign-in. Download pictures
+  with the article to read offline. Greek articles use their own language.
 
-- **A smaller reading player.** Pause or scroll down to keep just Play and the progress
-  at the foot of the page. Tap the arrow, resume or scroll up for all its controls.
+- **A smaller reading player.** Pause or scroll down to keep just Play and the progress at the foot
+  of the page. Tap the arrow, resume or scroll up for all its controls.
 
-- **Reading on a wider screen.** Choose the line width and margins in Read.
-  Pages can open side by side on an unfolded phone in either orientation.
-  Choose Two columns in Scroll to move down through pairs of pages.
+- **Reading on a wider screen.** Choose the line width and margins in Read. Pages can open side by
+  side on an unfolded phone in either orientation. Choose Two columns in Scroll to move down through
+  pairs of pages.
 
 ## 2.17.0 (2026-12-15)
 

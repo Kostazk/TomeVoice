@@ -283,6 +283,72 @@ void main() {
     expect(asked, 0);
   });
 
+  test('a tag its reader took off does not come back with the next summary', () async {
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model([], (_) async {}));
+    Future<List<String>> tags() async => (await store.index()).entries.firstWhere((e) => e.id == entry.id).tags;
+    await jobs.summarise(store, entry);
+    expect(await tags(), ['Science']);
+    await store.setTags(entry.id, ['Mine']);
+    await jobs.summarise(store, entry);
+    expect(await tags(), ['Mine']);
+    await jobs.summarise(store, entry);
+    expect(await tags(), ['Mine'], reason: 'nor the time after');
+  });
+
+  test('Stop on the notification stops those that wait as well', () async {
+    final other = await store.importMade(
+      id: 'fedcba9876543210',
+      name: 'Other.html',
+      bytes: Uint8List.fromList(utf8.encode('<html><body><p>${'Other words to read here. ' * 20}</p></body></html>')),
+    );
+    final read = <int>[];
+    final closed = Completer<Never>();
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Shut(_Model(read, (part) async {
+          if (part == 2 && !closed.isCompleted) await closed.future;
+        }), () {
+          if (read.contains(1) && !closed.isCompleted) closed.completeError(StateError('Closed.'));
+        }));
+    unawaited(jobs.summarise(store, entry));
+    await until(() => read.contains(1));
+    unawaited(jobs.summariseNew(store, other));
+    await until(() => jobs.isWaiting(other.id));
+    await LongJobs.instance.platformEvent('stop');
+    await until(() => jobs.activeId == null);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(jobs.activeId, isNull);
+    expect(jobs.failedId, isNull);
+    expect(await jobs.read(store, other.id), isNull);
+    expect(jobs.isWaiting(other.id), isTrue);
+
+    // The next start, or one asked for, goes on with them.
+    await jobs.resume(store);
+    expect(jobs.isWaiting(other.id), isFalse);
+    expect((await jobs.read(store, other.id))!.tags, ['Science']);
+  });
+
+  test('an article whose text has changed is summarised again, but for one its reader wrote', () async {
+    final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model([], (_) async {}));
+    await jobs.save(store, entry.id, const ArticleDraft('T', 'Of the old text.', []));
+    await jobs.summariseNew(store, entry);
+    expect((await jobs.read(store, entry.id))!.summary, 'Of the old text.');
+    await jobs.summariseNew(store, entry, again: true);
+    expect((await jobs.read(store, entry.id))!.summary, 'All of it.');
+    expect(await chapters(), hasLength(4), reason: 'and its parts are named');
+
+    await jobs.save(store, entry.id, const ArticleDraft('T', 'In my words.', [], edited: true));
+    await jobs.summariseNew(store, entry, again: true);
+    final kept = (await jobs.read(store, entry.id))!;
+    expect((kept.summary, kept.edited), ('In my words.', true));
+  });
+
+  test('why a model’s download ended is said in words', () {
+    expect(modelDownloadProblem(const SocketException('Connection reset by peer', port: 443)),
+        allOf(contains('The download stopped.'), contains('goes on from where it was'), isNot(contains('443'))));
+    expect(modelDownloadProblem(const FileSystemException('write', 'a.part', OSError('No space left on device', 28))),
+        contains('The phone is full'));
+    expect(modelDownloadProblem(StateError('The model download is incomplete.')), 'The model download is incomplete.');
+  });
+
   test('one that never gets further is let go, and says why', () async {
     var tries = 0;
     final jobs = ArticleMetadataJobs.forTests(({required bool tags}) async => _Model([], (_) async {

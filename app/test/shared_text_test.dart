@@ -264,6 +264,19 @@ void main() {
       expect([for (final u in (await store.loadLayout(off.entry.id)).units) u.text].join(), isNot(contains('<!--')));
     });
 
+    test('kept in Instapaper is the thread, not X’s own page as it has it', () async {
+      thread([post('1', 'The old mill has stood by the river for years.')]);
+      final junk = '<h1>X</h1>${'<p>JavaScript is not available. We have seen that it is off in this browser.</p>' * 9}';
+      final got = await readKept(store, Uri.parse('https://x.com/ada/status/1'), copy: () async => junk) as SharedBook;
+      expect(got.entry.title, startsWith('The old mill'));
+      final said = [for (final u in (await store.loadLayout(got.entry.id)).units) u.text];
+      expect(said.join(' '), isNot(contains('JavaScript')));
+
+      // Nor is X asked for a picture for it later: it has only its logo.
+      await dressArticles(store, {(await shelfOf(got.entry)).id}, fetch: true);
+      expect(File('${tmp.path}/article-pictures.json').existsSync(), isFalse);
+    });
+
     test('that points to an article is that article, found via the post', () async {
       thread([post('1', 'Worth reading: ${site.base}/news')]);
       final got = await readShared(store, 'https://x.com/ada/status/1') as SharedBook;

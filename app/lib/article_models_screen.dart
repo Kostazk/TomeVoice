@@ -132,7 +132,7 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
       action = FilledButton(onPressed: () => unawaited(_download(model)), child: const Text('Download'));
     }
     final state = model.downloading
-        ? 'Downloading, ${(model.progress * 100).round()}% of ${model.size}'
+        ? 'Downloading, ${(model.progress * 100).floor()}% of ${model.size}'
         : model.ready
             ? 'On the phone, ${model.size}'
             : model.size;

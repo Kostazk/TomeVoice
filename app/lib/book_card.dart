@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'audiobook.dart' show audioFilesAwayText;
 import 'book_tint.dart';
 import 'library_store.dart';
+import 'organise.dart' show wordsLeft;
 import 'prefs.dart';
 import 'scene.dart';
 import 'stats.dart' show dayStartsAtHour;
@@ -562,6 +563,14 @@ String progressLine(LibraryEntry e) {
   return useful ? '$pct · $where' : '$pct · read ${relativeDay(e.openedAt!, startHour: dayStartsAtHour)}';
 }
 
+/// How long an article takes, or what is left of it, as its tile and its page
+/// say: "8 min · added today", "35% · 5 min left".
+String articleLine(LibraryEntry e, {double speed = 1}) {
+  if (e.finished || e.wordCount <= 0) return progressLine(e);
+  final time = tileTime(wordsLeft(e), speed: speed);
+  return e.progress <= 0 ? '$time · added ${relativeDay(e.addedAt)}' : '${percentLabel(e.progress)} · $time left';
+}
+
 /// One book on the shelf: cover, title, author, what it is and how long it
 /// takes to hear, and where you are in it.
 class BookRow extends StatelessWidget {
@@ -675,7 +684,7 @@ class BookRow extends StatelessWidget {
                               child: Progress(e.progress),
                             ),
                           Text(
-                            progressLine(e).toUpperCase(),
+                            (articleView ? articleLine(e, speed: speedOf(e)) : progressLine(e)).toUpperCase(),
                             maxLines: away ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: Skin.meta(context, size: 10.5,
@@ -886,7 +895,7 @@ class BookTile extends StatelessWidget {
                     Positioned(
                       right: inset,
                       top: inset,
-                      child: _TileLabel(tileTime((e.wordCount * (1 - e.progress)).round(), speed: speedOf(e))),
+                      child: _TileLabel(tileTime(wordsLeft(e), speed: speedOf(e))),
                     )
                   else if (e.anthology)
                     Positioned(right: inset, top: inset, child: const _AnthologyMark()),

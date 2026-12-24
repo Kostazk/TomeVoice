@@ -161,7 +161,7 @@ class _RemoveDialogState extends State<_RemoveDialog> {
         ? "The AI's notes and cast, built from ${widget.chapters} ${widget.chapters == 1 ? 'chapter' : 'chapters'}."
         : "The AI's notes and cast of this book.";
     return AlertDialog(
-      title: const Text('Remove this book?'),
+      title: const Text('Remove from the library?'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -258,7 +258,7 @@ class _RenameDialogState extends State<_RenameDialog> {
   Widget build(BuildContext context) {
     final own = widget.entry.ownTitle;
     return AlertDialog(
-      title: const Text('Rename this book'),
+      title: const Text('Rename'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -286,7 +286,7 @@ class _RenameDialogState extends State<_RenameDialog> {
               child: TextButton.icon(
                 onPressed: () => Navigator.pop(context, own),
                 icon: const Icon(Icons.undo_rounded, size: 18),
-                label: const Text("Back to the book's own title"),
+                label: const Text('Back to its own title'),
               ),
             ),
           ],
@@ -376,7 +376,7 @@ Future<void> changeCover(BuildContext context, LibraryStore store, LibraryEntry 
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  option(CoverMode.auto, 'Automatic', e.cover == null ? 'Made from the title' : "The book's own"),
+                  option(CoverMode.auto, 'Automatic', e.cover == null ? 'Made from the title' : 'Its own'),
                   option(CoverMode.custom, 'Your picture', e.customCover == null ? 'Choose one' : 'From your phone'),
                   option(CoverMode.plain, 'Plain', 'Title on colour'),
                 ],

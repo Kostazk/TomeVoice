@@ -147,8 +147,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// Whether [e] is an article: from a web page, pasted, or on the Articles
   /// shelf.
   bool _isArticle(LibraryEntry e) =>
-      e.site != null ||
-      _store.isPasted(e) ||
+      _store.isArticle(e) ||
       (_index?.categories.any((c) => isArticlesShelf(c) && c.id == e.category) ?? false);
 
   final _searchController = TextEditingController();
@@ -629,7 +628,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SheetHeader('Add books'),
+            const SheetHeader('Add to the library'),
             SheetAction(
               icon: Icons.folder_open_rounded,
               label: 'Books on this phone',
@@ -1236,9 +1235,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// but for a secret shelf that is open.
   bool get _movable => !_prefs.byProgress || (_index?.categories.any((c) => c.secret) ?? false);
 
+  /// "3 articles", for what is selected.
+  String get _picked =>
+      countOf([for (final e in _index?.entries ?? const <LibraryEntry>[]) if (_selected.contains(e.id)) e], _isArticle);
+
   Future<void> _moveSelected() async {
-    final n = _selected.length;
-    final target = await pickCategory(context, _store, title: 'Move $n ${n == 1 ? 'book' : 'books'} to');
+    final target = await pickCategory(context, _store, title: 'Move $_picked to');
     if (target == null) return;
     await _store.moveBooks({..._selected}, target);
     if (!mounted) return;
@@ -1319,10 +1321,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   }
 
   Future<void> _removeSelected() async {
-    final n = _selected.length;
+    final picked = _picked;
     final ok = await confirm(
       context,
-      title: 'Remove $n ${n == 1 ? 'book' : 'books'}?',
+      title: 'Remove $picked?',
       body:
           'They are deleted from TomeVoice, with their reading places, any downloaded chapters and any '
           'book memory. Your journal and the quotes you saved stay (not for books on a secret shelf). '
@@ -1336,7 +1338,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
     if (!mounted) return;
     _clearSelection();
-    _snack('Removed $n ${n == 1 ? 'book' : 'books'}.');
+    _snack('Removed $picked.');
   }
 
   Future<void> _manageCategories() async {
@@ -1382,7 +1384,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               ),
               SheetAction(
                 icon: Icons.info_outline_rounded,
-                label: 'Book details and chapters',
+                label: 'Details and chapters',
                 onTap: () => Navigator.pop(ctx, 'details'),
               ),
               if (_prefs.byProgress && !e.isAudiobook && !e.isWeb && BackgroundReading.current.value?.bookId != e.id)
@@ -1414,7 +1416,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
               SheetAction(
                 icon: Icons.checklist_rounded,
                 label: 'Select',
-                detail: 'Pick several books to move or remove',
+                detail: 'Pick several to move, tag or remove',
                 onTap: () => Navigator.pop(ctx, 'select'),
               ),
               SheetAction(
@@ -1517,6 +1519,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       filter: _shownFilter(idx.entries),
       // The pages are the progress already.
       progress: !_prefs.byProgress,
+      isArticle: _isArticle,
       onChanged: (f) {
         if (mounted) setState(() => _filter = f);
       },
@@ -1781,7 +1784,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                             key: const ValueKey('search'),
                             padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
                             child: SearchField(
-                              hint: 'Search your books',
+                              hint: 'Search your library',
                               controller: _searchController,
                               autofocus: true,
                               onChanged: (v) => setState(() => _query = v),

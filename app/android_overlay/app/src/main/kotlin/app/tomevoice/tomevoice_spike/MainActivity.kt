@@ -633,9 +633,6 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
-                // The check in a web view holding the cookies of the source
-                // that met it alone (SourcesBridge's "browserFetch" is the
-                // page through it nobody sees).
                 "articleWifi" -> {
                     val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
                     val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
@@ -660,6 +657,9 @@ class MainActivity : FlutterActivity() {
                         startPick(REQ_ARTICLE_BROWSER, intent, PendingPicks.Pick(result, this), "ARTICLE_BROWSER")
                     }
                 }
+                // The check in a web view holding the cookies of the source
+                // that met it alone (SourcesBridge's "browserFetch" is the
+                // page through it nobody sees).
                 "browserCheck" -> {
                     val url = call.argument<String>("url")
                     val agent = call.argument<String>("userAgent")

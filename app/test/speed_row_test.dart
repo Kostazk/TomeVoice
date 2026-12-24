@@ -18,7 +18,7 @@ void main() {
   });
   tearDown(ListeningPrefs.reset);
 
-  Future<ListeningPrefs> pumpSpeed(WidgetTester tester, double speed, {String? language, String? bookId}) async {
+  Future<ListeningPrefs> pumpSpeed(WidgetTester tester, double speed, {String? language, String? bookId, bool article = false}) async {
     // A small phone: 360 dp wide, the sheet's own margins inside it.
     tester.view.physicalSize = const Size(360 * 3, 800 * 3);
     tester.view.devicePixelRatio = 3;
@@ -34,6 +34,7 @@ void main() {
               prefs: prefs,
               language: language,
               bookId: bookId,
+              article: article,
               onChanged: ({required bool restart}) => setState(() {}),
             ),
           ),
@@ -99,6 +100,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.speedFor('essay', language: 'en'), 1.5);
     expect(prefs.quickSpeed(language: 'en'), 2.0);
+  });
+
+  testWidgets('an article is called one', (tester) async {
+    final prefs = await pumpSpeed(tester, 1.0, language: 'en', bookId: 'essay', article: true);
+    expect(find.text('For this book only'), findsNothing);
+    await tester.tap(find.text('For this article only'));
+    await tester.pumpAndSettle();
+    expect(prefs.speedByBook, contains('essay'));
   });
 
   testWidgets('a book speed adjustment is shared by its language and can be overridden', (tester) async {

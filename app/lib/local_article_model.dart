@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'keep_alive.dart';
 import 'store_build.dart';
 import 'voice_first.dart';
 
@@ -15,6 +16,17 @@ const localArticleBuild = bool.fromEnvironment('TV_LOCAL_AI') && !playBuild;
 /// client's sockets or the model controller.
 Future<String> _fileDigest(String path) async =>
     (await sha256.bind(File(path).openRead()).first).toString();
+
+/// Why a model's download ended before it was all here, in words. What came
+/// is kept, and Download goes on from it.
+String modelDownloadProblem(Object e) => switch (e) {
+      StateError(:final message) => message,
+      // No space left.
+      FileSystemException(osError: OSError(errorCode: 28)) =>
+        'The phone is full. Free some space, then press Download: it goes on from where it was.',
+      IOException() => 'The download stopped. Check the connection, then press Download: it goes on from where it was.',
+      _ => '$e',
+    };
 
 /// The optional models belong to the device, outside the backed-up library.
 class LocalArticleModel extends ChangeNotifier {
@@ -70,6 +82,9 @@ class LocalArticleModel extends ChangeNotifier {
   String? error;
   HttpClient? _downloadClient;
 
+  /// Its reader paused the download, which is no error.
+  bool _paused = false;
+
   Future<void> initialise() async {
     if (_model != null) return;
     if (!localArticleBuild || !Platform.isAndroid) {
@@ -98,8 +113,13 @@ class LocalArticleModel extends ChangeNotifier {
   Future<void> download() async {
     if (downloading || ready) return;
     downloading = true;
+    _paused = false;
     progress = 0;
     error = null;
+    // Gigabytes, over minutes: it goes on with the screen off.
+    final keep = KeepAliveJob(key: 'model:$_name', kind: KeepAliveKind.model, text: name, onStop: pauseDownload);
+    LongJobs.instance.begin(keep);
+    var shown = -1;
     notifyListeners();
     try {
       await initialise();
@@ -113,6 +133,7 @@ class LocalArticleModel extends ChangeNotifier {
       if (have < bytes) {
         final client = HttpClient()..autoUncompress = false;
         _downloadClient = client;
+        if (_paused) client.close(force: true);
         final req = await client.getUrl(Uri.parse(_url));
         if (have > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
         final response = await req.close();
@@ -137,6 +158,10 @@ class LocalArticleModel extends ChangeNotifier {
                 progress = next;
                 notifyListeners();
               }
+              if ((next * 100).floor() case final percent when percent != shown) {
+                shown = percent;
+                LongJobs.instance.update(keep.key, done: percent, total: 100);
+              }
               return got;
             }),
           );
@@ -159,8 +184,9 @@ class LocalArticleModel extends ChangeNotifier {
       await part.rename(file.path);
       ready = true;
     } on Object catch (e) {
-      error = e.toString();
+      error = _paused ? null : modelDownloadProblem(e);
     } finally {
+      LongJobs.instance.end(keep.key, job: keep);
       _downloadClient?.close(force: true);
       _downloadClient = null;
       downloading = false;
@@ -168,7 +194,10 @@ class LocalArticleModel extends ChangeNotifier {
     }
   }
 
-  void pauseDownload() => _downloadClient?.close(force: true);
+  void pauseDownload() {
+    _paused = true;
+    _downloadClient?.close(force: true);
+  }
 
   Future<void> remove() async {
     if (downloading) return;

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'book_search.dart' show foldForSearch;
 import 'library_store.dart';
 import 'prefs.dart';
@@ -8,6 +10,14 @@ import 'series.dart';
 // from the books it is given, which a page has from LibraryStore.index: a
 // shut secret shelf's books are not among them, so no tag, series,
 // language, format or count here can tell of one.
+
+/// "1 book", "3 articles"; "4 items" of both.
+String countOf(Iterable<LibraryEntry> of, bool Function(LibraryEntry e) article) {
+  final n = of.length;
+  final articles = of.where(article).length;
+  final what = articles == 0 ? 'book' : articles == n ? 'article' : 'item';
+  return '$n $what${n == 1 ? '' : 's'}';
+}
 
 // ------------------------------------------------------------------ order
 
@@ -74,8 +84,9 @@ List<LibraryEntry> sortBooks(Iterable<LibraryEntry> books, LibrarySort sort) {
 
 int _cmpStr(String a, String b) => a.compareTo(b);
 
-/// The words of [e] still to read; all of them once it is finished.
-int wordsLeft(LibraryEntry e) => e.finished ? e.wordCount : (e.wordCount * (1 - e.progress)).round();
+/// The words of [e] still to read, one at least while there is any to read;
+/// all of them once it is finished.
+int wordsLeft(LibraryEntry e) => e.finished || e.wordCount <= 0 ? e.wordCount : math.max(1, (e.wordCount * (1 - e.progress)).round());
 
 String _seriesKey(LibraryEntry e) => foldForSearch(e.seriesName ?? '');
 

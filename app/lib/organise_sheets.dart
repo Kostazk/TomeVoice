@@ -116,6 +116,7 @@ Future<void> showShelfFilter(
   required ShelfFilter filter,
   required ValueChanged<ShelfFilter> onChanged,
   required VoidCallback onEditTags,
+  required bool Function(LibraryEntry e) isArticle,
   bool progress = true,
 }) =>
     showModalBottomSheet<void>(
@@ -124,7 +125,12 @@ Future<void> showShelfFilter(
       useSafeArea: true,
       isScrollControlled: true,
       builder: (_) => _FilterSheet(
-          books: books, filter: filter, onChanged: onChanged, onEditTags: onEditTags, progress: progress),
+          books: books,
+          filter: filter,
+          onChanged: onChanged,
+          onEditTags: onEditTags,
+          isArticle: isArticle,
+          progress: progress),
     );
 
 class _FilterSheet extends StatefulWidget {
@@ -133,6 +139,7 @@ class _FilterSheet extends StatefulWidget {
     required this.filter,
     required this.onChanged,
     required this.onEditTags,
+    required this.isArticle,
     required this.progress,
   });
 
@@ -140,6 +147,7 @@ class _FilterSheet extends StatefulWidget {
   final ShelfFilter filter;
   final ValueChanged<ShelfFilter> onChanged;
   final VoidCallback onEditTags;
+  final bool Function(LibraryEntry e) isArticle;
   final bool progress;
 
   @override
@@ -175,7 +183,7 @@ class _FilterSheetState extends State<_FilterSheet> {
         children: [
           SheetHeader(
             'Show only',
-            subtitle: f.isEmpty ? 'All ${_books(books.length)}' : '$shown of ${_books(books.length)}',
+            subtitle: '${f.isEmpty ? 'All' : '$shown of'} ${countOf(books, widget.isArticle)}',
           ),
           Flexible(
             child: SingleChildScrollView(
@@ -257,7 +265,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.l, Gap.xl, 0),
                       child: Text(
-                        'Tag a book from its page, or select several on the shelf, to find them here.',
+                        'Tag what you read from its page, or select several on the shelf, to find them here.',
                         style: Skin.label(context, size: 13, color: Skin.inkFaintOn(context)),
                       ),
                     ),
@@ -282,6 +290,10 @@ class _FilterSheetState extends State<_FilterSheet> {
 }
 
 String _books(int n) => '$n ${n == 1 ? 'book' : 'books'}';
+
+/// How many of [books] have [tag], and what they are.
+String _tagged(List<LibraryEntry> books, String tag, LibraryStore store) =>
+    countOf(books.where((e) => e.tags.any((t) => tagKey(t) == tagKey(tag))), store.isArticle);
 
 /// What [filter] narrows the shelf to, each as a label and how to take it
 /// away, for the pills over the shelf. Names come from [books], the books
@@ -536,6 +548,7 @@ Future<void> tagSelected(BuildContext context, LibraryStore store, Set<String> i
   bool onAll(String tag) => picked.every((e) => e.tags.any((t) => tagKey(t) == tagKey(tag)));
   final tags = tagsIn(shown);
   final n = picked.length;
+  final these = countOf(picked, store.isArticle);
   final choice = await showModalBottomSheet<String>(
     context: context,
     sheetAnimationStyle: sheetMotion(context),
@@ -546,7 +559,7 @@ Future<void> tagSelected(BuildContext context, LibraryStore store, Set<String> i
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SheetHeader('Tag ${_books(n)}'),
+          SheetHeader('Tag $these'),
           Flexible(
             child: ListView(
               shrinkWrap: true,
@@ -556,7 +569,7 @@ Future<void> tagSelected(BuildContext context, LibraryStore store, Set<String> i
                     icon: onAll(t.name) ? Icons.check_circle_rounded : Icons.sell_outlined,
                     label: t.name,
                     logName: 'a tag',
-                    detail: onAll(t.name) ? 'On ${n == 1 ? 'it' : 'all of them'}: tap to take it off' : _books(t.count),
+                    detail: onAll(t.name) ? 'On ${n == 1 ? 'it' : 'all of them'}: tap to take it off' : _tagged(shown, t.name, store),
                     onTap: () => Navigator.pop(ctx, t.name),
                   ),
                 SheetAction(icon: Icons.add_rounded, label: 'New tag…', onTap: () => Navigator.pop(ctx, '')),
@@ -579,7 +592,7 @@ Future<void> tagSelected(BuildContext context, LibraryStore store, Set<String> i
   await store.tagBooks(ids, tag, on: !off);
   if (context.mounted) {
     final name = tagNamed(tag, (await store.index()).entries);
-    if (context.mounted) showSnack(context, off ? 'Took "$name" off ${_books(n)}.' : 'Tagged ${_books(n)} "$name".');
+    if (context.mounted) showSnack(context, off ? 'Took "$name" off $these.' : 'Tagged $these "$name".');
   }
 }
 
@@ -603,6 +616,7 @@ class _TagsSheet extends StatefulWidget {
 
 class _TagsSheetState extends State<_TagsSheet> {
   List<({String name, int count})>? _tags;
+  List<LibraryEntry> _on = const [];
 
   @override
   void initState() {
@@ -611,8 +625,14 @@ class _TagsSheetState extends State<_TagsSheet> {
   }
 
   Future<void> _load() async {
-    final tags = tagsIn((await widget.store.index()).entries);
-    if (mounted) setState(() => _tags = tags);
+    final on = (await widget.store.index()).entries;
+    final tags = tagsIn(on);
+    if (mounted) {
+      setState(() {
+        _on = on;
+        _tags = tags;
+      });
+    }
   }
 
   Future<void> _rename(String name) async {
@@ -622,11 +642,11 @@ class _TagsSheetState extends State<_TagsSheet> {
     await _load();
   }
 
-  Future<void> _remove(String name, int count) async {
+  Future<void> _remove(String name) async {
     final ok = await confirm(
       context,
       title: 'Remove "$name"?',
-      body: 'It is taken off ${count == 1 ? 'the book' : 'the $count books'} it is on. The books stay.',
+      body: 'It is taken off ${_tagged(_on, name, widget.store)}. Nothing else about them changes.',
       action: 'Remove',
     );
     if (!ok) return;
@@ -667,7 +687,7 @@ class _TagsSheetState extends State<_TagsSheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(t.name, style: Skin.ui(size: 16, weight: FontWeight.w500, color: Skin.inkOn(context))),
-                                Text(_books(t.count), style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context))),
+                                Text(_tagged(_on, t.name, widget.store), style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context))),
                               ],
                             ),
                           ),
@@ -679,7 +699,7 @@ class _TagsSheetState extends State<_TagsSheet> {
                           IconButton(
                             tooltip: 'Remove "${t.name}"',
                             icon: Icon(Icons.delete_outline_rounded, size: 20, color: Skin.inkFaintOn(context)),
-                            onPressed: () => unawaited(_remove(t.name, t.count)),
+                            onPressed: () => unawaited(_remove(t.name)),
                           ),
                         ],
                       ),

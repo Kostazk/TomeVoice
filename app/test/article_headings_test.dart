@@ -132,7 +132,7 @@ void main() {
       expect(find.text(gone), findsNothing, reason: gone);
     }
     // What can still be changed is in the menu.
-    await tester.tap(find.byTooltip('Book options'));
+    await tester.tap(find.byTooltip('Article options'));
     await tester.pump(const Duration(milliseconds: 600));
     for (final kept in ['Open the original', 'Write in the journal']) {
       expect(find.text(kept), findsOneWidget, reason: kept);
@@ -170,6 +170,23 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.descendant(of: find.byType(ChapterRow), matching: find.text('Water')), findsOneWidget);
     expect(find.text('2 HEADINGS'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('one with no headings has no Contents to open', (tester) async {
+    late ReadingLayout l;
+    await tester.runAsync(() async {
+      final (store, entry) = await article('${para(1)}${para(2)}');
+      l = await store.loadLayout(entry.id);
+    });
+    await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: l)));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Search'), findsOneWidget);
+    expect(find.text('Contents'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });

@@ -182,12 +182,15 @@ void main() {
   /// is parsed on takes a while to start in a debug test), then settle. The
   /// clock moves too: a book's page fills in once it has slid in.
   Future<void> settle(WidgetTester tester, bool Function() until) async {
-    // The shelf shows before what is attached behind it, which the menus wait for.
-    for (var i = 0; i < 1200 && !(until() && libraryAttached); i++) {
+    // The shelf shows before what is attached behind it, which the menus wait
+    // for. A word at the foot may have gone again by the time it is.
+    var came = until();
+    for (var i = 0; i < 1200 && !(came && libraryAttached); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
       await tester.pump(const Duration(milliseconds: 50));
+      came = came || until();
     }
-    expect(until() && libraryAttached, isTrue, reason: 'waited 30 s');
+    expect((came, libraryAttached), (true, true), reason: 'waited 30 s');
     await tester.pumpAndSettle();
   }
 
