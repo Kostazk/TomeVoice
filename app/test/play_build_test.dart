@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/guide.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/neural_voices.dart';
+import 'package:tomevoice_spike/our_app.dart' show repository;
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/problem_report.dart';
 import 'package:tomevoice_spike/settings_screen.dart';
@@ -161,7 +162,7 @@ void main() {
 
   test('the GitHub build keeps everything', skip: playBuild, () {
     expect(playBuild, isFalse);
-    expect(privacyUrl, contains('github.io'));
+    expect(privacyUrl, 'https://github.com/$repository/blob/HEAD/docs/privacy.md');
   });
 
   test('a problem report: GitHub in the GitHub build, an email in the Play one', () {

@@ -34,6 +34,7 @@ import 'sources/net.dart';
 import 'reading_rules.dart';
 import 'speech_service.dart';
 import 'text_print.dart';
+import 'translated_text.dart';
 import 'video.dart' show SavedVideo;
 
 /// Bumped when ingestion improves enough that stored books should be parsed
@@ -2058,8 +2059,10 @@ class LibraryStore {
   }
 
   /// The recording article [id]'s site has made of it, when its page had one.
+  /// Not while it is read in English: the recording says the other words.
   SiteRecording? recordingOf(String id) {
     EarModel.instance.attach(root);
+    if (translationOf(id)?.shown ?? false) return null;
     return Recordings.instance.of(id, bookDir(id));
   }
 
@@ -2082,6 +2085,63 @@ class LibraryStore {
   Future<void> noteRecording(String id, ArticleRecording? about) async {
     if (_held || !await Directory(bookDir(id)).exists()) return;
     if (await Recordings.instance.note(id, bookDir(id), about)) changes.value++;
+  }
+
+  /// The translations looked for, and those there are.
+  final _translations = <String, ArticleTranslation?>{};
+
+  /// What article [id] says in English, all of it or as far as it got.
+  ArticleTranslation? translationOf(String id) =>
+      _translations.putIfAbsent(id, () => ArticleTranslation.keptIn(bookDir(id)));
+
+  Future<void> keepTranslation(String id, ArticleTranslation translation) async {
+    _refuseWhileHeld();
+    await writeSafely(File('${bookDir(id)}/${ArticleTranslation.fileName}'), jsonEncode(translation.toJson()));
+    _translations[id] = translation;
+  }
+
+  /// Whether a reader is open on book [id].
+  bool isOpen(String id) => _reading.containsKey(id);
+
+  /// Article [id] read in English from now on, or with [on] false as it was
+  /// written: its place, bookmarks, quotes and journal stay at their
+  /// paragraphs, and about where they were in them.
+  Future<void> showTranslation(String id, bool on) async {
+    _refuseWhileHeld();
+    final kept = translationOf(id);
+    if (kept == null || !kept.done || kept.shown == on) return;
+    final before = await loadLayout(id);
+    await keepTranslation(id, kept.copyWith(shown: on));
+    if (on == (kept.shown ?? false)) return;
+    Recordings.instance.forget(id);
+    _forgetLayout(id);
+    _remade[id] = (_remade[id] ?? 0) + 1;
+    final after = await loadLayout(id);
+    await attached;
+    ReadingCursor across(ReadingCursor at) => acrossTranslation(before.book, after.book, at);
+    await MarkStore.instance.rebook(id, id, across);
+    await JournalStore.instance.rebook(id, id, across);
+    final entry = (await list(all: true)).where((e) => e.id == id).firstOrNull;
+    if (entry == null) return;
+    final place = await cursorFor(id);
+    final now = across(place);
+    final where = entry.where == null || after.isEmpty
+        ? null
+        : after.chapterTitle(after.chapterOfUnit(after.unitForCursor(now, saved: true)));
+    if (!_samePlace(place, now)) await saveCursor(id, now, entry.progress, where: where);
+    await _change((all) => [
+          for (final e in all)
+            if (e.id == id) e.copyWith(language: on ? translationLanguage : kept.from, where: where) else e,
+        ]);
+  }
+
+  /// Article [id] was read again from its site: if it says more now than was
+  /// translated, it is as it was written until the rest is too.
+  Future<void> recheckTranslation(String id) async {
+    final kept = translationOf(id);
+    if (kept == null || !kept.done || kept.left((await loadLayout(id)).book).isEmpty) return;
+    await showTranslation(id, false);
+    await keepTranslation(id, kept.copyWith(done: false, shown: false));
   }
 
   FoundVia? foundVia(String id) {
@@ -2132,6 +2192,8 @@ class LibraryStore {
   bool articlePartsFit(String id, ReadingLayout layout) {
     final kept = _partsKept(bookDir(id));
     if (kept == null) return false;
+    // Its chapters are called in English there.
+    if (translationOf(id)?.shown ?? false) return true;
     if (!kept.used) return !identical(withArticleParts(layout.book, kept.parts), layout.book);
     final titles = [for (final s in layout.book.sections) s.title];
     return listEquals(titles, [for (final p in kept.parts) p.title]);
@@ -2676,6 +2738,7 @@ class LibraryStore {
     _unwritten.clear();
     _madeDirs.clear();
     _pasted.clear();
+    _translations.clear();
     _layoutEpoch++;
     _layouts.clear();
     _novels.clear();
@@ -4330,11 +4393,15 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
   }
   // Footnotes and captions shown on the page, not read aloud; footnotes
   // read too when the reader asked for them.
-  final layout = ReadingLayout.build(book, displayOnly: true, spoken: _spoken(job.notes));
+  // An article its reader has in English is laid out in those words.
+  final english = ArticleTranslation.keptIn(dir);
+  final read = (english?.shown ?? false) ? english!.over(book) : book;
+  final layout = ReadingLayout.build(read, displayOnly: true, spoken: _spoken(job.notes));
   var remade = false;
   if (before != null && !identical(before, book)) {
     remade = true;
-    _carryCursor(dir, before, layout);
+    // Found again by its words, which are the article's own.
+    _carryCursor(dir, before, identical(read, book) ? layout : ReadingLayout.build(book, displayOnly: true, spoken: _spoken(job.notes)));
   }
   return (layout: layout, remade: remade);
 }

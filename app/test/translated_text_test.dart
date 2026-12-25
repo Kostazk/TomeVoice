@@ -1,0 +1,120 @@
+// An article's words in English: what is asked of the model, what is taken
+// for an answer, and how the article is laid out by them.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_document/tomevoice_document.dart';
+import 'package:tomevoice_spike/translated_text.dart';
+
+const _page = '''
+<html><body><h1>El molino</h1>
+<p>El viejo molino está junto al río desde hace cien años. Nadie sabe quién lo levantó. Los niños juegan en su sombra.</p>
+<h2>La rueda</h2>
+<p>La rueda gira todavía cuando llueve, como cuenta <a href="https://site.test/ada">Ada Field</a> en <a href="https://site.test/libro">su libro</a>.</p>
+<ul><li><a href="https://site.test/mapa">El mapa del valle</a></li><li>1887</li></ul>
+<table><tr><th>Año</th><th>Sacos</th></tr><tr><td>1901</td><td>300</td></tr></table>
+</body></html>''';
+
+const _english = {
+  'El viejo molino está junto al río desde hace cien años. Nadie sabe quién lo levantó. Los niños juegan en su sombra.':
+      'The old mill has stood by the river for a hundred years, and nobody knows who built it. Children play in its shade.',
+  'La rueda': 'The wheel',
+  'La rueda gira todavía cuando llueve, como cuenta Ada Field en su libro.':
+      'The wheel still turns when it rains, as Ada Field tells in her book.',
+  'El mapa del valle': 'The map of the valley',
+};
+
+Book _mill() {
+  final book = parseTextString(_page, id: 'mill', filename: 'mill.html', kind: SourceKind.html);
+  return book.copyWith(metadata: book.metadata.copyWith(title: 'El molino', language: 'es'));
+}
+
+void main() {
+  test('what is words is translated, each once; not a number, nor what a single piece is called', () {
+    expect(textsToTranslate(_mill()), ['El molino', ..._english.keys, 'Año Sacos']);
+    expect(foreignLanguage(_mill()), 'es');
+    expect(foreignLanguage(_mill().copyWith(metadata: const BookMetadata(title: 'A mill', language: 'en-GB'))), isNull);
+  });
+
+  test('the article is laid out in English, every paragraph at its place', () {
+    const kept = ArticleTranslation(from: 'es', said: _english);
+    final book = _mill(), english = kept.over(book);
+    expect(english.metadata.language, 'en');
+    expect(english.metadata.title, 'El molino', reason: 'it is still called that');
+    expect(english.sections.length, book.sections.length);
+    final before = [for (final s in book.sections) ...s.blocks], after = [for (final s in english.sections) ...s.blocks];
+    expect([for (final b in after) b.id], [for (final b in before) b.id]);
+    expect([for (final b in after) b.role], [for (final b in before) b.role]);
+    expect([for (final b in after) b.look.toJson()], [for (final b in before) b.look.toJson()]);
+    final mill = after.firstWhere((b) => b.text.startsWith('The old mill'));
+    expect(mill.language, 'en');
+    expect(mill.sentences.length, 2);
+    expect(after.map((b) => b.text), contains('1887'), reason: 'what has no translation stands');
+  });
+
+  test('a link stays on a name, and on all of a paragraph; others are left to the original', () {
+    final after = [
+      for (final s in const ArticleTranslation(from: 'es', said: _english).over(_mill()).sections) ...s.blocks,
+    ];
+    final wheel = after.firstWhere((b) => b.text.startsWith('The wheel still'));
+    expect([for (final l in wheel.links) (wheel.text.substring(l.start, l.end), l.href)], [('Ada Field', 'https://site.test/ada')]);
+    final map = after.firstWhere((b) => b.text.startsWith('The map'));
+    expect(map.text.substring(map.links.single.start, map.links.single.end), 'The map of the valley');
+  });
+
+  test('what is left is what has no translation, whichever way the article is laid out', () {
+    final some = ArticleTranslation(from: 'es', said: {'La rueda': _english['La rueda']!});
+    expect(some.left(_mill()), isNot(contains('La rueda')));
+    expect(some.left(_mill()).length, _english.length + 1);
+    final all = ArticleTranslation(from: 'es', said: {..._english, 'El molino': 'The mill', 'Año Sacos': 'Year Sacks'});
+    expect(all.left(_mill()), isEmpty);
+    expect(all.left(all.over(_mill())), isEmpty);
+  });
+
+  test('a place goes to the same paragraph, about as far into it', () {
+    final book = _mill(), english = const ArticleTranslation(from: 'es', said: _english).over(book);
+    final at = [
+      for (final (i, b) in book.sections.first.blocks.indexed)
+        if (b.sentences.length == 3) ReadingCursor(sectionIndex: 0, blockIndex: i, sentenceIndex: 2),
+    ].single;
+    final there = acrossTranslation(book, english, at);
+    expect((there.blockIndex, there.sentenceIndex), (at.blockIndex, 1));
+    expect(acrossTranslation(english, book, there).blockIndex, at.blockIndex);
+    expect(acrossTranslation(book, english, ReadingCursor.zero).sentenceIndex, 0);
+  });
+
+  test('a sentence in English is found again in the words it came from', () {
+    const kept = ArticleTranslation(from: 'es', said: _english);
+    final text = _english.values.first;
+    expect(kept.original(text), _english.keys.first);
+    expect(kept.original(text, sentence: 1, sentences: 2), startsWith('Nadie sabe quién'));
+    expect(kept.original('Nothing of the kind.'), isNull);
+  });
+
+  test('a few paragraphs are asked for together, and a long one in pieces', () {
+    final long = List.filled(60, 'Una frase de diez palabras que no dice casi nada.').join(' ');
+    final batches = translationBatches(['uno', 'dos', long, 'tres']);
+    expect(batches.first.map((p) => p.text).take(2), ['uno', 'dos']);
+    final pieces = [for (final b in batches) ...b.where((p) => p.of == long)];
+    expect(pieces.length, greaterThan(1));
+    expect(pieces.map((p) => p.text).join(' '), long);
+    expect(pieces.every((p) => p.text.length <= 1500 && p.pieces == pieces.length), isTrue);
+    expect(translationBatches([for (var i = 0; i < 12; i++) 'p$i']).map((b) => b.length), [5, 5, 2]);
+    // Captions with no full stop from end to end.
+    final run = List.filled(900, 'palabra').join(' ');
+    expect(translationBatches([run]).expand((b) => b).map((p) => p.text).join(' '), run);
+  });
+
+  test('an answer that is no translation is known', () {
+    final text = _english.keys.first, english = _english.values.first;
+    expect(translates(text, english, 'es'), isTrue);
+    expect(translates(text, '', 'es'), isFalse);
+    expect(translates(text, 'The mill.', 'es'), isFalse, reason: 'most of it is missing');
+    expect(translates(text, '$english $english $english', 'es'), isFalse);
+    expect(translates(text, 'El viejo molino se encuentra junto al río desde hace cien años, y nadie sabe quién lo hizo.', 'es'), isFalse,
+        reason: 'said again in Spanish');
+    const greek = 'Ο γέρος έβγαλε το καπέλο του, κάθισε στο πεζούλι και κοίταξε τη θάλασσα.';
+    expect(translates(greek, greek, 'el'), isFalse);
+    expect(translates(greek, 'The old man took off his cap, sat on the bench and looked at the sea.', 'el'), isTrue);
+    expect(translates('Ada Field', 'Ada Field', 'es'), isTrue, reason: 'a name is the same in both');
+  });
+}

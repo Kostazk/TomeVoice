@@ -39,9 +39,9 @@ class AppUpdate {
   }
 }
 
-/// Whether there is a newer TomeVoice on GitHub.
+/// Whether there is a newer Anagnost on GitHub.
 ///
-/// TomeVoice is not in a store, so nothing else tells people a new version is
+/// It is not in a store, so nothing else tells people a new version is
 /// out. Every few hours the app asks GitHub for the latest release: one
 /// request, no account, nothing sent but the request itself. It can be
 /// turned off.
@@ -102,7 +102,7 @@ class AppUpdates {
         await _write(root, {...state, 'checked': DateTime.now().toIso8601String(), 'latest': latest});
       }
     }
-    final update = latest == null ? null : _newer(latest, installed);
+    final update = latest == null ? null : newer(latest, installed);
     available.value = update;
     return update;
   }
@@ -145,8 +145,8 @@ class AppUpdates {
         return res.statusCode == 404 ? const {} : null;
       }
       final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
-      // TomeVoice-1.0.0.apk for 64-bit phones, TomeVoice-1.0.0-32bit.apk
-      // for older ones.
+      // Anagnost-1.0.0.apk for 64-bit phones, Anagnost-1.0.0-32bit.apk for
+      // older ones, if there is one.
       final apks = [
         for (final a in (body['assets'] as List? ?? const []))
           if (a is Map && '${a['name']}'.endsWith('.apk')) a,
@@ -168,9 +168,15 @@ class AppUpdates {
     }
   }
 
-  static AppUpdate? _newer(Map<String, Object?> latest, String? installed) {
+  /// The release GitHub says is the [latest], if it is newer than what is
+  /// [installed].
+  @visibleForTesting
+  static AppUpdate? newer(Map<String, Object?> latest, String? installed) {
     final tag = (latest['tag'] as String? ?? '').replaceFirst(RegExp('^v'), '');
     if (tag.isEmpty || installed == null) return null;
+    // From before Anagnost had numbers of its own ("2.17.0-anagnost.1", after
+    // TomeVoice's): older than all of them.
+    if (tag.contains('-anagnost')) return null;
     if (compareVersions(tag, installed) <= 0) return null;
     return AppUpdate(
       version: tag,
@@ -184,12 +190,12 @@ class AppUpdates {
   }
 }
 
-/// [url] if it is an APK attached to one of TomeVoice's own releases; null
+/// [url] if it is an APK attached to one of Anagnost's own releases; null
 /// otherwise, so nothing else is ever offered for install.
 String? _ours(Object? url) =>
     url is String &&
             url.startsWith('$repositoryUrl/releases/download/') &&
-            // No "..": it would lead out of TomeVoice's releases once resolved.
+            // No "..": it would lead out of its releases once resolved.
             !url.contains('..') &&
             !url.contains('%')
         ? url

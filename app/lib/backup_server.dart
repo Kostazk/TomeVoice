@@ -35,6 +35,9 @@ class BackupServer {
   /// "cloud.example.org, in Anagnost".
   String get said => '${Uri.tryParse(url)?.host ?? url}, in $folder';
 
+  /// All of its address: "https://cloud.example.org/dav/Anagnost/".
+  String get where => '${url.replaceFirst(RegExp(r'/+$'), '')}/$folder/';
+
   Map<String, Object?> toJson() => {'url': url, if (user != null) 'user': user, 'folder': folder};
 
   static BackupServer? fromJson(Object? json) {

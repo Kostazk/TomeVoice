@@ -161,7 +161,7 @@ void main() {
     late LibraryEntry book;
     late ReadingLayout layout;
 
-    String bookFile() => '/dav/TomeVoice/books/${book.id}.json';
+    String bookFile() => '/dav/Anagnost/books/${book.id}.json';
     BookRecord onServer() => BookRecord.fromJson(book.id, jsonDecode(server.files[bookFile()]!));
     Future<LibraryEntry> entry() async => (await store.list(all: true)).firstWhere((e) => e.id == book.id);
 
@@ -258,7 +258,7 @@ void main() {
       expect(up.marks.single.id, q1.id);
       expect(up.place!.cursor.sentenceIndex, layout.units[5].sentenceIndex);
       expect(up.days['2026-10-30'], const Duration(minutes: 7).inMilliseconds);
-      expect(server.files.keys, contains('/dav/TomeVoice/stats.json'));
+      expect(server.files.keys, contains('/dav/Anagnost/stats.json'));
       expect(server.files[bookFile()], isNot(contains('Chapter 1\n')), reason: 'never the book itself');
 
       // Nothing changed: nothing written again.
@@ -407,6 +407,15 @@ void main() {
       expect(MarkStore.instance.forBook(book.id), hasLength(3));
     });
 
+    test("TomeVoice's folder is used where there is one, as that app may read it too", () async {
+      server.folders.addAll(['/dav/TomeVoice/', '/dav/TomeVoice/books/']);
+      await turnOn();
+      await quote(3);
+      expect((await BookSync.instance.syncNow(store: store)).problem, isNull);
+      expect(server.files.keys, contains('/dav/TomeVoice/books/${book.id}.json'));
+      expect(server.files.keys.where((f) => f.startsWith('/dav/Anagnost/')), isEmpty);
+    });
+
     test("one book's file that cannot be read is passed over; the others still sync", () async {
       await turnOn();
       final f = File('${tmp.path}/incoming/other.txt')
@@ -417,14 +426,14 @@ void main() {
       await store.saveCursor(book.id, cursorOf(layout.units[5]), 0.2);
       expect((await store.list(all: true)).first.id, book.id);
       server.files[bookFile()] = '{"id": "${book.id}", "marks": [';
-      server.files['/dav/TomeVoice/books/${other.id}.json'] =
+      server.files['/dav/Anagnost/books/${other.id}.json'] =
           BookRecord(id: other.id, marks: [_mark('there', book: other.id, created: DateTime.now())]).encode();
-      server.files['/dav/TomeVoice/stats.json'] = 'not the days';
+      server.files['/dav/Anagnost/stats.json'] = 'not the days';
       final r = await BookSync.instance.syncNow(store: store);
       expect(r.problem, isNull);
       expect(MarkStore.instance.forBook(other.id).map((m) => m.id), ['there']);
       expect(server.files[bookFile()], '{"id": "${book.id}", "marks": [', reason: 'never written over');
-      expect(server.files['/dav/TomeVoice/stats.json'], 'not the days');
+      expect(server.files['/dav/Anagnost/stats.json'], 'not the days');
       final said = [for (final e in ErrorLog.instance.entries) e.message].where((m) => m.contains('passed over'));
       expect(said, isNotEmpty);
       expect(said.join(), isNot(contains(book.title)));
@@ -479,7 +488,7 @@ void main() {
       await BookSync.instance.syncNow(store: store);
       expect(server.files.keys, isNot(contains(bookFile())));
       expect(server.requests.where((r) => r.contains(book.id)), isEmpty);
-      expect(server.files['/dav/TomeVoice/stats.json'], isNot(contains(book.id)), reason: 'the day totals name no book');
+      expect(server.files['/dav/Anagnost/stats.json'], isNot(contains(book.id)), reason: 'the day totals name no book');
 
       LibraryStore.secretOpen.value = true;
       await BookSync.instance.syncNow(store: store);

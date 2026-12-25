@@ -523,7 +523,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 // After an error (the AI too slow, or out of reach) it says
                 // what it does: the same question asked again.
                 _act(Icons.refresh_rounded, m.error != null ? 'Ask again' : 'Again', () => unawaited(_again(m))),
-                if (m.error == null) _act(Icons.flag_outlined, 'Report', () => unawaited(_report(m))),
+                if (m.error == null)
+                  aiReportForm.ready
+                      ? _act(Icons.flag_outlined, 'Report', () => unawaited(_report(m)))
+                      : _act(Icons.visibility_off_outlined, 'Hide', () => unawaited(_report(m))),
               ],
             ),
         ],

@@ -145,7 +145,7 @@ class ListeningPrefs {
     this.animations = true,
     this.steady60 = false,
     this.glassControls = false,
-    this.iconFollowsTheme = true,
+    this.iconFollowsTheme = false,
     this.sceneOnPage = false,
     this.naturalVoices,
     this.exportFolder,
@@ -712,7 +712,7 @@ class ListeningPrefs {
   bool glassControls;
 
   /// The launcher icon in the theme's colours (LauncherIcon), changed as
-  /// the app is left; off: the classic icon.
+  /// the app is left; off, as it is at first: the light one.
   bool iconFollowsTheme;
 
   /// In a scene theme, its painting behind the page being read (under a
@@ -937,7 +937,7 @@ class ListeningPrefs {
         if (!animations) 'animations': false,
         if (steady60) 'steady60': true,
         if (glassControls) 'glassControls': true,
-        if (!iconFollowsTheme) 'iconFollowsTheme': false,
+        if (iconFollowsTheme) 'iconFollowsTheme': true,
         if (sceneOnPage) 'sceneOnPage': true,
         if (naturalVoices != null) 'naturalVoices': naturalVoices,
         if (exportFolder != null) 'exportFolder': exportFolder!.toJson(),
@@ -1113,7 +1113,7 @@ class ListeningPrefs {
         animations: json['animations'] != false,
         steady60: json['steady60'] == true,
         glassControls: json['glassControls'] == true,
-        iconFollowsTheme: json['iconFollowsTheme'] != false,
+        iconFollowsTheme: json['iconFollowsTheme'] == true,
         sceneOnPage: json['sceneOnPage'] == true,
         naturalVoices: json['naturalVoices'] as bool?,
         exportFolder: PickedFolder.fromJson(json['exportFolder']),

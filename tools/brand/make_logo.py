@@ -2,9 +2,9 @@
 """Draw the Anagnost logo and write every size the project uses.
 
 The mark: a capital A, the same letter in Latin and in Greek, cut thick and
-thin as the app's titles are, with a voice where its crossbar would be. Black
-on terracotta, as a Greek vase is painted. Flat, two colours plus one accent,
-so it holds up at 48 px on a launcher.
+thin as the app's titles are, with a voice where its crossbar would be. Ink on
+paper, the voice in ochre: the colours of the app's own theme by day. Flat, two
+colours plus one accent, so it holds up at 48 px on a launcher.
 
     python tools/brand/make_logo.py          # from the repo root
 
@@ -22,9 +22,9 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 RES = ROOT / "app/android_overlay/app/src/main/res"
 
-CLAY = (196, 98, 58, 255)      # the vase
-BLACK = (27, 20, 16, 255)      # the figure on it
-CREAM = (250, 236, 212, 255)   # the voice
+PAPER = (233, 220, 203, 255)   # the ground
+INK = (20, 23, 15, 255)        # the letter on it
+OCHRE = (158, 107, 35, 255)    # the voice
 CLEAR = (0, 0, 0, 0)
 
 SS = 4  # supersampling factor
@@ -85,9 +85,9 @@ def _circle(size: int, color) -> Image.Image:
 
 
 def icon(size: int, *, round_: bool = False, scale: float = 1.08) -> Image.Image:
-    """The full icon: mark on the clay tile."""
-    tile = _circle(size, CLAY) if round_ else _squircle(size, 0.225, CLAY)
-    tile.alpha_composite(_mark(size, scale, BLACK, CREAM))
+    """The full icon: mark on the paper tile."""
+    tile = _circle(size, PAPER) if round_ else _squircle(size, 0.225, PAPER)
+    tile.alpha_composite(_mark(size, scale, INK, OCHRE))
     return tile
 
 
@@ -102,7 +102,7 @@ def main() -> None:
     for folder, px in (("drawable", 324), ("drawable-xxxhdpi", 432)):
         out = RES / folder
         out.mkdir(parents=True, exist_ok=True)
-        _mark(px, 0.74, BLACK, CREAM).save(out / "ic_launcher_foreground.png")
+        _mark(px, 0.74, INK, OCHRE).save(out / "ic_launcher_foreground.png")
         # Themed icons (Android 13+) tint this single-colour layer.
         _mark(px, 0.74, (255, 255, 255, 255), (255, 255, 255, 255)).save(
             out / "ic_launcher_monochrome.png"
@@ -114,7 +114,7 @@ def main() -> None:
         icon(px).save(out / "ic_launcher.png")
         icon(px, round_=True, scale=0.90).save(out / "ic_launcher_round.png")
 
-    hexcol = "#{:02X}{:02X}{:02X}".format(*CLAY[:3])
+    hexcol = "#{:02X}{:02X}{:02X}".format(*PAPER[:3])
     (RES / "values/ic_launcher_colors.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
         f'    <color name="ic_launcher_background">{hexcol}</color>\n</resources>\n',

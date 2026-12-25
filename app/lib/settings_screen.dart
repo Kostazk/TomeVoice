@@ -65,11 +65,11 @@ export 'our_app.dart' show repositoryUrl;
 
 const _svc = SpeechService();
 
-/// The privacy policy, on the site. The Play version's is a page of its
-/// own (the publisher's Google Site), about that version only.
+/// What stays on the phone and what goes where, beside the source. (The Play
+/// version's is TomeVoice's, from which that build comes.)
 const privacyUrl = playBuild
     ? 'https://sites.google.com/view/tomevoice'
-    : 'https://sayandeep1013.github.io/TomeVoice/privacy.html';
+    : '$repositoryUrl/blob/HEAD/docs/privacy.md';
 
 /// The source code of TomeVoice [version], as an archive: what the GPL asks
 /// the Play version to point to, said on its licences page.
@@ -650,7 +650,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           premium: true,
                           subtitle: _prefs.iconFollowsTheme && premiumOwned
                               ? "The app's icon takes this theme's colours, changing as you leave the app"
-                              : 'Off: the classic icon',
+                              : 'Off: the light icon, ink on paper',
                           value: _prefs.iconFollowsTheme && premiumOwned,
                           padding: EdgeInsets.zero,
                           onChanged: (v) =>
@@ -2227,10 +2227,7 @@ class _AboutScreenState extends State<AboutScreen> {
                       _Link(
                         icon: Icons.privacy_tip_outlined,
                         title: 'Privacy',
-                        subtitle: playBuild
-                            ? 'What stays on the phone, and what goes where'
-                            : 'TomeVoice’s policy. Here, posts from X also come by way of FxTwitter, and your saved '
-                                'links from Instapaper if you connect it',
+                        subtitle: 'What stays on the phone, and what goes where',
                         onTap: () => _svc.openUrl(privacyUrl),
                       ),
                       _Link(

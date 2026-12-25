@@ -191,7 +191,7 @@ class _SyncScreenState extends State<SyncScreen> {
                       _card(context, 'Your own server (WebDAV)', [
                         Text(
                           'A folder on Nextcloud, a NAS or any WebDAV server. Anagnost keeps its files in '
-                          'a folder called TomeVoice there.',
+                          'a folder called Anagnost there, made if it is not.',
                           style: Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context))
                               .copyWith(height: 1.45),
                         ),

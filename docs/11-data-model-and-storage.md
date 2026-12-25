@@ -557,7 +557,7 @@ Files and keys added from 2.1 to 2.11.0, each where it is read; those added afte
   phone: `palette` (the theme, a scene among them; `paper` by default since 2.9.0),
   `animations`, `sceneOnPage` (a scene's painting behind the page, 2.8.0),
   `glassControls` (liquid glass on any theme's controls, 2.10.0), `iconFollowsTheme`
-  (on unless turned off, 2.9.0), `steady60` (also kept by `DisplayRate.kt`, 2.9.2),
+  (off unless turned on: the light icon), `steady60` (also kept by `DisplayRate.kt`, 2.9.2),
   `pausesFollowSpeed` (shorter pauses when faster, 2.6.0), `downloadPace`,
   `checkCharging` and `checkStartedOnly` (2.2.0 and 2.1.0, for web novels),
   `exportPlain` (quotes, bookmarks and the journal last exported as plain text rather

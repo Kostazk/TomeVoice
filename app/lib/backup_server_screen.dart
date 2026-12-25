@@ -54,18 +54,25 @@ class _BackupServerScreenState extends State<BackupServerScreen> {
     super.dispose();
   }
 
-  Future<void> _connect() async {
+  /// The server as it is typed; null while its address is none.
+  BackupServer? get _typed {
     final url = withScheme(_url.text);
     final uri = Uri.tryParse(url);
-    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https')) || uri.host.isEmpty) {
-      setState(() => _problem = 'Give the server’s web address.');
-      return;
-    }
-    final server = BackupServer(
+    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https')) || uri.host.isEmpty) return null;
+    return BackupServer(
       url: url,
       user: _user.text.trim().isEmpty ? null : _user.text.trim(),
       folder: BackupServer.folderNamed(_folder.text),
     );
+  }
+
+  Future<void> _connect() async {
+    final server = _typed;
+    if (server == null) {
+      setState(() => _problem = 'Give the server’s web address.');
+      return;
+    }
+    final url = server.url;
     setState(() {
       _busy = true;
       _problem = null;
@@ -166,15 +173,27 @@ class _BackupServerScreenState extends State<BackupServerScreen> {
                         TextField(
                           controller: _folder,
                           autocorrect: false,
-                          decoration: const InputDecoration(labelText: 'Folder there'),
+                          decoration: const InputDecoration(
+                            labelText: 'Folder of their own there',
+                            hintText: BackupServer.usualFolder,
+                          ),
                         ),
                       ]),
                     ),
                     const SizedBox(height: Gap.m),
-                    Text(
-                      'The folder is made if it is not there. Nothing outside it is read or changed. '
-                      'Your password stays on this phone, and is never in a backup.',
-                      style: faint,
+                    // Where they go is said in full: whose server it is may
+                    // have asked that nothing be put beside its folders.
+                    ListenableBuilder(
+                      listenable: Listenable.merge([_url, _folder]),
+                      builder: (context, _) => Text(
+                        '${switch (_typed) {
+                          final server? when !widget.restoring =>
+                            'Everything goes in ${server.where}, made if it is not there, and never beside it. ',
+                          _ => 'They are in a folder of their own there. ',
+                        }}Nothing outside it is read or changed. '
+                        'Your password stays on this phone, and is never in a backup.',
+                        style: faint,
+                      ),
                     ),
                     if (problem != null) ...[
                       const SizedBox(height: Gap.m),

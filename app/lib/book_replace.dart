@@ -142,6 +142,7 @@ Future<LibraryEntry> settleArticle(LibraryStore store, LibraryEntry old, Library
   await MarkStore.instance.refile(old.id, before, after);
   await JournalStore.instance.rebook(old.id, old.id, (c) => followPlace(before, after, c));
   await store.saveCursor(old.id, followPlace(before, after, place), old.progress, where: old.where);
+  await store.recheckTranslation(old.id);
   final now = (await store.list(all: true)).where((e) => e.id == old.id).firstOrNull ?? got;
   // Another text than its summary was written for (the whole of it, say, of
   // one that had been cut short), or than its chapters were named for.

@@ -760,6 +760,13 @@ void main() {
     expect(compareVersions('1.0.0+7', '1.0.0'), 0);
   });
 
+  test('a release from when versions went by TomeVoice\'s numbers is no newer', () {
+    AppUpdate? newer(String tag) => AppUpdates.newer({'tag': tag}, '1.0.0');
+    expect(newer('v2.17.0-anagnost.1'), isNull);
+    expect(newer('v1.0.0'), isNull);
+    expect(newer('v1.0.1')!.version, '1.0.1');
+  });
+
   test('a new version is offered until skipped, and Later waits three days', () async {
     const v5 = AppUpdate(version: '1.0.5', url: 'u', title: 't');
     const v6 = AppUpdate(version: '1.0.6', url: 'u', title: 't');
