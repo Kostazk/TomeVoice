@@ -340,6 +340,17 @@ void main() {
       expect(between('<p>$words</p>'), [(BlockRole.paragraph, words)]);
     });
 
+    test('a picture that says only the name of its file says nothing', () {
+      String alt(String said) =>
+          read('<p><img src="/a.jpg" alt="$said"></p>').firstWhere((b) => b.role == BlockRole.figure).text;
+      expect(alt('οι-χαμένες-κιλοβατώρες-κοστίζουν-400-εκα-564660109'), '');
+      expect(alt('IMG_2041'), '');
+      expect(alt('harbour.jpg'), '');
+      expect(alt('Harbour'), 'Harbour');
+      expect(alt('State-of-the-art kilns'), 'State-of-the-art kilns');
+      expect(alt('Jean-Paul Sartre'), 'Jean-Paul Sartre');
+    });
+
     test('a notice to those who print goes, and leaves its picture', () {
       final blocks = read('<div class="wrap"><img src="/a.jpg" alt="The gate."><span>Scroll through the whole page to download all images before printing.</span></div>');
       expect(blocks.where((b) => b.role == BlockRole.figure), hasLength(1));

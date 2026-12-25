@@ -272,7 +272,10 @@ void main() {
       final old = Directory('${dir.path}/old')..createSync(), fresh = Directory('${dir.path}/fresh')..createSync();
       addTearDown(() => ['old', 'fresh'].forEach(all.forget));
       expect(all.of('old', old.path), isNull);
+      expect(all.lookedFor(old.path), isFalse);
       expect(await all.note('old', old.path, null), isFalse);
+      expect(all.lookedFor(old.path), isTrue, reason: 'its page has none, and need not be asked again');
+      expect(all.of('old', old.path), isNull);
       expect(await all.note('old', old.path, about), isTrue);
       expect(all['old']!.about.url, about.url);
       expect(all['old']!.here, isFalse);
@@ -340,6 +343,14 @@ void main() {
             res.write('<html></html>');
           } else if (q.uri.path == '/gone') {
             res.statusCode = 404;
+          } else if (q.uri.path == '/packed') {
+            // Whatever it was asked for: packed, and no word of how long.
+            if (range != null) {
+              res.statusCode = 206;
+              res.headers.set('content-range', 'bytes 5-${body.length - 1}/${body.length}');
+            }
+            res.headers.set('content-encoding', 'gzip');
+            res.add(gzip.encode(body));
           } else {
             final from = range == null ? 0 : int.parse(RegExp(r'\d+').firstMatch(range)![0]!);
             if (range != null) {
@@ -383,6 +394,24 @@ void main() {
       expect(to.readAsBytesSync(), body);
       expect(asked, [null, matches(r'^bytes=\d+-$')]);
       expect(to.parent.listSync(), hasLength(1), reason: 'nothing is left beside it');
+    });
+
+    test('packed by the site, though asked for as it is', () async {
+      final sum = sha256.convert(body).toString();
+      final to = File('${dir.path}/f/words');
+      await get('/packed', to, bytes: body.length, hash: sum);
+      expect(to.readAsBytesSync(), body);
+      // One it goes on with is not of the same bytes: from the start again.
+      final again = File('${dir.path}/f/again');
+      File('${again.path}.part').writeAsBytesSync(body.sublist(0, 5));
+      asked.clear();
+      await get('/packed', again, bytes: body.length, hash: sum);
+      expect(again.readAsBytesSync(), body);
+      expect(asked, ['bytes=5-', null]);
+      final unknown = File('${dir.path}/f/unknown');
+      await get('/packed', unknown);
+      expect(unknown.readAsBytesSync(), body);
+      expect(to.parent.listSync(), hasLength(3), reason: 'nothing is left beside them');
     });
 
     test('a page, one that has gone, and a damaged one are not taken for it', () async {

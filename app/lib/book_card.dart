@@ -934,17 +934,23 @@ class BookTile extends StatelessWidget {
                         child: CustomPaint(painter: CoverFramePainter(scene, radius.topLeft.x, within: radius)),
                       ),
                     ),
-                  Positioned(left: inset, top: inset, child: _StatusBadge(entry: e)),
-                  // What is left of an article, which is picked by how long
-                  // it takes as much as by its name.
-                  if (articleView && !e.finished && (e.wordCount > 0 || e.video != null))
-                    Positioned(
-                      right: inset,
-                      top: inset,
-                      child: _TileLabel(timeLeft(e, speed: speedOf(e)), video: e.video != null),
-                    )
-                  else if (e.anthology)
-                    Positioned(right: inset, top: inset, child: const _AnthologyMark()),
+                  Positioned.fill(
+                    child: Padding(
+                      padding: EdgeInsets.all(inset),
+                      child: CustomMultiChildLayout(
+                        delegate: _TileCorners(),
+                        children: [
+                          LayoutId(id: 'left', child: _StatusBadge(entry: e)),
+                          // What is left of an article, which is picked by how
+                          // long it takes as much as by its name.
+                          if (articleView && !e.finished && (e.wordCount > 0 || e.video != null))
+                            LayoutId(id: 'right', child: _TileLabel(timeLeft(e, speed: speedOf(e)), video: e.video != null))
+                          else if (e.anthology)
+                            LayoutId(id: 'right', child: const _AnthologyMark()),
+                        ],
+                      ),
+                    ),
+                  ),
                   Positioned.fill(
                     child: _Chosen(
                       selected: selected,
@@ -968,6 +974,24 @@ class BookTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What stands in the two upper corners of a tile: only the right one, on a
+/// tile too narrow for both.
+class _TileCorners extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final room = BoxConstraints.loose(size);
+    final right = hasChild('right') ? layoutChild('right', room) : Size.zero;
+    if (hasChild('right')) positionChild('right', Offset(size.width - right.width, 0));
+    final left = layoutChild('left', room);
+    final both = right.isEmpty || left.width + 3 + right.width <= size.width;
+    // Out of sight, as a child has to be put somewhere.
+    positionChild('left', both ? Offset.zero : const Offset(-9999, 0));
+  }
+
+  @override
+  bool shouldRelayout(_TileCorners old) => false;
 }
 
 /// "34%", "NEW" or "DONE", top left of a tile.

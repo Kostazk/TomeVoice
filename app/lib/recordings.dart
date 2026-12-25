@@ -102,10 +102,15 @@ Future<void> fetchInto(
       if (have > 0) ask.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
       final got = await ask.close().timeout(stall);
       final resumed = got.statusCode == HttpStatus.partialContent && have > 0;
+      // Packed, though it was asked for as it is: some stores send text so
+      // whatever they are asked. How long it says it is is then of the
+      // packed, and the part here is of the unpacked.
+      final packing = got.headers.value(HttpHeaders.contentEncodingHeader)?.trim().toLowerCase();
+      final packed = packing != null && packing.isNotEmpty && packing != 'identity';
       final total = resumed
           ? int.tryParse(got.headers.value(HttpHeaders.contentRangeHeader)?.split('/').last.trim() ?? '')
-          : (got.contentLength > 0 ? got.contentLength : null);
-      final other = resumed && total != before;
+          : (got.contentLength > 0 && !packed ? got.contentLength : null);
+      final other = resumed && (packed || total != before);
       if ((got.statusCode == HttpStatus.requestedRangeNotSatisfiable || other) && attempt == 0) {
         unawaited(got.drain<void>().catchError((Object _) {}));
         await startOver();
@@ -123,12 +128,16 @@ Future<void> fetchInto(
       if (got.headers.contentType?.subType == 'html') {
         throw const RecordingProblem('The site gave a page in place of the recording.');
       }
+      if (packed && packing != 'gzip' && packing != 'x-gzip') {
+        throw RecordingProblem('The site gave the recording packed in a way the app does not know ($packing).');
+      }
       if ((total ?? 0) > most) throw const RecordingProblem('That recording is too big to keep on the phone.');
       if (bytes == null && total != null) await whole.writeAsString('$total');
       var at = resumed ? have : 0;
       final into = await part.open(mode: resumed ? FileMode.append : FileMode.write);
       try {
-        await for (final chunk in got.timeout(stall)) {
+        final Stream<List<int>> coming = got.timeout(stall);
+        await for (final chunk in packed ? coming.transform(gzip.decoder) : coming) {
           if (cancelled()) throw const FetchCancelled();
           at += chunk.length;
           if (at > (bytes ?? most)) throw const RecordingProblem('That recording is too big to keep on the phone.');
@@ -285,6 +294,9 @@ class Recordings {
     return recording;
   }
 
+  /// Whether the page of the article in [dir] has been looked at for one.
+  bool lookedFor(String dir) => File('$dir/${SiteRecording.noteName}').existsSync();
+
   /// The one of article [id], once its article has been opened.
   SiteRecording? operator [](String id) => _open[id]?.recording;
 
@@ -304,10 +316,11 @@ class Recordings {
     final had = of(id, dir);
     final note = File('$dir/${SiteRecording.noteName}');
     if (about == null) {
-      if (had == null || had.here) return false;
+      if (had != null && had.here) return false;
+      // That it was looked for is noted too.
+      await writeSafely(note, '{}');
       forget(id);
-      if (await note.exists()) await note.delete();
-      return true;
+      return had != null;
     }
     await writeSafely(note, jsonEncode(about.toJson()));
     if (had == null) {
@@ -328,7 +341,7 @@ class Recordings {
     had._close();
     await Directory('$oldDir/${SiteRecording.folder}').rename('$freshDir/${SiteRecording.folder}');
     final note = File('$freshDir/${SiteRecording.noteName}');
-    if (!await note.exists()) await writeSafely(note, jsonEncode(had.about.toJson()));
+    if (of(fresh, freshDir) == null) await writeSafely(note, jsonEncode(had.about.toJson()));
     forget(fresh);
     of(fresh, freshDir);
   }

@@ -175,8 +175,13 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         _cursor = cursor;
         _index = idx;
       });
-      // Those an article quotes are not its characters.
-      if (_article) return;
+      if (_article) {
+        if (Uri.tryParse(_address ?? '') case final address? when address.isScheme('https') || address.isScheme('http')) {
+          unawaited(lookForRecording(_store, _entry, address));
+        }
+        // Those an article quotes are not its characters.
+        return;
+      }
       // Who speaks in it, found off the screen's isolate: the Characters
       // entry appears when anyone does.
       final people = await bookCharacters(_entry.id, layout);
@@ -1016,6 +1021,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: Skin.ui(size: 14, weight: FontWeight.w600, color: color)),
             ),
+            if (more == Icons.open_in_new_rounded) const SizedBox(width: 5),
             Icon(more, size: more == Icons.open_in_new_rounded ? 16 : null, color: color),
           ],
         ),

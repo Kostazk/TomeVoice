@@ -2061,6 +2061,10 @@ class LibraryStore {
     return Recordings.instance.of(id, bookDir(id));
   }
 
+  /// Whether article [id]'s page has been looked at for one, which it was not
+  /// when it was saved before the app knew of them, or without a connection.
+  bool recordingLookedFor(String id) => Recordings.instance.lookedFor(bookDir(id));
+
   /// Takes the recordings of finished articles off the phone: [all] that are
   /// there, or only of the articles opened since the app was. Whether one is
   /// to be looked at again, somebody having listened to it just now.

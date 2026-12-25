@@ -18,6 +18,7 @@ import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/recordings.dart';
 import 'package:tomevoice_spike/shared_text.dart';
+import 'package:tomevoice_spike/sources/bridge.dart';
 import 'package:tomevoice_spike/sources/net.dart';
 import 'package:tomevoice_spike/video.dart';
 import 'package:tomevoice_spike/x_thread.dart';
@@ -257,6 +258,38 @@ void main() {
     expect(Directory('${store.bookDir(entry.id)}/recording').existsSync(), isFalse);
     await store.remove(entry.id);
     expect(Recordings.instance[entry.id], isNull);
+  });
+
+  test('one for an article saved before any was looked for, once, and on Wi-Fi', () async {
+    var wifi = false;
+    SourcesBridge.relay = (method, _) async => method == 'unmetered' ? wifi : null;
+    addTearDown(() => SourcesBridge.relay = null);
+    final url = Uri.parse('${site.base}/spoken');
+    const line = 'The harbour opens before dawn, and the boats go out one after another in the dark.';
+    String page(String player) => '<html><head><title>Harbour</title></head><body>$player<article><h1>Harbour</h1>'
+        '${'<p>$line $line $line</p>' * 8}</article></body></html>';
+    site.answers['/spoken'] = page('');
+    final entry = (await readShared(store, '$url') as SharedBook).entry;
+    for (var i = 0; i < 200 && !store.recordingLookedFor(entry.id); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(store.recordingLookedFor(entry.id), isTrue);
+    expect(store.recordingOf(entry.id), isNull);
+    final asked = site.hits['/spoken'];
+    wifi = true;
+    site.answers['/spoken'] = page('<audio controls src="/tts/harbour.mp3"></audio>');
+    await lookForRecording(store, entry, url);
+    expect(site.hits['/spoken'], asked, reason: 'it was looked for as it was saved');
+
+    // As one from before is: with nothing noted of it.
+    File('${store.bookDir(entry.id)}/recording.json').deleteSync();
+    Recordings.instance.forget(entry.id);
+    wifi = false;
+    await lookForRecording(store, entry, url);
+    expect((site.hits['/spoken'], store.recordingLookedFor(entry.id)), (asked, false));
+    wifi = true;
+    await lookForRecording(store, entry, url);
+    expect('${store.recordingOf(entry.id)!.about.url}', '${site.base}/tts/harbour.mp3');
   });
 
   group("the writer's face", () {
