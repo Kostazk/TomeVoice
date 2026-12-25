@@ -77,9 +77,8 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
   Future<void> _removeEar() async {
     if (!await confirm(
       context,
-      title: 'Remove what lines up recordings?',
-      body: 'Recordings lined up already still play with their text. The next new one fetches it again '
-          '(${EarModel.size}).',
+      title: 'Remove what follows recordings?',
+      body: 'The next article with a recording of its own fetches it again (${EarModel.size}).',
       action: 'Remove',
     )) {
       return;
@@ -137,8 +136,9 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
                           context,
                           title: 'Recordings',
                           state: 'On the phone, ${EarModel.size} · ${EarModel.name}',
-                          what: "Lines up a site's own recording of an article with its text. It comes with the "
-                              'first one you choose.',
+                          what: "Some sites have their articles read out, but do not say when each sentence comes. "
+                              'This listens to such a recording as it plays, so the text can light up with it and a '
+                              'tap can go to a sentence.',
                           action: TextButton(onPressed: () => unawaited(_removeEar()), child: const Text('Remove')),
                         ),
                       ],

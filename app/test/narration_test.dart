@@ -388,7 +388,7 @@ void main() {
       expect(find.text('IN USE'), findsNothing);
     });
 
-    testWidgets("a site's own recording is offered for its article, and says how far it is", (tester) async {
+    testWidgets("an article is read in its site's own recording until a voice is picked", (tester) async {
       tester.view.physicalSize = const Size(1080, 2340);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
@@ -419,11 +419,11 @@ void main() {
         return c;
       }
 
-      prefs.narratedBooks.add('made');
+      addTearDown(() => prefs.voiceByBook.remove('made'));
       final away = await pick(SiteRecording.forTests('made', dir.path, about));
       expect(find.text(recordingTitle), findsOneWidget);
-      expect(find.textContaining('50 min · fetched when you choose it'), findsOneWidget);
-      expect(away.narrated, isFalse, reason: 'a voice reads until it is here');
+      expect(find.text('50 min · comes as you play it, and goes once the article is finished'), findsOneWidget);
+      expect(away.narrated, isTrue, reason: 'nobody asked for another');
 
       File('${dir.path}/recording/sound')
         ..createSync(recursive: true)
@@ -434,6 +434,10 @@ void main() {
       expect(find.text('READS WHEN THE RECORDING CANNOT'), findsOneWidget);
       here.chooseVoice('en-us-x-sfg-local');
       expect(here.narrated, isFalse);
+      here.chooseNarration();
+      expect(here.narrated, isTrue);
+      expect(prefs.voiceByBook['made'], 'en-us-x-sfg-local', reason: 'for when the recording cannot');
+      here.chooseVoice('en-us-x-sfg-local');
       // The choice is written down a moment later.
       await tester.pump(const Duration(seconds: 1));
     });

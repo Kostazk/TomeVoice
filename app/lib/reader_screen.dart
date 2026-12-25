@@ -1021,7 +1021,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// one, loading it would only push the narrator out); and where it keeps
   /// two and has room left, the first character's (see castVoiceToWarm).
   void _warmVoice() {
-    if (_scan) return;
+    if (_scan || Recordings.instance.reads(_book.id, _prefs)) return;
     final listen = _listen;
     final narrator = neuralVoiceFor(listen.voiceName);
     final dialogue = neuralVoiceFor(listen.dialogueVoice);
@@ -3779,11 +3779,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   String _voiceLabel() {
-    // Read in the recording it came with: no voice of the phone's says it.
-    if (_prefs.narratedBooks.contains(_book.id)) {
-      if (_l.book.narration != null) return 'Narration';
-      if (Recordings.instance[_book.id]?.here ?? false) return 'Recording';
-    }
+    // Read in the recording it came with, or its site's: no voice of the
+    // phone's says it.
+    if (_l.book.narration != null && _prefs.narratedBooks.contains(_book.id)) return 'Narration';
+    if (Recordings.instance.reads(_book.id, _prefs)) return 'Recording';
     final v = _catalog.byName(_listen.voiceName);
     if (v != null) return v.region.isEmpty ? languageName(v.language) : '${v.language.toUpperCase()} · ${regionLabel(v.region)}';
     if (!_catalog.loaded) return 'Voice…';

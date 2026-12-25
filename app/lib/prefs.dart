@@ -92,6 +92,7 @@ class ListeningPrefs {
     this.fullScreen = false,
     this.keepReading = true,
     this.startSound = true,
+    this.earAhead = true,
     this.finishSound = true,
     this.notesAloud = false,
     this.keepScreenOn = false,
@@ -219,6 +220,10 @@ class ListeningPrefs {
   /// overlays) instead of a voice; what the narration leaves out is still
   /// read in the book's voice above.
   final Set<String> narratedBooks;
+
+  /// Whether article [id] is read in the recording its site has made of it,
+  /// where it has one: unless a voice was picked for the article since.
+  bool inRecording(String id) => narratedBooks.contains(id) || !voiceByBook.containsKey(id);
 
   /// Voice name -> its pitch in semitones, for the voices given one. Each
   /// voice keeps its own: on Google's voices any pitch but 0 makes Google
@@ -527,6 +532,11 @@ class ListeningPrefs {
 
   /// A few quiet notes as reading aloud begins, over the wait for the voice.
   bool startSound;
+
+  /// Whether what lines up a site's recording with its article is fetched
+  /// before one is played (EarModel in recordings.dart): until the reader
+  /// takes it off the phone.
+  bool earAhead;
 
   /// A few quiet notes when something has been read to its end.
   bool finishSound;
@@ -862,6 +872,7 @@ class ListeningPrefs {
         'fullScreen': fullScreen,
         'keepReading': keepReading,
         if (!startSound) 'startSound': false,
+        if (!earAhead) 'earAhead': false,
         if (!finishSound) 'finishSound': false,
         if (notesAloud) 'notesAloud': true,
         'keepScreenOn': keepScreenOn,
@@ -1028,6 +1039,7 @@ class ListeningPrefs {
         fullScreen: json['fullScreen'] == true,
         keepReading: json['keepReading'] != false,
         startSound: json['startSound'] != false,
+        earAhead: json['earAhead'] != false,
         finishSound: json['finishSound'] != false,
         notesAloud: json['notesAloud'] == true,
         keepScreenOn: json['keepScreenOn'] == true,

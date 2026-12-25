@@ -245,6 +245,14 @@ void main() {
     await readAgain(store, entry, url);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(store.recordingOf(entry.id)!.here, isTrue);
+
+    // It goes once the article is finished, and may come again.
+    expect(await store.clearRecordings(), isFalse);
+    expect(store.recordingOf(entry.id)!.here, isTrue, reason: 'it is still to be heard');
+    await store.markFinished({entry.id});
+    await store.clearRecordings();
+    expect(store.recordingOf(entry.id)!.here, isFalse);
+    expect(Directory('${store.bookDir(entry.id)}/recording').existsSync(), isFalse);
     await store.remove(entry.id);
     expect(Recordings.instance[entry.id], isNull);
   });

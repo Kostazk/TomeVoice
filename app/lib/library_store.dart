@@ -2049,6 +2049,17 @@ class LibraryStore {
     return Recordings.instance.of(id, bookDir(id));
   }
 
+  /// Takes the recordings of finished articles off the phone: [all] that are
+  /// there, or only of the articles opened since the app was. Whether one is
+  /// to be looked at again, somebody having listened to it just now.
+  Future<bool> clearRecordings({bool all = false}) async {
+    if (_held || readOnly || !(all || Recordings.instance.any)) return false;
+    return Recordings.instance.clear([
+      for (final e in await list(all: true))
+        if (e.finished && (all || Recordings.instance[e.id] != null)) (e.id, bookDir(e.id)),
+    ]);
+  }
+
   /// Notes that article [id]'s page has the recording [about], or none.
   Future<void> noteRecording(String id, ArticleRecording? about) async {
     if (_held || !await Directory(bookDir(id)).exists()) return;

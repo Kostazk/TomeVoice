@@ -17,6 +17,7 @@ import 'formed_text.dart';
 import 'found_via.dart';
 import 'library_groups.dart' show shortWords;
 import 'library_store.dart';
+import 'recordings.dart' show EarModel;
 import 'safe_file.dart';
 import 'sources/net.dart';
 import 'speech_service.dart' show PickedFile;
@@ -632,6 +633,7 @@ Future<void> _findRecording(LibraryStore store, String id, FetchedPage page, Art
       found = sound == null ? null : found!.at(sound);
     }
     await store.noteRecording(id, found);
+    if (store.recordingOf(id) != null) unawaited(EarModel.instance.prepare());
   } on Object {
     // The article is read by a voice, as any other.
   }

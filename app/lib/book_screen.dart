@@ -682,6 +682,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await _askVia();
                   case 'recording':
                     await _store.recordingOf(_entry.id)?.remove();
+                    // Not wanted: or it would come again with the next Play.
+                    if (_listen.voiceName case final voice?) _listen.chooseVoice(voice);
                     if (context.mounted) {
                       showSnack(context, 'The recording is off the phone. A voice reads the article.');
                     }
@@ -837,14 +839,12 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             builder: (context, _) => _detail(
               context,
               icon: Icons.headphones_rounded,
-              label: recording.fetching || recording.problem != null
+              label: recording.fetching || (recording.problem != null && !recording.waitsForWifi)
                   ? recordingLine(recording)
-                  : _listen.narrated
-                      ? "Read in the site's own recording"
-                      : [
-                          'Has a recording',
-                          if (recording.about.seconds case final s?) '${math.max(1, (s / 60).round())} min',
-                        ].join(' · '),
+                  : [
+                      _listen.narrated ? recordingTitle : 'Has a recording',
+                      if (recording.about.seconds case final s?) '${math.max(1, (s / 60).round())} min',
+                    ].join(' · '),
               onTap: () => showVoicePicker(context, _listen),
               more: Icons.chevron_right_rounded,
             ),

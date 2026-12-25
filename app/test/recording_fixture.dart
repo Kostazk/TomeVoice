@@ -67,6 +67,9 @@ class MadeReading {
   /// At [earRate].
   late final Int16List pcm;
 
+  /// How far out the guess at its length is, as it comes.
+  double guess = 1.02;
+
   /// Every stretch asked for, in seconds.
   final asked = <(double, double)>[];
 
@@ -76,23 +79,27 @@ class MadeReading {
     return Float32List.fromList([for (var i = a; i < b; i++) pcm[i] / 32768]);
   }
 
-  /// As the phone's decoder gives a file's sound (narration.dart).
+  /// As the phone's decoder gives a file's sound (narration.dart): of the
+  /// first [length] bytes of a [whole], what is in them, and a guess, a
+  /// little out, at how long all of it is.
   Future<({Uint8List pcm, int channels, int sampleRate, int firstUs, int durationUs})> decode({
     required String path,
     required int offset,
     required int length,
     required int beginUs,
     required int endUs,
+    int? whole,
   }) async {
     asked.add((beginUs / 1e6, endUs / 1e6));
+    final here = whole == null ? pcm.length : pcm.length * length ~/ whole;
     final first = math.max(0, ((beginUs - 200000) * earRate / 1e6).floor());
-    final last = math.min(pcm.length, ((endUs + 100000) * earRate / 1e6).ceil());
+    final last = math.min(here, ((endUs + 100000) * earRate / 1e6).ceil());
     return (
       pcm: Int16List.fromList(pcm.sublist(math.min(first, last), last)).buffer.asUint8List(),
       channels: 1,
       sampleRate: earRate,
       firstUs: (first * 1e6 / earRate).round(),
-      durationUs: (seconds * 1e6).round(),
+      durationUs: (seconds * (whole == null ? 1e6 : guess * 1e6)).round(),
     );
   }
 

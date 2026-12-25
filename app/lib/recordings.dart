@@ -1,12 +1,13 @@
 // An article heard in the recording its own site made of it
-// (article_recording.dart): fetched once, when the reader asks for it, and
-// kept with the article; listened to on the phone to find where each
-// sentence of the text is in it (recording_match.dart); and then played as a
-// book's own narration is, a sentence at a time, at any speed.
+// (article_recording.dart): fetched when Play is pressed, on Wi-Fi, and
+// listened to on the phone to find where each sentence of the text is in it
+// (recording_match.dart); and played as a book's own narration is, a sentence
+// at a time, at any speed. An article that has one is read in it, unless a
+// voice was picked for it; and once the article is finished, it goes.
 //
-// It can be played as soon as the first sentences are found, seconds after
-// it is here: the listening goes on ahead of it, and first where the reader
-// is.
+// It plays as it comes: from the first sentences found, seconds after its
+// first sound is here, while the rest of it is fetched and listened to
+// ahead of the reader.
 
 import 'dart:async';
 import 'dart:convert';
@@ -20,6 +21,7 @@ import 'package:tomevoice_audio/tomevoice_audio.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' hide SpokenText;
 
 import 'article_recording.dart';
+import 'auto_download.dart' show onWifi;
 import 'keep_alive.dart';
 import 'narration.dart';
 import 'prefs.dart';
@@ -38,8 +40,11 @@ class FetchCancelled implements Exception {
 
 /// What went wrong, in words for the reader.
 class RecordingProblem implements Exception {
-  const RecordingProblem(this.message);
+  const RecordingProblem(this.message, {this.passing = false});
   final String message;
+
+  /// Whether it may be over in a while.
+  final bool passing;
   @override
   String toString() => message;
 }
@@ -52,8 +57,9 @@ String _said(Object e) => switch (e) {
     };
 
 /// Fetches [url] into [to]. One cut short keeps what came in a file beside
-/// it, and the next goes on from there. [bytes] and [hash]: what it must be,
-/// when that is known. [page]: the one it was found on, whose site is named
+/// it, and the next goes on from there. [onProgress] is told how much of it
+/// can be read there already. [bytes] and [hash]: what it must be, when that
+/// is known. [page]: the one it was found on, whose site is named
 /// as a browser names it: some give their sound to no one else.
 Future<void> fetchInto(
   Uri url,
@@ -107,9 +113,12 @@ Future<void> fetchInto(
       }
       if (got.statusCode != HttpStatus.ok && !resumed) {
         unawaited(got.drain<void>().catchError((Object _) {}));
-        throw RecordingProblem(const {401, 403, 404, 410}.contains(got.statusCode)
-            ? 'The site no longer gives that recording. “Get it again from the site” looks for it anew.'
-            : 'The site did not give the recording just now (${got.statusCode}). Try again later.');
+        final gone = const {401, 403, 404, 410}.contains(got.statusCode);
+        throw RecordingProblem(
+            gone
+                ? 'The site no longer gives that recording. “Get it again from the site” looks for it anew.'
+                : 'The site did not give the recording just now (${got.statusCode}).',
+            passing: !gone);
       }
       if (got.headers.contentType?.subType == 'html') {
         throw const RecordingProblem('The site gave a page in place of the recording.');
@@ -117,17 +126,17 @@ Future<void> fetchInto(
       if ((total ?? 0) > most) throw const RecordingProblem('That recording is too big to keep on the phone.');
       if (bytes == null && total != null) await whole.writeAsString('$total');
       var at = resumed ? have : 0;
-      final sink = part.openWrite(mode: resumed ? FileMode.append : FileMode.write);
+      final into = await part.open(mode: resumed ? FileMode.append : FileMode.write);
       try {
         await for (final chunk in got.timeout(stall)) {
           if (cancelled()) throw const FetchCancelled();
           at += chunk.length;
           if (at > (bytes ?? most)) throw const RecordingProblem('That recording is too big to keep on the phone.');
-          sink.add(chunk);
+          await into.writeFrom(chunk);
           onProgress(at, total ?? bytes);
         }
       } finally {
-        await sink.close();
+        await into.close();
       }
       if (at != (total ?? at) || (bytes != null && at != bytes)) throw const HttpException('The download was cut short');
       break;
@@ -195,6 +204,18 @@ class EarModel extends ChangeNotifier {
 
   bool get here => _dir != null && _files.every((f) => _file(f.name).existsSync());
 
+  /// Fetched before it is asked for, an article with a recording having been
+  /// saved, so that Play need not wait for it. On Wi-Fi, and never again by
+  /// itself once the reader has removed it.
+  Future<void> prepare() async {
+    if (here || !(ListeningPrefs.loaded?.earAhead ?? false) || !await onWifi()) return;
+    try {
+      await fetch(onProgress: (_) {}, cancelled: () => false);
+    } on Object {
+      // Fetched with the recording, then.
+    }
+  }
+
   EarFiles get files =>
       (encoder: _file('encoder.onnx').path, decoder: _file('decoder.onnx').path, words: _file('words.json').path);
 
@@ -209,6 +230,7 @@ class EarModel extends ChangeNotifier {
 
   Future<void> _fetch(void Function(double done) onProgress, bool Function() cancelled) async {
     if (cancelled()) throw const FetchCancelled();
+    if (here) return;
     if (_dir == null) throw const RecordingProblem('The library is not open yet.');
     final all = _files.fold<int>(0, (n, f) => n + f.bytes);
     var before = 0;
@@ -230,6 +252,10 @@ class EarModel extends ChangeNotifier {
 
   Future<void> remove() async {
     if (_dir case final dir? when await dir.exists()) await dir.delete(recursive: true);
+    if (ListeningPrefs.loaded case final prefs? when prefs.earAhead) {
+      prefs.earAhead = false;
+      prefs.save();
+    }
     notifyListeners();
   }
 }
@@ -261,6 +287,16 @@ class Recordings {
 
   /// The one of article [id], once its article has been opened.
   SiteRecording? operator [](String id) => _open[id]?.recording;
+
+  /// Whether article [id] is read in its site's recording, by [prefs]: it has
+  /// one, which can be had, and no voice was picked in its place.
+  bool reads(String id, ListeningPrefs prefs) {
+    final recording = this[id];
+    return recording != null && recording.problem == null && prefs.inRecording(id);
+  }
+
+  /// Whether any article opened since the app was has one.
+  bool get any => _open.values.any((o) => o.recording != null);
 
   /// Notes that article [id]'s page has the recording [about], or has none:
   /// one that is on the phone already stays. Whether anything changed.
@@ -299,16 +335,52 @@ class Recordings {
 
   /// Article [id] has gone.
   void forget(String id) => _open.remove(id)?.recording?._close();
+
+  /// Takes the recordings of the articles [finished] (their ids, and their
+  /// folders) off the phone. Whether one was left for later, somebody having
+  /// listened to it a moment ago.
+  Future<bool> clear(Iterable<(String, String)> finished) async {
+    var left = false;
+    for (final (id, dir) in finished) {
+      final sound = Directory('$dir/${SiteRecording.folder}');
+      if (!await sound.exists()) continue;
+      final open = this[id];
+      if (open == null) {
+        await sound.delete(recursive: true);
+      } else if (open._heardLately) {
+        left = true;
+      } else {
+        await open.remove();
+      }
+    }
+    return left;
+  }
 }
+
+/// [NarrationDecoder], of a file that may be on its way still (see
+/// [decodeOnPlatform]).
+typedef GrowingDecoder = Future<DecodedAudio> Function({
+  required String path,
+  required int offset,
+  required int length,
+  required int beginUs,
+  required int endUs,
+  int? whole,
+});
 
 /// The recording of one article: on its site, on its way, or on the phone.
 class SiteRecording extends ChangeNotifier {
-  SiteRecording._(this.id, this._dir, this.about) : _here = File('$_dir/$folder/sound').existsSync();
+  SiteRecording._(this.id, this._dir, this.about)
+      : mayFetch = onWifi,
+        _here = File('$_dir/$folder/sound').existsSync();
 
   /// One of a test's own.
   @visibleForTesting
-  SiteRecording.forTests(this.id, this._dir, this.about, {this.decode = decodeOnPlatform, this.ear})
+  SiteRecording.forTests(this.id, this._dir, this.about,
+      {this.decode = decodeOnPlatform, this.ear, this.mayFetch = _yes})
       : _here = File('$_dir/$folder/sound').existsSync();
+
+  static Future<bool> _yes() async => true;
 
   static const noteName = 'recording.json';
 
@@ -319,17 +391,21 @@ class SiteRecording extends ChangeNotifier {
   final String id;
   final String _dir;
   ArticleRecording about;
-  NarrationDecoder decode = decodeOnPlatform;
+  GrowingDecoder decode = decodeOnPlatform;
+
+  /// Whether it may be fetched without being asked for by name: on Wi-Fi.
+  final Future<bool> Function() mayFetch;
 
   /// Hears in place of the model, in tests.
   List<HeardWord> Function(Float32List pcm)? ear;
 
   File get sound => File('$_dir/$folder/sound');
+  File get _part => File('${sound.path}.part');
   File get _heard => File('$_dir/$folder/heard.json');
 
   bool _here;
 
-  /// Whether it is on the phone.
+  /// Whether all of it is on the phone.
   bool get here => _here;
 
   int get bytes {
@@ -343,9 +419,10 @@ class SiteRecording extends ChangeNotifier {
   bool _fetching = false;
   bool _cancelled = false;
 
-  /// Whether the article is to be read in it once it is here: not when
-  /// another voice was picked meanwhile.
-  bool wanted = false;
+  /// How much of its sound can be read already, and of how much (0: the site
+  /// does not say).
+  int _have = 0;
+  int _whole = 0;
 
   /// Whether some of what it takes is still to be fetched.
   Future<bool> get wanting async => !_here || (ear == null && !EarModel.instance.here && !await _wasHeard());
@@ -386,6 +463,26 @@ class SiteRecording extends ChangeNotifier {
   String? get problem => _problem;
   String? _problem;
 
+  /// Whether that is only that there is no Wi-Fi.
+  bool get waitsForWifi => _problem == _noWifi;
+  static const _noWifi = "The site's own recording waits for Wi-Fi.";
+
+  /// Whether that may be over by the next time.
+  bool _passing = false;
+  DateTime _leftAt = DateTime(0);
+
+  /// Whether its article is left to the voice, asked for each sentence. What
+  /// may be over by now is tried again once nobody has asked for a while: at
+  /// another Play, not in the midst of the voice's reading.
+  bool leftToVoice() {
+    if (_problem == null) return false;
+    final last = _leftAt;
+    _leftAt = DateTime.now();
+    if (!_passing || _leftAt.difference(last) < const Duration(minutes: 3)) return true;
+    _problem = null;
+    return false;
+  }
+
   /// How much of it has been listened to, 0 to 1; null while nobody does.
   double? get listened => _listener == null ? null : _share;
   double _share = 0;
@@ -414,57 +511,99 @@ class SiteRecording extends ChangeNotifier {
         hint: false,
       );
 
-  /// Fetches it, and what listens to it when that is not here yet. Read in it
-  /// from then on. It says itself what went wrong.
+  /// Fetches what listens to it, when that is not here yet, and then it: it
+  /// can be played as it comes. It says itself what went wrong.
   Future<void> fetch() async {
     if (_fetching) return;
     _fetching = true;
     _cancelled = false;
-    wanted = true;
     _problem = null;
     _progress = null;
+    _have = _whole = 0;
     _phase = 'Asking the site';
     _begin();
     _changed();
     try {
-      if (!_here) {
-        var url = await _address();
-        Future<void> get() => fetchInto(
-              url,
-              sound,
-              page: about.fromPage,
-              onProgress: (got, total) => _went('Fetching the recording', total == null ? null : got / total),
-              cancelled: () => _cancelled,
-            );
-        try {
-          await get();
-        } on RecordingProblem {
-          // Its address may be another by now, where a service says it.
-          if (about.ask == null || about.url == null) rethrow;
-          url = await _address(anew: true);
-          await get();
-        }
-        _here = true;
-      }
-      if (await wanting) {
+      // First, as nothing is played without it.
+      if (ear == null && !EarModel.instance.here && !await _wasHeard()) {
         await EarModel.instance.fetch(
           onProgress: (done) => _went('Fetching what lines up the text', done),
           cancelled: () => _cancelled,
         );
       }
-      if (ListeningPrefs.loaded case final prefs? when wanted && !_cancelled) {
-        prefs.narratedBooks.add(id);
-        prefs.save();
+      if (!_here) {
+        await _fetchSound();
+        await _measure();
+        _here = true;
       }
     } on FetchCancelled {
       // What came is kept, for the next time.
     } on Object catch (e) {
-      _problem = _cancelled ? null : _said(e);
+      if (!_cancelled) _fail(_said(e), passing: _mayPass(e));
     } finally {
       _fetching = false;
       _progress = null;
       if (_listener == null) LongJobs.instance.end(_job);
       _changed();
+      _wake();
+    }
+  }
+
+  static bool _mayPass(Object e) => switch (e) {
+        RecordingProblem(:final passing) => passing,
+        TimeoutException() => true,
+        FileSystemException() => false,
+        _ => e is IOException,
+      };
+
+  Future<void> _fetchSound() async {
+    var url = await _address();
+    Future<void> get() => fetchInto(
+          url,
+          sound,
+          page: about.fromPage,
+          onProgress: (got, total) {
+            _have = got;
+            _whole = total ?? 0;
+            _went('Fetching the recording', total == null ? null : got / total);
+            _wake();
+          },
+          cancelled: () => _cancelled,
+        );
+    var asked = false;
+    for (var waits = 0;;) {
+      final before = _have;
+      try {
+        return await get();
+      } on RecordingProblem {
+        // Its address may be another by now, where a service says it.
+        if (asked || about.ask == null || about.url == null) rethrow;
+        asked = true;
+        url = await _address(anew: true);
+      } on Object catch (e) {
+        // Out of reach for a moment, and somebody may be listening to what
+        // came: it goes on from there by itself, a few times.
+        if (_have > before) waits = 0;
+        if (_cancelled || !_mayPass(e) || waits >= retries.length) rethrow;
+        await Future<void>.delayed(retries[waits++]);
+        if (_cancelled) throw const FetchCancelled();
+      }
+    }
+  }
+
+  /// How long it waits before it goes on, each time the connection is lost.
+  @visibleForTesting
+  static List<Duration> retries = const [Duration(seconds: 1), Duration(seconds: 4), Duration(seconds: 15)];
+
+  /// All of it has come: how long it is, is known and no guess.
+  Future<void> _measure() async {
+    try {
+      final d = await decode(path: sound.path, offset: 0, length: bytes, beginUs: 0, endUs: 500000);
+      if (d.durationUs <= 0) return;
+      final seconds = _length = d.durationUs / 1e6;
+      _listener?.measured(seconds);
+    } on Object {
+      // It is as long as it was thought to be.
     }
   }
 
@@ -491,20 +630,26 @@ class SiteRecording extends ChangeNotifier {
 
   /// Stops fetching it, or listening to it. What came of it stays.
   void stop() {
-    _cancelled = true;
-    if (_listener != null) _fail('Stopped. Choose it again to go on.');
+    if (_fetching || _listener != null) _fail('Stopped. Choose it again to go on.');
     _changed();
   }
 
-  /// Takes its sound off the phone, and what was heard in it.
+  DateTime _usedAt = DateTime(0);
+
+  /// Whether somebody listened to it a moment ago.
+  bool get _heardLately => DateTime.now().difference(_usedAt) < const Duration(minutes: 2);
+
+  /// Takes its sound off the phone, and what was heard in it. It can be
+  /// fetched again.
   Future<void> remove() async {
     _close();
     _here = false;
+    _have = _whole = 0;
+    _length = null;
     _following = null;
     _layout = null;
     _sentences = null;
     _problem = null;
-    if (ListeningPrefs.loaded case final prefs? when prefs.narratedBooks.remove(id)) prefs.save();
     final dir = Directory('$_dir/$folder');
     if (await dir.exists()) await dir.delete(recursive: true);
     notifyListeners();
@@ -543,8 +688,11 @@ class SiteRecording extends ChangeNotifier {
     news?.complete();
   }
 
-  void _fail(String problem) {
+  void _fail(String problem, {bool passing = false}) {
     _problem = problem;
+    _passing = passing;
+    _leftAt = DateTime.now();
+    _cancelled = true;
     _listener?.stop();
     _listener = null;
     LongJobs.instance.end(_job);
@@ -570,6 +718,7 @@ class SiteRecording extends ChangeNotifier {
   /// null when [stale] says nobody waits for it any more. The listening
   /// begins here, where that sentence should be.
   Future<Following?> settled(ReadingLayout layout, int unit, {bool Function()? stale}) async {
+    _usedAt = DateTime.now();
     final known = _problem == null && _isOf(layout) ? _following : null;
     if (known != null && (known.known[unit] || known.all)) return known;
     // Someone waits to hear it: a summary being written stands still.
@@ -584,12 +733,26 @@ class SiteRecording extends ChangeNotifier {
   Future<Following?> _settled(ReadingLayout layout, int unit, bool Function()? stale) async {
     while (_problem == null && (!_isOf(layout) || (_listener == null && !(_following?.all ?? false) && !_knows(unit)))) {
       if (stale?.call() ?? false) return null;
-      if (!_here) throw const RecordingProblem('The recording is not on the phone.');
+      if (!_fetching && await wanting) {
+        if (_fetching) continue;
+        if (await mayFetch()) {
+          unawaited(fetch());
+        } else {
+          _fail(_noWifi, passing: true);
+          notifyListeners();
+        }
+        continue;
+      }
+      if (_fetching && _have == 0) {
+        await (_news ??= Completer<void>()).future;
+        continue;
+      }
       try {
         await (_starting ??= _listen(layout, unit).whenComplete(() => _starting = null));
       } on Object catch (e) {
         debugPrint('Anagnost: a recording could not be listened to: $e');
-        _fail(_said(e));
+        // Its fetching may have said why already.
+        if (_problem == null) _fail(_said(e));
         notifyListeners();
       }
     }
@@ -622,9 +785,9 @@ class SiteRecording extends ChangeNotifier {
   Future<void> _listen(ReadingLayout layout, int unit) async {
     _listener?.stop();
     _listener = null;
+    if (!_isOf(layout)) _following = null;
     _layout = layout;
     final sentences = _sentences = [for (final u in layout.units) u.text];
-    _following = null;
     _share = 0;
     final seconds = await _seconds();
     final heard = await _wasHeard();
@@ -660,21 +823,73 @@ class SiteRecording extends ChangeNotifier {
       ear: ear,
       language: layout.book.metadata.language,
       sentences: sentences,
-      seconds: seconds,
+      // It may have been measured since.
+      seconds: _length ?? seconds,
       wanted: unit,
     ));
   }
 
   double? _length;
 
+  /// How long it is: near enough, while the rest of it is on its way.
   Future<double> _seconds() async {
-    if (_length case final length?) return length;
-    final d = await decode(path: sound.path, offset: 0, length: bytes, beginUs: 0, endUs: 500000);
-    final seconds = d.durationUs > 0 ? d.durationUs / 1e6 : about.seconds;
-    if (seconds == null || seconds < 1) {
-      throw const RecordingProblem('The recording could not be read on this phone.');
+    while (true) {
+      if (_length case final length?) return length;
+      final whole = _here;
+      final d = await _clip(0, 500000);
+      var seconds = d.durationUs > 0 ? d.durationUs / 1e6 : about.seconds;
+      // The site may know better than its first few seconds tell.
+      if (about.seconds case final said? when !whole && seconds != null && (seconds - said).abs() < said * .3) {
+        seconds = said;
+      }
+      if (seconds != null && seconds >= 1) return _length ??= seconds;
+      if (whole) throw const RecordingProblem('The recording could not be read on this phone.');
+      if (!_here) await (_news ??= Completer<void>()).future;
     }
-    return _length = seconds;
+  }
+
+  /// The sound from one time to another (and a little either side), once
+  /// that much of it has come.
+  Future<DecodedAudio> _clip(int beginUs, int endUs) async {
+    var need = 0;
+    while (true) {
+      if (_here) return decode(path: sound.path, offset: 0, length: bytes, beginUs: beginUs, endUs: endUs);
+      if (!_fetching) throw RecordingProblem(_problem ?? 'The recording is not on the phone.');
+      final have = _have, length = _length;
+      final about = length == null ? 0 : (_whole * (endUs / 1e6 / length)).round();
+      // Where it ends is only sure once it has.
+      final last = length != null && endUs / 1e6 > length - 1;
+      if (!last && have >= math.max(need, about + _spare)) {
+        try {
+          final d = await decode(path: _part.path, offset: 0, length: have, beginUs: beginUs, endUs: endUs, whole: _whole);
+          final frames = d.pcm.lengthInBytes ~/ (2 * math.max(1, d.channels));
+          if (d.firstUs + frames * 1e6 / d.sampleRate >= endUs - 40000) return d;
+        } on Object {
+          // Too little of it yet to make sound of; or the rest has just come.
+        }
+        need = have + math.max(4 * _spare, have ~/ 8);
+        if (_here || !_fetching || _have >= need) continue;
+      }
+      await (_news ??= Completer<void>()).future;
+    }
+  }
+
+  static const _spare = 32 << 10;
+
+  /// [_clip] for the player (a [NarrationDecoder]): a guess at how long the
+  /// recording is, is no use to it.
+  Future<DecodedAudio> play({
+    required String path,
+    required int offset,
+    required int length,
+    required int beginUs,
+    required int endUs,
+  }) async {
+    final whole = _here;
+    final d = await _clip(beginUs, endUs);
+    return whole
+        ? d
+        : (pcm: d.pcm, channels: d.channels, sampleRate: d.sampleRate, firstUs: d.firstUs, durationUs: -1);
   }
 
   /// The sound from one second to another, for the listener: not while the
@@ -694,13 +909,7 @@ class SiteRecording extends ChangeNotifier {
       ]);
       VoiceFirst.making.removeListener(look);
     }
-    return decode(
-      path: sound.path,
-      offset: 0,
-      length: bytes,
-      beginUs: (from * 1e6).round(),
-      endUs: (to * 1e6).round(),
-    );
+    return _clip((from * 1e6).round(), (to * 1e6).round());
   }
 }
 
@@ -730,6 +939,7 @@ class _Listener {
   SendPort? _to;
   var _over = false;
   int? _want;
+  double? _measured;
 
   Future<void> begin(_Task task) async {
     _inbox.listen((m) {
@@ -738,6 +948,7 @@ class _Listener {
         case final SendPort to:
           _to = to;
           if (_want case final want?) to.send(want);
+          if (_measured case final seconds?) to.send(seconds);
         case final _Ask ask:
           unawaited(_answer(ask));
         case final _News news:
@@ -783,6 +994,12 @@ class _Listener {
     _to?.send(unit);
   }
 
+  /// All of the recording has come, and is [seconds] long.
+  void measured(double seconds) {
+    _measured = seconds;
+    _to?.send(seconds);
+  }
+
   void stop() {
     if (_over) return;
     _to?.send(null);
@@ -802,8 +1019,11 @@ Future<void> _hearOut((SendPort, _Task) job) async {
   RecordingMatch? match;
   var wanted = task.wanted;
   var stopped = false;
+  double? measured;
   inbox.listen((m) {
     switch (m) {
+      case final double seconds:
+        measured = seconds;
       case final int unit:
         wanted = unit;
         match?.wanted = unit;
@@ -849,7 +1069,7 @@ Future<void> _hearOut((SendPort, _Task) job) async {
   } on Object {
     // Nothing heard yet.
   }
-  final heard = before ?? Heard(task.seconds);
+  var heard = before ?? Heard(task.seconds);
   Future<void> keep() async {
     if (stopped) return;
     await writeSafely(file, jsonEncode(heard.toJson()));
@@ -863,24 +1083,30 @@ Future<void> _hearOut((SendPort, _Task) job) async {
       final threads = math.max(2, math.min(4, Platform.numberOfProcessors ~/ 2));
       model = SpeechEar.open(files, language: task.language, threads: threads);
     }
-    final at = match = RecordingMatch(
-      text: SpokenText(task.sentences),
-      heard: heard,
-      sound: sound,
-      hear: (pcm) {
-        if (task.ear case final ear?) return ear(pcm);
-        final ear = model;
-        if (ear == null) throw StateError('nothing to listen with');
-        // The page may not say what is spoken, or say it wrong.
-        if (language && ear.settleLanguage(pcm)) language = false;
-        return ear.hear(pcm);
-      },
-    )..wanted = wanted;
+    final text = SpokenText(task.sentences);
+    RecordingMatch matched() => match = RecordingMatch(
+          text: text,
+          heard: heard,
+          sound: sound,
+          hear: (pcm) {
+            if (task.ear case final ear?) return ear(pcm);
+            final ear = model;
+            if (ear == null) throw StateError('nothing to listen with');
+            // The page may not say what is spoken, or say it wrong.
+            if (language && ear.settleLanguage(pcm)) language = false;
+            return ear.hear(pcm);
+          },
+        )..wanted = wanted;
+    var at = matched();
     void tell() => out.send((following: at.following, share: heard.share, done: at.done));
     if (at.done || heard.share > 0) tell();
     for (var turn = 1; !at.done; turn++) {
       await at.step();
       if (stopped) break;
+      if (measured case final seconds? when seconds != heard.seconds) {
+        heard = heard.at(seconds);
+        at = matched();
+      }
       if (at.done || turn % 8 == 0) await keep();
       tell();
     }
@@ -897,22 +1123,28 @@ Future<void> _hearOut((SendPort, _Task) job) async {
 /// sentence from where it begins to where the next one does, so nothing of
 /// the recording is lost between them, and what it leaves out passed over.
 class ArticleNarration implements BookNarration {
-  ArticleNarration({required this.recordingOf, required this.layout, required this.chosen});
+  ArticleNarration({required this.recordingOf, required this.layout, required this.chosen, this.onWait});
 
   /// Asked each time: one may be found while the article is open.
   final SiteRecording? Function() recordingOf;
   final ReadingLayout Function() layout;
 
-  /// Whether the reader chose it for the article.
+  /// Whether the article is to be read in it.
   final bool Function() chosen;
+
+  /// Told what is waited for, when that takes long.
+  final void Function(String what)? onWait;
+
+  static const _long = Duration(seconds: 4);
 
   (SiteRecording, NarrationSound)? _sound;
 
   NarrationSound _soundOf(SiteRecording r) {
     if (_sound case (final of, final sound) when identical(of, r)) return sound;
     final sound = NarrationSound(
-      decode: r.decode,
-      sourceOf: (_) async => (path: r.sound.path, offset: 0, length: r.bytes),
+      decode: r.play,
+      // It knows itself where it is read from.
+      sourceOf: (_) async => (path: '', offset: 0, length: 0),
     );
     _sound = (r, sound);
     return sound;
@@ -921,7 +1153,7 @@ class ArticleNarration implements BookNarration {
   @override
   NarrationRole at(int unit) {
     final r = recordingOf();
-    if (r == null || !r.here || r.problem != null || !chosen()) return NarrationRole.voiced;
+    if (r == null || !chosen() || r.leftToVoice()) return NarrationRole.voiced;
     final known = r.followingOf(layout());
     if (known == null || unit < 0 || unit >= known.known.length || !known.known[unit]) return NarrationRole.recorded;
     return known.stretches[unit] == null ? NarrationRole.passed : NarrationRole.recorded;
@@ -936,8 +1168,21 @@ class ArticleNarration implements BookNarration {
     bool Function()? stale,
   }) async {
     final r = recordingOf();
-    if (r == null || !r.here) throw const RecordingProblem('The recording is not on the phone.');
-    final following = await r.settled(layout(), unit, stale: stale);
+    if (r == null) throw const RecordingProblem('The article has no recording any more.');
+    final say = r.here
+        ? null
+        : Timer(_long, () {
+            if (!r.fetching) return;
+            onWait?.call(EarModel.instance.here
+                ? "The site's own recording is on its way."
+                : 'This first time, ${EarModel.size} come before the recording: what finds its place in the text.');
+          });
+    final Following? following;
+    try {
+      following = await r.settled(layout(), unit, stale: stale);
+    } finally {
+      say?.cancel();
+    }
     if (following == null || (stale?.call() ?? false)) return null;
     final at = following.stretches[unit];
     // Not read out in it: nothing, and on to the next.

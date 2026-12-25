@@ -463,12 +463,24 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     _store?.changes.removeListener(_scheduleWidgets);
     _store?.placeChanges.removeListener(_schedulePlaceWidgets);
     _store?.placeChanges.removeListener(_scheduleSync);
+    _store?.placeChanges.removeListener(_scheduleClear);
+    _clearTimer?.cancel();
     super.dispose();
   }
 
   /// A place was saved: sync once the library shows again (the book was
   /// left), or soon if it already shows (a book reading on behind it).
   void _scheduleSync() => whenShown(BookSync.instance.soon);
+
+  Timer? _clearTimer;
+
+  /// An article may have been finished: a while later, its site's recording
+  /// of it goes, with nobody listening to its end any more.
+  void _scheduleClear() => _clearTimer ??= Timer(const Duration(minutes: 3), () async {
+        final again = await _store?.clearRecordings() ?? false;
+        _clearTimer = null;
+        if (again && mounted) _scheduleClear();
+      });
 
   /// The app's accent follows the book being read: the one opened last.
   /// Debounced, since every saved place is a change to the library; and
@@ -604,6 +616,9 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       // Articles saved to Instapaper since.
       Instapaper.instance.start(store);
       store.placeChanges.addListener(_scheduleSync);
+      // The recordings of articles finished since (or as the app closed).
+      store.placeChanges.addListener(_scheduleClear);
+      Future<void>.delayed(const Duration(seconds: 15), () => store.clearRecordings(all: true));
       _lifecycle = AppLifecycleListener(onHide: () {
         _voiceTimer?.cancel();
         NeuralEngine.instance.away = true;
