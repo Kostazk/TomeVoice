@@ -38,7 +38,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **An article's own picture, not its writer's.** On some sites (UnHerd was one) the small portrait
   beside the byline was taken for the article's picture. It is passed over now, as are a site's
   signs, dividers and placeholders, and articles already saved are put right by themselves. The line
-  with the date and the minutes, which stood in Contents as a chapter, goes too, from those as well.
+  with the date and the minutes, which stood in Contents as a chapter, goes too, from those as well,
+  and so does a preview of the opening that had it read twice.
 
 - **Written chapters for long articles only.** One with no headings of its own is given chapters
   from a quarter of an hour's reading up, and not from seven minutes; shorter ones that were given

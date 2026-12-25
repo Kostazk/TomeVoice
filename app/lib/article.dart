@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, isDateline, decodeBytes;
+import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes, isDateline, repeatedOpening;
 
 import 'html_tree.dart';
 import 'sources/net.dart' show Net, friendlyError;
@@ -1752,6 +1752,12 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
     if (kept(e) || !_drop(e, stats, byline)) continue;
     stats.subtract(e);
     e.remove();
+  }
+  final read = [for (final e in root.elements) if (_blockTags.contains(e.tag) && _hasOwnText(e) && !kept(e)) e];
+  if (repeatedOpening([for (final e in read) _clean(e.textContent)]) case (:final from, :final to)) {
+    for (final e in read.sublist(from, to)) {
+      e.remove();
+    }
   }
   _notesAfter(root);
   _markPosts(root);

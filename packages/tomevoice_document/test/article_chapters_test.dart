@@ -110,7 +110,7 @@ void main() {
   test('what stood round an article is taken off one kept before', () {
     Block picture(String name, int w, int h, [String alt = '']) =>
         Block(id: name, role: BlockRole.figure, text: alt, sentences: const [], anchor: const OffsetAnchor(0, 0), image: name, imageWidth: w, imageHeight: h);
-    final page = _page('<h6>4 Dec 2025 - 12:03am 7 mins</h6>${_words(100)}${_words(100)}<p>The last of it.</p>');
+    final page = _page('<h6>4 Dec 2025 - 12:03am 7 mins</h6>${_words(100)}<p>More of it.</p>${_words(200)}<p>The last of it.</p>');
     final b = page.sections.single.blocks;
     Book kept(List<Block> blocks, {String? cover}) => page.copyWith(
           sections: [Section(id: 's0', index: 0, title: 'The title', blocks: blocks)],
@@ -123,7 +123,11 @@ void main() {
     expect(mended.wordCount, page.wordCount - countWords(b[1].text));
     expect(mendArticle(mended), same(mended), reason: 'once');
     expect(mendArticle(kept([b[0], picture('face', 96, 96), ...b.skip(2)], cover: 'face')).metadata.cover, isNull);
-    // A picture of its own, however small, that is no face; and one further on.
+    // A preview of the opening before the whole, as the page had it.
+    String para(int i) => 'Paragraph $i has more than twenty words in it, so that it is long enough to be told from a caption or a name.';
+    final twice = _page([for (final i in [0, 1, 0, 1, 2, 3]) '<p>${para(i)}</p>'].join());
+    expect([for (final x in mendArticle(twice).sections.single.blocks.skip(1)) x.text], [for (var i = 0; i < 4; i++) para(i)]);
+    // A picture of its own, however small, that is no face.
     final own = kept([b[0], picture('strip', 110, 40), ...b.skip(2)], cover: 'strip');
     expect(mendArticle(own), same(own));
   });
