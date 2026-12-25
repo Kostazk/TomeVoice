@@ -23,8 +23,8 @@ Future<bool> articleOnWifi() async {
 
 /// The native browser has a dedicated persistent WebView profile. Its
 /// rendered DOM is returned in a temporary file, not fetched again by Dart.
-Future<FetchedPage?> openArticleBrowser(Uri url) async {
-  final answer = await _channel.invokeMapMethod<String, Object?>('articleBrowser', {'url': url.toString()});
+Future<FetchedPage?> openArticleBrowser(Uri url, {bool words = false}) async {
+  final answer = await _channel.invokeMapMethod<String, Object?>('articleBrowser', {'url': url.toString(), 'words': words});
   final path = answer?['file'];
   if (path is! String) return null;
   final file = File(path);

@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/transcript.dart';
 import 'package:tomevoice_spike/video.dart';
 
+import 'video_pages.dart';
+
 void main() {
   const said = [
     'the miller was an old man by then and slept badly',
@@ -162,5 +164,15 @@ void main() {
       expect(videoFrom(Uri.parse('https://talks.example/mills'), 5), isNull);
       expect([clockTime(5), clockTime(860), clockTime(41540)], ['0:05', '14:20', '11:32:20']);
     });
+  });
+
+  test('of a page whose video has a file of captions', () {
+    final file = 'WEBVTT\n\nNOTE Made up\n\n'
+        '${[for (var i = 0; i < 9; i++) '${i + 1}\n00:00:0$i.000 --> 00:00:0$i.900\n<v Ada>Part $i & its mill.\n'].join('\n')}';
+    final lines = wordsOnPage(captionsPage(file));
+    expect(lines.first, (at: 0, text: 'Part 0 & its mill.', heading: false));
+    expect((lines.length, lines.last.at), (9, 8));
+    expect(wordsOnPage(transcriptPage([('0:00', 'And now the mill.')])).single.text, 'And now the mill.');
+    expect(wordsOnPage('<html><body><p>0:00 An article.</p></body></html>'), isEmpty);
   });
 }

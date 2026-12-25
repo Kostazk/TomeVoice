@@ -698,6 +698,7 @@ class MainActivity : FlutterActivity() {
                     } else {
                         val intent = Intent(this, ArticleBrowserActivity::class.java)
                             .putExtra("url", call.argument<String>("url"))
+                            .putExtra("words", call.argument<Boolean>("words") == true)
                             .putExtra("clear", call.argument<Boolean>("clear") == true)
                         startPick(REQ_ARTICLE_BROWSER, intent, PendingPicks.Pick(result, this), "ARTICLE_BROWSER")
                     }

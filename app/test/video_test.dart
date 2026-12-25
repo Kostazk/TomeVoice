@@ -36,6 +36,34 @@ void main() {
     expect([for (final s in [0, 45, 90, 1805, 3600, 3900]) videoLength(s)], ['', '45 s', '2 min', '30 min', '1h', '1h 5m']);
   });
 
+  group('the page of a video of another site', () {
+    final url = Uri.parse('https://talks.test/mills');
+
+    test('has what is said in it, when it is written out there', () {
+      final said = [for (var i = 0; i < 60; i++) 'The mill of day $i turned slowly, and nobody minded. (Laughter)'].join(' ');
+      final v = videoPage(talkPage(said: said), url: url)!;
+      final a = videoArticle(v);
+      expect((a.video!.words, v.seconds), (true, 600));
+      expect(a.text, allOf(contains('The mill of day 59 turned slowly'), isNot(contains('Laughter')), isNot(contains('A talk of ten'))));
+      expect(a.about, allOf(contains('A video of 10 min on Talks.'), contains('What is said in it is its text')));
+      final paragraphs = [for (final m in RegExp(r'<p>(.*?)</p>', dotAll: true).allMatches(a.html)) m[1]!];
+      expect(paragraphs.length, greaterThan(5));
+      expect(paragraphs.every((p) => p.split(' ').length < 90), isTrue);
+      expect(a.html, isNot(contains('data-at')), reason: 'nobody says when');
+    });
+
+    test('is not taken at its word for less than anyone says in that time', () {
+      final v = videoPage(talkPage(said: 'A few words of what is said. ' * 10, seconds: 1800), url: url)!;
+      expect(v.said, isNull);
+    });
+
+    test('may show it, which only looking tells', () {
+      final a = videoArticle(videoPage(talkPage(), url: url)!);
+      expect((a.video!.words, a.video!.wordsAt), (false, url));
+      expect(a.about, allOf(contains('Get its words'), contains('if the page shows a transcript')));
+    });
+  });
+
   group('the page of a video', () {
     test('says what it is', () {
       final v = readYoutube(
@@ -130,7 +158,6 @@ void main() {
       expect((v.title, v.maker, v.site, v.seconds), ('On mills', 'Ada Field', 'Talks', 3725));
       expect('${v.pictures.single}', 'https://talks.example/still.jpg');
       expect(v.about, 'A talk & a walk.');
-      expect(videoArticle(v).video!.wordsAt, isNull);
 
       const quiet = '<html><head><meta property="og:type" content="video"/><meta property="og:title" content="On mills"/>'
           '<link rel="alternate" type="application/json+oembed" href="/card?id=1"/></head><body></body></html>';

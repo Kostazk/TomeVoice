@@ -95,6 +95,12 @@ function tvTranscript(root) {
     weigh(run);
   }
   if (!best) return null;
+  // The same words before each, for those who cannot see it ("Current
+  // transcript segment: ").
+  const lead = (/^[^:]{3,60}:\s+/.exec(best.run[0].words) || [''])[0];
+  if (lead && best.run.length > 2 && best.run.every((r) => r.words.startsWith(lead))) {
+    for (const r of best.run) r.words = r.words.slice(lead.length);
+  }
 
   // The list the rows are in, and what else is in it.
   const rows = new Map(best.run.map((r) => [r.row, r]));
@@ -114,7 +120,8 @@ function tvTranscript(root) {
       for (const c of e.children) go(c);
     } else {
       const name = textOf(e);
-      if (name && name.length <= 200) out.push([true, '', name]);
+      // A picture of a site's own type is a letter of no language.
+      if (name.length <= 200 && /[\p{L}\p{N}]/u.test(name)) out.push([true, '', name]);
     }
   };
   go(list);
@@ -139,6 +146,42 @@ function tvTranscriptButton() {
   return tvSeen(said) || said[0] || null;
 }
 
+// The captions the page's own video has, in the web's own way: a file for each
+// language, named beside it. Read once for a video, and kept in window.tvFile.
+// It is the one in the language that is spoken, as far as the page tells: what
+// a machine heard is in it, and so are captions, where subtitles are for those
+// who speak another.
+function tvAskFile() {
+  if (window.tvFile !== undefined) return;
+  const base = (t) => (t.srclang || '').split('-')[0].toLowerCase();
+  const all = [...document.querySelectorAll('video track')]
+    .filter((t) => /^(captions|subtitles)$/.test(t.kind) && /^(https?|blob):/.test(t.src));
+  if (!all.length) return;
+  window.tvFile = '';
+  const machine = (t) => /\bauto/i.test(t.srclang + ' ' + t.label);
+  const heard = all.find(machine);
+  const written = all.filter((t) => !machine(t));
+  const page = (document.documentElement.lang || '').split('-')[0].toLowerCase();
+  const track = (heard && (written.find((t) => base(t) === base(heard)) || heard)) ||
+    all.find((t) => t.kind === 'captions') || all.find((t) => base(t) === page) || all.find((t) => t.default) || all[0];
+  const video = window.tvVideo;
+  fetch(track.src).then((r) => (r.ok ? r.text() : '')).then((said) => {
+    if (window.tvVideo === video && /\d\s*-->\s*\d/.test(said)) window.tvFile = said;
+  }).catch(() => {});
+}
+
+// What the app is given: a page of one [tag], known by its [mark], that [fill]
+// puts the words in.
+function tvPage(tag, mark, fill) {
+  document.querySelectorAll('video').forEach((v) => v.pause());
+  const out = document.implementation.createHTMLDocument(document.title);
+  const body = out.createElement(tag);
+  body.setAttribute(mark, '');
+  fill(out, body);
+  out.body.appendChild(body);
+  return JSON.stringify({ url: location.href, html: out.documentElement.outerHTML });
+}
+
 // The page as the app takes it, once all of the transcript is on it: the same
 // as when it was last looked at. Until then, whether its button is there; it is
 // pressed once for each [asking], as pressing it again would close it. When it
@@ -154,10 +197,19 @@ function tvLook(asking, late) {
     window.tvVideo = video;
     window.tvAll = '';
     window.tvAsking = window.tvShown = null;
+    window.tvFile = undefined;
+    window.tvLooks = 0;
   }
+  tvAskFile();
+  window.tvLooks++;
   if (!all || all === window.tvLeft || all !== window.tvAll) {
     window.tvAll = all;
     const button = found ? null : tvTranscriptButton();
+    // With no transcript to show, or none shown after a few looks, its
+    // captions are what is said.
+    if (!found && window.tvFile && (!button || window.tvLooks > 6)) {
+      return tvPage('pre', 'data-tv-captions', (out, body) => (body.textContent = window.tvFile));
+    }
     if (button && window.tvAsking !== asking) {
       window.tvAsking = asking;
       button.click();
@@ -174,16 +226,12 @@ function tvLook(asking, late) {
     }
     return JSON.stringify({ asked: !!(found || button) });
   }
-  document.querySelectorAll('video').forEach((v) => v.pause());
-  const out = document.implementation.createHTMLDocument(document.title);
-  const body = out.createElement('article');
-  body.setAttribute('data-tv-transcript', '');
-  for (const [heading, time, words] of found) {
-    const p = out.createElement(heading ? 'h2' : 'p');
-    p.setAttribute('data-at', time);
-    p.textContent = words;
-    body.appendChild(p);
-  }
-  out.body.appendChild(body);
-  return JSON.stringify({ url: location.href, html: out.documentElement.outerHTML });
+  return tvPage('article', 'data-tv-transcript', (out, body) => {
+    for (const [heading, time, words] of found) {
+      const p = out.createElement(heading ? 'h2' : 'p');
+      p.setAttribute('data-at', time);
+      p.textContent = words;
+      body.appendChild(p);
+    }
+  });
 }
