@@ -8,6 +8,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingE
 
 import 'html_tree.dart';
 import 'sources/net.dart' show Net, friendlyError;
+import 'video.dart' show SavedVideo, VideoPage;
 
 /// A web page's article, made into a book of its own: an HTML document the
 /// documents package reads like any HTML book, so notes, captions and the
@@ -31,6 +32,7 @@ class Article {
     this.whole = false,
     this.scholarly = false,
     this.about,
+    this.video,
   });
 
   final String title;
@@ -61,6 +63,9 @@ class Article {
   /// What there is to it, when that is more than its words.
   final String? about;
 
+  /// The video it is, for one that is there to be watched.
+  final SavedVideo? video;
+
   bool get suspicious => paywall || (!whole && words < 150) ||
       (expectedWords != null && words * 2 < expectedWords!);
 
@@ -82,7 +87,7 @@ class Article {
   Article saying(String more) => Article(
         title: title, site: site, url: url, html: html, text: text, byline: byline, published: published,
         language: language, expectedWords: expectedWords, images: images, spare: spare, icons: icons,
-        webView: webView, paywall: paywall, whole: whole, scholarly: scholarly,
+        webView: webView, paywall: paywall, whole: whole, scholarly: scholarly, video: video,
         about: [if (about != null) about!, more].join('\n'),
       );
 
@@ -214,6 +219,63 @@ _Embed? _embedAt(Uri u, {String? title}) {
       return sound('Apple Podcasts', 'https://podcasts.apple.com/${path.join('/')}');
   }
   return null;
+}
+
+/// Where the video at [u] plays, by its one address there; null for an
+/// address known for no video.
+Uri? embeddedAt(Uri u) => switch (_embedAt(u)) { (kind: 'Video', :final to, site: _, picture: _, title: _) => to, _ => null };
+
+/// The video the page [html] is there to show, by what its head says of it;
+/// null for a page that is there for something else.
+VideoPage? videoPage(String html, {required Uri url, String? fallbackTitle}) {
+  final doc = parseHtml(html);
+  final said = <String, String>{};
+  Map<String, Object?> video = const {};
+  Uri? card;
+  for (final e in doc.elements) {
+    switch (e.tag) {
+      case 'meta':
+        final key = (e.attr('property') ?? e.attr('name') ?? '').trim().toLowerCase();
+        final content = e.attr('content')?.trim() ?? '';
+        if (key.isNotEmpty && content.isNotEmpty) said.putIfAbsent(key, () => content);
+      case 'script' when (e.attr('type') ?? '').toLowerCase().contains('ld+json'):
+        if (video.isEmpty) video = _linkedData(e.textContent).where((m) => _ldType(m) == 'videoobject').firstOrNull ?? const {};
+      case 'link' when (e.attr('type') ?? '').toLowerCase() == 'application/json+oembed':
+        final to = Uri.tryParse(e.attr('href')?.trim() ?? '');
+        if (to != null) card ??= url.resolveUri(to);
+    }
+  }
+  if (!(said['og:type'] ?? '').toLowerCase().startsWith('video')) return null;
+  final meta = _Meta.read(doc, url, fallbackTitle);
+  final seconds = _lasting(video['duration']) ??
+      int.tryParse(said['og:video:duration'] ?? said['video:duration'] ?? '') ??
+      0;
+  final about = video['description'] is String ? video['description'] as String : said['og:description'] ?? said['description'] ?? '';
+  return VideoPage(
+    url: url,
+    title: meta.title,
+    site: meta.site,
+    maker: _cleanByline(_ldAuthors(video['author'])) ?? meta.byline,
+    seconds: seconds,
+    published: _dayOf(video['uploadDate'] is String ? video['uploadDate'] as String : null) ?? meta.published,
+    pictures: {
+      for (final p in [...meta.pictures, if (_ldPicture(video['thumbnailUrl']) case final still?) still])
+        if (Uri.tryParse(p) case final u?) url.resolveUri(u),
+    }.where((u) => u.isScheme('https')).toList(),
+    icons: articleIcons(doc, url),
+    about: plainOfHtml(about),
+    language: meta.language,
+    card: seconds == 0 && (card?.isScheme('https') ?? false) ? card : null,
+  );
+}
+
+/// How many seconds schema.org's "PT1H2M3S" is.
+int? _lasting(Object? iso) {
+  final m = iso is String ? RegExp(r'^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.\d+)?S)?$').firstMatch(iso.trim()) : null;
+  if (m == null) return null;
+  int n(int i) => int.parse(m[i] ?? '0');
+  final all = ((n(1) * 24 + n(2)) * 60 + n(3)) * 60 + n(4);
+  return all == 0 ? null : all;
 }
 
 /// What a player's frame is called by every page that has one.
@@ -1139,8 +1201,8 @@ Article extractArticle(String page, {
 }
 
 /// An article made of [body], XHTML whose pictures are named by the keys of
-/// [images], and not read from a page: a thread. [heading] stands over it,
-/// and who wrote it under that when it is [signed].
+/// [images], and not read from a page: a thread, a video. [heading] stands
+/// over it, and who made it under that when it is [signed].
 Article madeArticle({
   required String title,
   required String heading,
@@ -1151,9 +1213,11 @@ Article madeArticle({
   required Uri url,
   required String body,
   required Map<String, Uri> images,
+  List<Uri> spare = const [],
   List<Uri> icons = const [],
   String? language,
   String? about,
+  SavedVideo? video,
 }) {
   final text = _plainText(parseHtml('<html><body>$body</body></html>'));
   final tongue = articleLanguage(text, language);
@@ -1166,9 +1230,11 @@ Article madeArticle({
     text: text,
     language: tongue,
     images: images,
+    spare: spare,
     icons: icons,
     whole: true,
     about: about,
+    video: video,
     html: _document(heading, signed ? byline : null, _dateline(site, published), body, language: tongue),
   );
 }

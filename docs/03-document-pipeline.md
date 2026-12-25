@@ -599,6 +599,17 @@ words stand about it one or two together, gives none. Tesseract's Greek data giv
 plain ones and Greek letters for a Latin name: `greek_text.dart` puts the accents right, and takes
 such names from a second reading with the English data beside it.
 
+A page there to show a video is kept as one (`video.dart`): YouTube's by the data its watch page
+carries (`ytInitialPlayerResponse`), or by its oEmbed card when the page says nothing; any other by
+`og:type`, schema.org's `VideoObject` and the page's oEmbed link, when it has fewer than 300 words of
+its own. The entry's `video` says where it plays, how long it is, and whether its text is what is
+said in it. YouTube gives its captions only to its own page, so nothing asks for them behind its
+back: the app's browser opens the page laid out as on a computer, the reader taps "Get its words",
+that opens the page's own transcript, and what is then shown is read (`ArticleBrowserActivity`,
+`transcriptIn`). `transcriptHtml` joins the captions into paragraphs that end with a sentence, where
+another speaks or after a silence. The sound is never fetched: YouTube's terms forbid parting it from
+its video.
+
 **Shared files.** Open with and Share land on `OpenActivity`; `MainActivity.kt` copies
 each file in and tells Dart of them together (the `openFiles` event, and `pendingOpen` for
 a share that started the app). Since 2.11.0 pictures can be shared too, one (`SEND`) or

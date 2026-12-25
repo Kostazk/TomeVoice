@@ -45,6 +45,7 @@ double _speedFor(Article article) =>
 
 Future<ArticleAction> showArticlePreview(BuildContext context, Article? article, String? problem, Uri url) async {
   final short = article == null || article.suspicious;
+  final video = article?.video;
   return await showDialog<ArticleAction>(
     context: context,
     builder: (context) => AlertDialog(
@@ -57,8 +58,10 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
           if (article != null) ...[
             Text([article.site, if (article.byline != null) article.byline!,
               if (article.published != null) dateLabel(article.published!)].join(' · ')),
-            const SizedBox(height: 12),
-            Text('About ${tileTime(article.words, speed: _speedFor(article))} to listen to.'),
+            if (video == null || video.words) ...[
+              const SizedBox(height: 12),
+              Text('About ${tileTime(article.words, speed: _speedFor(article))} to listen to.'),
+            ],
             if (article.about case final about?) ...[const SizedBox(height: 12), Text(about)],
           ] else Text(url.host),
           if (short || problem != null) ...[
@@ -74,7 +77,7 @@ Future<ArticleAction> showArticlePreview(BuildContext context, Article? article,
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, ArticleAction.cancel), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(context, ArticleAction.browser), child: const Text('Open the page')),
+        TextButton(onPressed: () => Navigator.pop(context, ArticleAction.browser), child: Text(video != null && !video.words && video.wordsAt != null ? 'Get its words' : 'Open the page')),
         FilledButton(
           onPressed: article == null ? null : () => Navigator.pop(context, ArticleAction.save),
           child: const Text('Save'),

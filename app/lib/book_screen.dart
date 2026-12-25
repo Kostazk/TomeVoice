@@ -50,6 +50,7 @@ import 'text_chapters_sheet.dart';
 import 'stats.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'video.dart' show SavedVideo, videoLength;
 import 'voices.dart';
 import 'skeleton.dart';
 import 'rolling_text.dart';
@@ -620,6 +621,29 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     );
   }
 
+  /// The article asked for again at [address], where it came from.
+  Future<void> _getAgain(Uri address) => _replaceWith(() => getArticleAgain(context, _store, _entry, address));
+
+  /// What [change] makes this into, on a page of its own in this one's place;
+  /// nothing when it makes nothing.
+  Future<void> _replaceWith(Future<LibraryEntry?> Function() change) async {
+    if (_replacing) return;
+    final nav = Navigator.of(context);
+    _replacing = true;
+    LibraryEntry? fresh;
+    try {
+      fresh = await change();
+    } finally {
+      // Replaced, this page is going: it stays out of the way until it has (a
+      // check of the library still under way must not pop the new book's page).
+      if (fresh == null) _replacing = false;
+    }
+    // The book is another now: its page, in this one's place.
+    if (fresh case final now? when mounted) {
+      unawaited(nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => BookScreen(store: _store, entry: now))));
+    }
+  }
+
   Widget _topBar(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.m, 0),
         child: Row(
@@ -691,28 +715,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await changeCover(context, _store, _entry);
                   case 'rename':
                     await renameBook(context, _store, _entry);
-                  case 'replace' || 'again':
-                    final nav = Navigator.of(context);
-                    final address = _address == null ? null : Uri.tryParse(_address!);
-                    if (v == 'again' && address == null) break;
-                    _replacing = true;
-                    LibraryEntry? fresh;
-                    try {
-                      fresh = v == 'again'
-                          ? await getArticleAgain(context, _store, _entry, address!)
-                          : await askReplaceBookFile(context, _store, _entry);
-                    } finally {
-                      // Replaced, this page is going: it stays out of the way
-                      // until it has (a check of the library still under way
-                      // must not pop the new book's page).
-                      if (fresh == null) _replacing = false;
-                    }
-                    // The book is another now: its page, in this one's place.
-                    if (fresh != null && mounted) {
-                      unawaited(nav.pushReplacement(MaterialPageRoute<void>(
-                        builder: (_) => BookScreen(store: _store, entry: fresh!),
-                      )));
-                    }
+                  case 'replace':
+                    await _replaceWith(() => askReplaceBookFile(context, _store, _entry));
+                  case 'again':
+                    if (Uri.tryParse(_address ?? '') case final address? when _address != null) await _getAgain(address);
                   case 'move':
                     await moveBook(context, _store, _entry);
                   case 'group':
@@ -744,7 +750,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
               itemBuilder: (_) => [
                 if (_address != null) const PopupMenuItem(value: 'original', child: Text('Open the original')),
                 if (_article && _address != null && !_store.isPasted(_entry))
-                  const PopupMenuItem(value: 'again', child: Text('Get it again from the site')),
+                  PopupMenuItem(
+                    value: 'again',
+                    child: Text(_entry.onlyWatched && _entry.video!.wordsAt != null ? 'Get its words' : 'Get it again from the site'),
+                  ),
                 if (_layout?.isEmpty == false && !_comic) const PopupMenuItem(value: 'passage', child: Text('Find a passage')),
                 if (_layout?.isEmpty == false && !_entry.scan && !_comic)
                   const PopupMenuItem(value: 'audio', child: Text('Save as audio…')),
@@ -1057,13 +1066,17 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     final started = e.progress > 0 && !e.finished;
     final speed = _prefs.speedFor(e.id, language: _language);
     final words = wordsLeft(e);
-    final left = e.wordCount == 0 ? '' : _article ? tileTime(words, speed: speed) : listenLength(words, speed: speed);
+    final video = e.video;
+    final watched = e.onlyWatched;
+    final left = watched
+        ? videoLength(video!.seconds)
+        : e.wordCount == 0 ? '' : _article ? tileTime(words, speed: speed) : listenLength(words, speed: speed);
     final line = !_article
         ? [progressLine(e), if (left.isNotEmpty && !e.finished) '$left left'].join(' · ')
         // An article's bar says how far.
         : e.finished
             ? 'Finished'
-            : started && left.isNotEmpty
+            : started && left.isNotEmpty && !watched
                 ? '$left left'
                 : left;
     return Column(
@@ -1090,11 +1103,17 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                 // A scan's Listen: OCR, which it needs first.
                 onPressed: _layout == null
                     ? null
-                    : e.scan
-                        ? () => unawaited(askForOcr(context, _store, _entry))
-                        : () => _read(play: true),
-                icon: const Icon(Icons.play_arrow_rounded, size: 26),
-                label: Text(started ? 'Continue' : (e.finished ? 'Listen again' : 'Listen')),
+                    : watched
+                        ? () => unawaited(watchVideo(context, _store, _entry))
+                        : e.scan
+                            ? () => unawaited(askForOcr(context, _store, _entry))
+                            : () => _read(play: true),
+                icon: Icon(watched ? Icons.smart_display_rounded : Icons.play_arrow_rounded, size: watched ? 22 : 26),
+                label: Text(watched
+                    ? (e.finished ? 'Watch again' : 'Watch')
+                    : started
+                        ? 'Continue'
+                        : (e.finished ? 'Listen again' : 'Listen')),
               ),
             ),
             const SizedBox(width: Gap.m),
@@ -1108,6 +1127,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             ),
           ],
         ),
+        if (video != null) _videoActions(context, video),
         // A day to finish by is for a book.
         if (!e.finished && e.wordCount > 0 && (!_article || StatsStore.instance.finishBy[e.id] != null))
           ValueListenableBuilder<int>(
@@ -1115,6 +1135,42 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             builder: (context, _, __) => _finishBy(context),
           ),
       ],
+    );
+  }
+
+  /// What else can be done with a video: watched where it plays, once its
+  /// words are what the big button reads; its words had, when it has captions;
+  /// and said to be finished, as watching it elsewhere tells the app nothing.
+  Widget _videoActions(BuildContext context, SavedVideo video) {
+    final e = _entry;
+    final long = videoLength(video.seconds);
+    final some = [
+      if (video.words)
+        TextButton.icon(
+          onPressed: () => unawaited(watchVideo(context, _store, e)),
+          icon: const Icon(Icons.smart_display_outlined, size: 18),
+          label: Text(['Watch on ${e.site ?? video.url.host}', if (long.isNotEmpty) long].join(' · ')),
+        )
+      else if (video.wordsAt != null)
+        TextButton.icon(
+          onPressed: _replacing ? null : () => unawaited(_getAgain(video.url)),
+          icon: const Icon(Icons.subject_rounded, size: 18),
+          label: const Text('Get its words'),
+        ),
+      if (!video.words && video.begun && !e.finished)
+        TextButton.icon(
+          onPressed: () async {
+            await _store.markFinished({e.id});
+            await _refreshEntry();
+          },
+          icon: const Icon(Icons.check_rounded, size: 18),
+          label: const Text('Mark as finished'),
+        ),
+    ];
+    if (some.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.s),
+      child: Wrap(alignment: WrapAlignment.center, spacing: Gap.s, children: some),
     );
   }
 

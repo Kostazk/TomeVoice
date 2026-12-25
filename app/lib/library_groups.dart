@@ -1,5 +1,5 @@
 /// The groups To read and Started are laid out in: what is short, essays,
-/// papers and books; and what is being read now, and what was left off.
+/// papers, videos and books; and what is being read now, and what was left off.
 library;
 
 import 'package:tomevoice_document/tomevoice_document.dart' show SourceKind;
@@ -12,6 +12,7 @@ enum SaveKind {
   short('Short'),
   essay('Essays'),
   paper('Papers'),
+  video('Videos'),
   book('Books');
 
   const SaveKind(this.label);
@@ -39,6 +40,8 @@ SaveKind kindOf(LibraryEntry e, {Map<String, bool> papers = const {}, bool artic
   if (e.kind case final own?) return own;
   final page = article || e.site != null;
   if (e.isWeb || e.isAudiobook || (!page && _books.contains(e.source))) return SaveKind.book;
+  // One kept from YouTube before the app knew it for a video is one too.
+  if (e.video != null || e.site == 'YouTube') return SaveKind.video;
   if (e.site == 'X') return e.wordCount < _threadWords ? SaveKind.short : SaveKind.essay;
   if (papers[e.site] ?? e.paper ?? false) return SaveKind.paper;
   // A scan not read yet says nothing of its length.
@@ -56,9 +59,15 @@ const _books = {SourceKind.epub, SourceKind.mobi, SourceKind.fb2, SourceKind.com
 
 /// Whether moving [e] to [to] says something of the site it is from: that
 /// what it has is papers, or is not. Between the short and the essays it is
-/// a matter of this one's length; X has everything.
+/// a matter of this one's length; X has everything, and so has where
+/// videos are.
 bool tellsOfSite(LibraryEntry e, SaveKind from, SaveKind to) =>
-    e.site != null && e.site != 'X' && to != SaveKind.book && from != to && (from == SaveKind.paper || to == SaveKind.paper);
+    e.site != null &&
+    e.site != 'X' &&
+    from != SaveKind.video &&
+    to != SaveKind.book &&
+    from != to &&
+    (from == SaveKind.paper || to == SaveKind.paper);
 
 /// What was opened within this long is being read now.
 const readingNow = Duration(days: 14);

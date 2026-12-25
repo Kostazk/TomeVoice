@@ -19,9 +19,11 @@ import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/recordings.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/sources/net.dart';
+import 'package:tomevoice_spike/video.dart';
 import 'package:tomevoice_spike/x_thread.dart';
 
 import 'article_pages.dart';
+import 'video_pages.dart';
 import 'x_posts.dart';
 
 /// windows-1251 for "Пример текста", a few times over: Russian bytes no UTF-8
@@ -344,6 +346,104 @@ void main() {
       site.hits.clear();
       await dressArticles(store, shelf, fetch: true);
       expect(site.hits, isEmpty);
+    });
+  });
+
+  group('a video', () {
+    const captions = [
+      {'languageCode': 'en', 'kind': 'asr'},
+    ];
+    const link = 'https://youtu.be/abcdefghijk?si=x';
+
+    setUp(() {
+      final old = Net.allowPrivateAddresses;
+      Net.allowPrivateAddresses = true;
+      youtubeSource = (id) => Uri.parse('${site.base}/video/$id');
+      youtubeCardSource = (id) => Uri.parse('${site.base}/card/$id');
+      addTearDown(() {
+        Net.allowPrivateAddresses = old;
+        youtubeSource = youtubeAddress;
+        youtubeCardSource = youtubeCard;
+      });
+    });
+
+    Future<LibraryEntry> kept(String id) async => (await store.list(all: true)).singleWhere((e) => e.id == id);
+
+    test('is kept to watch, once, and gets its words when they are asked for', () async {
+      site.answers['/video/abcdefghijk'] = youtubePage(about: 'A walk to the mill.', captions: captions);
+      Article? shown;
+      final got = await readShared(store, link, preview: (a, problem, url) async {
+        shown = a;
+        expect(problem, isNull);
+        return ArticleAction.save;
+      }) as SharedBook;
+      expect(shown!.about, contains('A video of 30 min on YouTube.'));
+      final e = await kept(got.entry.id);
+      expect((e.title, e.site, e.authorLine), ('The mill by the river', 'YouTube', 'Ada Field'));
+      expect((e.video!.seconds, e.onlyWatched), (1805, true));
+      expect((await shelfOf(e)).name, 'Articles');
+      final again = await readShared(store, 'https://www.youtube.com/watch?v=abcdefghijk&t=5s') as SharedBook;
+      expect(again.existing, isTrue);
+
+      // Watched, it is started, and stays so when its words come.
+      await store.setWatched({e.id});
+      expect((await kept(e.id)).video!.begun, isTrue);
+      Uri? opened;
+      final asked = <Article?>[];
+      await readAgain(store, await kept(e.id), Uri.parse('https://www.youtube.com/watch?v=abcdefghijk'),
+          preview: (a, problem, url) async {
+            asked.add(a);
+            return asked.length == 1 ? ArticleAction.browser : ArticleAction.save;
+          },
+          browser: (url) async {
+            opened = url;
+            return FetchedPage(
+                url: Uri.parse('https://www.youtube.com/watch?app=desktop&v=abcdefghijk'),
+                html: transcriptPage([('', 'Chapter 1: The mill'), ('0:00', 'And now the mill.'), ('0:04', 'It still turns.')]));
+          });
+      expect('$opened', 'https://www.youtube.com/watch?app=desktop&v=abcdefghijk');
+      final now = await kept(e.id);
+      expect((now.onlyWatched, now.video!.words, now.video!.begun), (false, true, true));
+      final said = [for (final u in (await store.loadLayout(e.id)).units) u.text];
+      expect(said, containsAll(['And now the mill.', 'It still turns.']));
+      expect(said, isNot(contains('A walk to the mill.')));
+    });
+
+    test('is still kept when its words cannot be had', () async {
+      site.answers['/video/abcdefghijk'] = youtubePage(captions: captions);
+      final problems = <String?>[];
+      final got = await readShared(store, link,
+          preview: (a, problem, url) async {
+            problems.add(problem);
+            expect(a, isNotNull);
+            return problems.length < 3 ? ArticleAction.browser : ArticleAction.save;
+          },
+          // Closed; then a page that shows none.
+          browser: (url) async => problems.length == 1 ? null : FetchedPage(url: url, html: '<html><body>Sign in</body></html>'))
+          as SharedBook;
+      expect(problems, [null, null, contains('no transcript')]);
+      expect((await kept(got.entry.id)).onlyWatched, isTrue);
+    });
+
+    test('is known by its card when its page says nothing; and said to be gone when it is', () async {
+      site.answers['/video/abcdefghijk'] = '<html><body>Before you continue to YouTube</body></html>';
+      site.answers['/card/abcdefghijk'] = jsonEncode({'title': 'The mill', 'author_name': 'Ada Field'});
+      final got = await readShared(store, link) as SharedBook;
+      expect((got.entry.title, got.entry.video!.seconds), ('The mill', 0));
+
+      site.answers['/video/bbbbbbbbbbb'] = youtubePage(instead: {
+        'playabilityStatus': {'status': 'ERROR', 'reason': 'This video is private'},
+      });
+      await expectLater(readShared(store, 'https://youtu.be/bbbbbbbbbbb'),
+          throwsA(isA<ArticleProblem>().having((e) => e.message, 'message', contains('This video is private'))));
+    });
+
+    test('of another site is known by its page', () async {
+      site.answers['/talk'] = '<html lang="en"><head><title>On mills</title><meta property="og:type" content="video.other"/>'
+          '<meta property="og:title" content="On mills"/><meta property="og:video:duration" content="600"/>'
+          '<meta property="og:description" content="A talk of ten minutes."/></head><body><p>Watch</p></body></html>';
+      final got = await readShared(store, '${site.base}/talk') as SharedBook;
+      expect((got.entry.title, got.entry.video!.seconds, got.entry.onlyWatched), ('On mills', 600, true));
     });
   });
 

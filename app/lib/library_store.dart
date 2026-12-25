@@ -34,6 +34,7 @@ import 'sources/net.dart';
 import 'reading_rules.dart';
 import 'speech_service.dart';
 import 'text_print.dart';
+import 'video.dart' show SavedVideo;
 
 /// Bumped when ingestion improves enough that stored books should be parsed
 /// again from their source file (v2: multilingual sentences, compact JSON;
@@ -694,6 +695,16 @@ class LibraryStore {
   /// Books [ids] into the anthology, or with [on] false out of it.
   Future<void> setAnthology(Set<String> ids, bool on) => _change((entries) => [
         for (final e in entries) ids.contains(e.id) && e.anthology != on ? e.copyWith(anthology: on) : e,
+      ]);
+
+  /// Video [id] begun, its reader having gone to watch it; or with [begun]
+  /// false, not.
+  Future<void> setWatched(Set<String> ids, {bool begun = true}) => _change((entries) => [
+        for (final e in entries)
+          if (ids.contains(e.id) && e.video != null && e.video!.begun != begun)
+            e.copyWith(video: e.video!.copyWith(begun: begun), openedAt: begun ? DateTime.now() : null)
+          else
+            e,
       ]);
 
   /// Book [id] into the group [kind] of To read; with null, back to the one
@@ -1723,7 +1734,7 @@ class LibraryStore {
   /// book whenever it comes again (an article's is its address); a new one
   /// goes on [category], never on a secret shelf. [details] are what the
   /// file cannot say: a page's byline, site and address; [paper], that the
-  /// page calls itself one.
+  /// page calls itself one; [video], the one it is there to show.
   Future<LibraryEntry> importMade({
     required String id,
     required String name,
@@ -1731,6 +1742,7 @@ class LibraryStore {
     String? category,
     BookMetadata? details,
     bool? paper,
+    SavedVideo? video,
   }) async {
     _refuseWhileHeld();
     await ensure();
@@ -1743,7 +1755,7 @@ class LibraryStore {
       details: details,
       token: RootIsolateToken.instance,
     ));
-    final made = paper == null ? read : read.copyWith(paper: paper);
+    final made = paper == null && video == null ? read : read.copyWith(paper: paper, video: video);
     late LibraryEntry merged;
     await _change((existing) {
       final previous = existing.where((e) => e.id == id).firstOrNull;
@@ -2585,6 +2597,8 @@ class LibraryStore {
       was[e.id] = (e.cursor, e.progress);
       await saveCursor(e.id, cursorOf(to ? layout.units.last : layout.units.first), to ? 1 : 0);
     }
+    // Back in To read, a video is as if it had not been watched.
+    if (!to) await setWatched(was.keys.toSet(), begun: false);
     return was;
   }
 
@@ -4514,6 +4528,7 @@ class LibraryEntry {
     this.anthology = false,
     this.paper,
     this.kind,
+    this.video,
   });
 
   final String id;
@@ -4611,6 +4626,13 @@ class LibraryEntry {
   /// kindOf in library_groups.dart).
   final SaveKind? kind;
 
+  /// The video it is, for one kept to be watched (video.dart).
+  final SavedVideo? video;
+
+  /// A video with none of what is said in it: it is watched, and there is
+  /// only what its maker wrote of it to read.
+  bool get onlyWatched => video != null && !video!.words;
+
   /// The reader's own words for the book ("Fantasy", "To lend"): as many
   /// as they like, each once (see organise.dart).
   final List<String> tags;
@@ -4692,6 +4714,7 @@ class LibraryEntry {
         // Not a paper before: its text may be another now, and is asked.
         paper: paper ?? (previous.paper == true ? true : null),
         kind: previous.kind,
+        video: video?.copyWith(begun: previous.video?.begun) ?? previous.video,
       );
 
   /// This book, made again, keeping the name the reader gave [previous]
@@ -4768,6 +4791,7 @@ class LibraryEntry {
     bool? paper,
     SaveKind? kind,
     bool clearKind = false,
+    SavedVideo? video,
   }) =>
       LibraryEntry(
         id: id,
@@ -4808,6 +4832,7 @@ class LibraryEntry {
         anthology: anthology ?? this.anthology,
         paper: paper ?? this.paper,
         kind: clearKind ? null : (kind ?? this.kind),
+        video: video ?? this.video,
       );
 
   Map<String, Object?> toJson() => {
@@ -4843,6 +4868,7 @@ class LibraryEntry {
         if (anthology) 'anthology': true,
         if (paper != null) 'paper': paper,
         if (kind != null) 'kind': kind!.name,
+        if (video != null) 'video': video!.toJson(),
         if (tags.isNotEmpty) 'tags': tags,
         if (series != null) 'series': series,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
@@ -4895,6 +4921,7 @@ class LibraryEntry {
         anthology: json['anthology'] == true,
         paper: json['paper'] is bool ? json['paper'] as bool : null,
         kind: SaveKind.named(json['kind']),
+        video: SavedVideo.fromJson(json['video']),
         tags: [
           for (final t in json['tags'] is List ? json['tags'] as List : const [])
             if (t is String && t.trim().isNotEmpty) t,
