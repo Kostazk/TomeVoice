@@ -286,8 +286,8 @@ Future<SharedOutcome> _readText(
     );
   }
   await store.notePasted(entry.id, titled: named.isNotEmpty);
-  if (fetch && !pictured && source != null) {
-    entry = await _dressFromPage(store, entry, source, legacy);
+  if (fetch && source != null) {
+    entry = await _dressFromPage(store, entry, source, legacy, pictured: pictured);
   }
   return SharedBook(entry);
 }
@@ -304,23 +304,28 @@ Future<({String html, String title, Map<String, Uri> images, Uri? source, String
     Isolate.run(() => pastedDocument(page, title, from: from));
 
 /// [entry], words pasted from the page at [url], with that page's picture
-/// as its cover, or its site's icon on it. As it was when neither can be had.
-Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri url, CharsetDecoder legacy) async {
+/// as its cover, or its site's icon on it, unless it is [pictured] already;
+/// and its site by its name, not its address. As it was when none can be had.
+Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri url, CharsetDecoder legacy,
+    {bool pictured = false}) async {
   if (xPostOf(url) != null) return entry; // X's page gives its logo.
+  var now = entry;
   try {
     final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
-    if (got is! FetchedPage) return entry;
+    if (got is! FetchedPage) return now;
     final html = got.html;
     final at = got.url;
     final found = await Isolate.run(() => pagePictures(html, at));
+    if (now.site == hostName(url) && found.site != now.site) now = await store.nameSite(entry.id, found.site) ?? now;
+    if (pictured) return now;
     final picture = await fetchFirstPicture(found.pictures);
     if (picture != null) {
-      return await store.keepPicture(entry.id, picture.bytes, picture.extension) ?? entry;
+      return await store.keepPicture(entry.id, picture.bytes, picture.extension) ?? now;
     }
     final icon = await fetchSiteIcon(found.icons);
-    return icon == null ? entry : await store.keepSiteIcon(entry.id, icon.bytes, icon.extension) ?? entry;
+    return icon == null ? now : await store.keepSiteIcon(entry.id, icon.bytes, icon.extension) ?? now;
   } on Object {
-    return entry;
+    return now;
   }
 }
 

@@ -2265,12 +2265,14 @@ void dropBareLinks(HtmlNode root) {
 /// The pictures a page offers for its article, the best first, and the
 /// site's icons, for words that came from it without either: its text is
 /// not read.
-({List<Uri> pictures, List<Uri> icons}) pagePictures(String html, Uri url) {
+({List<Uri> pictures, List<Uri> icons, String site}) pagePictures(String html, Uri url) {
   final doc = parseHtml(html);
   final base = canonicalArticleUrl(doc, url);
+  final meta = _Meta.read(doc, url, null);
   return (
-    pictures: _leadPictures(HtmlNode.element('article'), _Meta.read(doc, url, null), base, _shownPictures(doc, base)).pictures,
+    pictures: _leadPictures(HtmlNode.element('article'), meta, base, _shownPictures(doc, base)).pictures,
     icons: articleIcons(doc, base),
+    site: meta.site,
   );
 }
 
@@ -2498,11 +2500,14 @@ class _Meta {
     final article = ld.where((m) => _articleTypes.contains(_ldType(m))).firstOrNull ?? const <String, Object?>{};
 
     final host = url.host.toLowerCase().startsWith('www.') ? url.host.substring(4) : url.host;
-    final site = _firstText([
-      metas['og:site_name'],
-      _ldName(article['publisher']),
-      metas['application-name'],
-    ]) ?? host;
+    final called = _firstText([metas['og:site_name']]);
+    // Failing its own word for itself, the name its pages' titles end in, if
+    // its address is that name: "Wikipedia", not the foundation behind it.
+    final inFull = called ??
+        _clean(pageTitle ?? '').split(_betweenNames).skip(1).where((p) => _hostNames(host).contains(_norm(p))).lastOrNull ??
+        _firstText([_ldName(article['publisher']), metas['application-name']]) ??
+        host;
+    final site = shortSiteName(inFull, host: host);
 
     // The first that is more than the site's name (some sites give every
     // page their own name as og:title).
@@ -2515,7 +2520,7 @@ class _Meta {
       firstH1,
       fallbackTitle,
     ]) {
-      final t = _withoutSite(_clean(option ?? ''), site, host);
+      final t = _withoutSite(_withoutSite(_clean(option ?? ''), inFull, host), site, host);
       if (t.isNotEmpty && _norm(t) != _norm(site) && _norm(t) != _norm(host)) {
         title = t;
         break;
@@ -2588,9 +2593,40 @@ String? _firstText(List<String?> options) {
   return null;
 }
 
+/// What stands between a page's name and its site's, and between a site's
+/// name and what it says of itself.
+final _betweenNames = RegExp(r'\s+[|\-–—·:•»]\s+');
+
+/// What a site at [host] may be called: "wikipedia" for en.wikipedia.org,
+/// "example" for example.com.
+Set<String> _hostNames(String host) => {
+      for (final label in host.split('.'))
+        if (label.length > 3) _norm(label),
+    };
+
+/// [site] without what it says of itself after its name: "The Press Project"
+/// for "The Press Project - News, Analysis, Radio, Television". [host] tells
+/// its name from the rest, when known; else a name comes first, and what is
+/// said of it is a list or a sentence.
+String shortSiteName(String site, {String host = ''}) {
+  final parts = site.split(_betweenNames).map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+  if (parts.length < 2) return site;
+  final names = _hostNames(host);
+  for (final p in parts) {
+    if (names.contains(_norm(p))) return p;
+  }
+  final rest = parts.skip(1).join(' ');
+  final said = rest.contains(',') || countWords(rest) > 3;
+  return said && countWords(parts.first) <= 4 && _norm(parts.first).length > 2 && !_homePage.hasMatch(parts.first)
+      ? parts.first
+      : site;
+}
+
+final _homePage = RegExp(r'^(home|home ?page|welcome|αρχική)$', caseSensitive: false, unicode: true);
+
 /// "Why the sky is blue | The Science Site" without " | The Science Site".
 String _withoutSite(String title, String site, String host) {
-  final separators = RegExp(r'\s+[|\-–—·:•»]\s+');
+  final separators = _betweenNames;
   final parts = title.split(separators);
   if (parts.length < 2) return title;
   // A site's own name can itself contain a separator (a name and tagline).
@@ -2606,9 +2642,7 @@ String _withoutSite(String title, String site, String host) {
   final names = {
     _norm(site),
     _norm(host),
-    // "Wikipedia" for en.wikipedia.org, "Example" for example.com.
-    for (final label in host.split('.'))
-      if (label.length > 3) _norm(label),
+    ..._hostNames(host),
   };
   bool isSite(String p) => names.contains(_norm(p));
   if (isSite(parts.last)) return title.substring(0, title.length - parts.last.length).replaceAll(RegExp(r'\s+[|\-–—·:•»]\s*$'), '').trim();

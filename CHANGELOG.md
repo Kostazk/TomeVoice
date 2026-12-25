@@ -35,6 +35,13 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **A sound at the start.** A few quiet notes as you press Play, over the moment a voice takes to
   get ready; they fade as it begins. It can be turned off in Settings, under Listening.
 
+- **Continue reads on after a pause.** On the page of a book or an article left paused, it opened
+  the text and stayed silent.
+
+- **A site by its name.** "The Press Project", without the list of what it has after it, and
+  "Wikipedia" or "Philosophy Now" where there was a foundation or a web address. Pasted text is
+  given its site's name too, from the page it was copied from.
+
 - **An article's own picture, not its writer's.** On some sites (UnHerd was one) the small portrait
   beside the byline was taken for the article's picture. It is passed over now, as are a site's
   signs, dividers and placeholders, and articles already saved are put right by themselves. A picture
