@@ -12,6 +12,9 @@ from links, pasted pages, X threads and Instapaper, summarises and tags them on 
 them aloud in natural voices, in Greek too, and keeps the best in an anthology. It opens books and
 documents as well.
 
+**[Download the latest version](https://github.com/Kostazk/TomeVoice/releases/latest)**, for 64-bit
+phones with Android 8 or later: open the APK on the phone to install it.
+
 **Made from [TomeVoice](https://github.com/Sayandeep1013/TomeVoice)**, by Sayandeep and its
 contributors, and changed since December 2026: what is different is under Unreleased in the
 [changelog](CHANGELOG.md). Anagnost is an app of its own, not a release of TomeVoice; please do not
