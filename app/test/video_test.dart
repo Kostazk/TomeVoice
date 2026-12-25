@@ -66,7 +66,10 @@ void main() {
       expect(a.html, contains('data-href="https://www.youtube.com/watch?v=abcdefghijk"'));
       expect(a.about, allOf(contains('A video of 30 min on YouTube.'), contains('Get its words'), contains('expect slips')));
       expect(a.video!.words, isFalse);
-      expect('${a.video!.wordsAt}', 'https://www.youtube.com/watch?app=desktop&v=abcdefghijk');
+      expect('${a.video!.wordsAt}', 'https://www.youtube.com/watch?app=desktop&v=abcdefghijk&hl=en&persist_hl=1',
+          reason: 'in the language it is spoken in, or its words come translated');
+      expect(SavedVideo.fromJson(a.video!.toJson())!.wordsAt, a.video!.wordsAt);
+      expect('${SavedVideo(url: v.url, captions: true).wordsAt}', 'https://www.youtube.com/watch?app=desktop&v=abcdefghijk');
     });
 
     test('says when it has no captions, and then offers no words', () {
@@ -138,12 +141,13 @@ void main() {
       expect(
         paragraphs([
           ('', 'Chapter 1: The mill'),
+          ('0:00', 'Translator: Ada Field Reviewer: Ben Hill'),
           ('0:00', 'And now the mill. The miller was old and nearly at'),
           ('0:08', 'the end of his work when he & his son'),
           ('0:15', 'left it.'),
           ('0:20', '[Music]'),
           ('1:00', 'Once it was a banquet.'),
-          ('', '2. After'),
+          ('', 'Κεφάλαιο 2: 2. After'),
           ('1:11', '♪ La la ♪'),
           ('1:17', 'I fled. >> Did you?'),
         ]),
