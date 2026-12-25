@@ -10,7 +10,14 @@ import 'article.dart';
 
 /// What is known of a saved video.
 class SavedVideo {
-  const SavedVideo({required this.url, this.seconds = 0, this.words = false, this.captions = false, this.begun = false});
+  const SavedVideo({
+    required this.url,
+    this.seconds = 0,
+    this.words = false,
+    this.captions = false,
+    this.spoken,
+    this.begun = false,
+  });
 
   /// Where it plays.
   final Uri url;
@@ -25,24 +32,41 @@ class SavedVideo {
   /// Whether it has captions, which its transcript is made of.
   final bool captions;
 
+  /// The language it is spoken in; null when its page does not say.
+  final String? spoken;
+
   /// Whether its reader went to watch it.
   final bool begun;
 
   /// The page that shows its transcript: YouTube's own, laid out as on a
-  /// computer (on a phone it shows none). Null when there is none to show.
+  /// computer (on a phone it shows none), and in the language of the video:
+  /// in another, it shows the words translated. Null when there is none to
+  /// show.
   Uri? get wordsAt {
     final id = captions ? youtubeVideoOf(url) : null;
-    return id == null ? null : Uri.https('www.youtube.com', '/watch', {'app': 'desktop', 'v': id});
+    if (id == null) return null;
+    return Uri.https('www.youtube.com', '/watch', {
+      'app': 'desktop',
+      'v': id,
+      if (spoken case final language?) ...{'hl': language, 'persist_hl': '1'},
+    });
   }
 
-  SavedVideo copyWith({bool? words, bool? begun}) =>
-      SavedVideo(url: url, seconds: seconds, words: words ?? this.words, captions: captions, begun: begun ?? this.begun);
+  SavedVideo copyWith({bool? words, bool? begun}) => SavedVideo(
+        url: url,
+        seconds: seconds,
+        words: words ?? this.words,
+        captions: captions,
+        spoken: spoken,
+        begun: begun ?? this.begun,
+      );
 
   Map<String, Object?> toJson() => {
         'url': '$url',
         if (seconds > 0) 'seconds': seconds,
         if (words) 'words': true,
         if (captions) 'captions': true,
+        if (spoken != null) 'spoken': spoken,
         if (begun) 'begun': true,
       };
 
@@ -55,6 +79,7 @@ class SavedVideo {
       seconds: json['seconds'] is int ? json['seconds'] as int : 0,
       words: json['words'] == true,
       captions: json['captions'] == true,
+      spoken: json['spoken'] is String ? json['spoken'] as String : null,
       begun: json['begun'] == true,
     );
   }
@@ -245,6 +270,13 @@ final _sounds = RegExp(r'\[[^\]]{1,40}\]|\((?:music|applause|laughter|laughs|che
     caseSensitive: false, unicode: true);
 final _speaker = RegExp(r'\s*>>+\s*');
 
+/// Who made the captions, in a line before anything is said: "Translator:
+/// Ada Field Reviewer: Ben Hill".
+final _credits = RegExp(
+    r'^((translat(or|ion)|review(er)?|transcri(ber|ption)|captions|subtitles|μετάφραση|επιμέλεια|απομαγνητοφώνηση|υπότιτλοι)( by)?\s*:\s*[^:.!?]{2,60})+$',
+    caseSensitive: false,
+    unicode: true);
+
 /// Where a sentence has ended.
 final _ended = RegExp(r'[.!?…;·]["”’»)\]]*$');
 
@@ -268,6 +300,7 @@ String transcriptHtml(List<VideoLine> lines) {
       out.write('<h2>${escapeHtml(l.text.replaceFirst(_numbered, ''))}</h2>\n');
       continue;
     }
+    if (l.at < 15 && _credits.hasMatch(l.text)) continue;
     final parts = l.text.replaceAll(_sounds, ' ').split(_speaker);
     var count = 0;
     for (final (n, part) in parts.indexed) {
@@ -289,8 +322,12 @@ String transcriptHtml(List<VideoLine> lines) {
   return out.toString();
 }
 
-/// What YouTube puts before a chapter's name, which may be numbered itself.
-final _numbered = RegExp(r'^Chapter \d+: ');
+/// What YouTube puts before a chapter's name, which may be numbered itself:
+/// "Chapter 2: ", in the language its page is in.
+final _numbered = RegExp(
+    r'^(chapter|κεφάλαιο|kapitel|kapittel|kapitola|chapitre|cap[íi]tulo|capítol|capitolo|capitolul|hoofdstuk|rozdział|luku|bölüm|глава|розділ|поглавље) \d+: ',
+    caseSensitive: false,
+    unicode: true);
 
 /// [v] as an article: with [said], what is said in it is its text; without,
 /// what its maker wrote of it.
@@ -315,7 +352,13 @@ Article videoArticle(VideoPage v, {List<VideoLine> said = const []}) {
     spare: v.pictures.skip(1).toList(),
     icons: v.icons,
     language: v.language,
-    video: SavedVideo(url: v.url, seconds: v.seconds, words: words, captions: (v.captions ?? Captions.none) != Captions.none),
+    video: SavedVideo(
+      url: v.url,
+      seconds: v.seconds,
+      words: words,
+      captions: (v.captions ?? Captions.none) != Captions.none,
+      spoken: v.language,
+    ),
     about: [
       length.isEmpty ? 'A video on ${v.site}.' : 'A video of $length on ${v.site}.',
       if (words)

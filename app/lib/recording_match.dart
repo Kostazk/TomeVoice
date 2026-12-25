@@ -390,7 +390,7 @@ class RecordingMatch {
 
   /// Listens to one more turn; false when there is none left. The sentence
   /// that is [wanted] is told of [early], once its place is known and before
-  /// what is unclear around it is listened to again: somebody waits for it.
+  /// all that is unclear around it is listened to again: somebody waits for it.
   Future<bool> step({void Function(Following)? early}) async {
     if (done) return false;
     final turn = _next();
@@ -401,15 +401,21 @@ class RecordingMatch {
     heard._take(from, to, _within(await hear(pcm), at, from, to));
     heard.turns[turn] = true;
     final unit = wanted;
-    if (early != null && unit < text.length && !following.known[unit]) {
+    var waited = early != null && unit < text.length && !following.known[unit];
+    void tell() {
+      if (!waited) return;
       final now = following = _follow();
       final its = now.stretches[unit];
-      if (now.known[unit] && now.follows && its != null) {
-        _promised = (unit, its.to);
-        early(now._only(unit));
-      }
+      if (!now.known[unit] || !now.follows || its == null) return;
+      // Not with speech in it that nothing was made of yet.
+      if (_gaps(its.from / 1000, its.to / 1000).isNotEmpty) return;
+      waited = false;
+      _promised = (unit, its.to);
+      early!(now._only(unit));
     }
-    await _hearGaps(from, to);
+
+    tell();
+    await _hearGaps(from, to, tell);
     following = _follow();
     if (await _hearAgain()) following = _follow();
     if (!heard.all && heard.turns.where((t) => t).length >= _giveUpAfter) {
@@ -459,26 +465,33 @@ class RecordingMatch {
 
   /// Where there is speech in [from]..[to] and no words, it is listened to
   /// again from elsewhere: the listener gives up at times, or goes round in
-  /// circles.
-  Future<void> _hearGaps(double from, double to) async {
+  /// circles. [heardMore] is called after each time.
+  Future<void> _hearGaps(double from, double to, void Function() heardMore) async {
     for (var turn = 0; turn < 4; turn++) {
-      final gaps = <(double, double)>[];
-      var last = from;
-      for (final w in heard.words) {
-        if (w.start < from || w.start >= to) continue;
-        if (w.start - last > 2.5) gaps.add((last, w.start));
-        // A word drawn out over seconds stands for some not heard.
-        last = math.max(last, math.min(w.end, w.start + 1.5));
-      }
-      if (to - last > 2.5) gaps.add((last, to));
-      gaps.removeWhere((g) => !heard._loud(g.$1, g.$2));
+      final gaps = _gaps(from, to);
       if (gaps.isEmpty) return;
       for (final (a, b) in gaps) {
         final at = math.max(0.0, a - .3 - turn * 1.1);
         final said = _within(await _listen(at, b + 1.5), at, a - .1, b);
-        if (said.isNotEmpty) heard._take(a - .05, b - .05, said);
+        if (said.isEmpty) continue;
+        heard._take(a - .05, b - .05, said);
+        heardMore();
       }
     }
+  }
+
+  /// Where there is speech in [from]..[to] and no words.
+  List<(double, double)> _gaps(double from, double to) {
+    final gaps = <(double, double)>[];
+    var last = from;
+    for (final w in heard.words) {
+      if (w.start < from || w.start >= to) continue;
+      if (w.start - last > 2.5) gaps.add((last, w.start));
+      // A word drawn out over seconds stands for some not heard.
+      last = math.max(last, math.min(w.end, w.start + 1.5));
+    }
+    if (to - last > 2.5) gaps.add((last, to));
+    return gaps..removeWhere((g) => !heard._loud(g.$1, g.$2));
   }
 
   Future<List<HeardWord>> _listen(double from, double to) async =>

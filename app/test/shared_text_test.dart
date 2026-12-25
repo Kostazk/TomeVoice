@@ -434,7 +434,7 @@ void main() {
                 url: Uri.parse('https://www.youtube.com/watch?app=desktop&v=abcdefghijk'),
                 html: transcriptPage([('', 'Chapter 1: The mill'), ('0:00', 'And now the mill.'), ('0:04', 'It still turns.')]));
           });
-      expect('$opened', 'https://www.youtube.com/watch?app=desktop&v=abcdefghijk');
+      expect('$opened', 'https://www.youtube.com/watch?app=desktop&v=abcdefghijk&hl=en&persist_hl=1');
       final now = await kept(e.id);
       expect((now.onlyWatched, now.video!.words, now.video!.begun), (false, true, true));
       final said = [for (final u in (await store.loadLayout(e.id)).units) u.text];

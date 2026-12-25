@@ -116,6 +116,33 @@ void main() {
     expect(now.all, isTrue);
   });
 
+  test('the sentence waited for is told of as soon as a second listening makes it out', () async {
+    final sentences = madeSentences(60);
+    final read = MadeReading(sentences);
+    var hearings = 0;
+    int? toldAfter;
+    // Next to nothing of the opening is made out at first, as under music.
+    final m = RecordingMatch(
+      text: SpokenText(sentences),
+      heard: Heard(read.seconds),
+      sound: read.sound,
+      hear: (pcm) {
+        final all = read.ear(pcm);
+        return hearings++ == 0 ? [for (final w in all) if (w.start > 12 && w.start < 13) w] : all;
+      },
+    );
+    Following? first;
+    await m.step(early: (now) {
+      first = now;
+      toldAfter = hearings;
+    });
+    expect(toldAfter, 2);
+    expect(hearings, greaterThanOrEqualTo(2));
+    expect(first!.known[0], isTrue);
+    expect(m.following.stretches[0]!.to, first!.stretches[0]!.to);
+    expect(first!.stretches[0]!.to / 1000, closeTo(read.starts[1]!, .6));
+  });
+
   test('what was heard is kept: nothing is listened to again, another cut of the text among it', () async {
     final sentences = madeSentences(40);
     final read = MadeReading(sentences);
