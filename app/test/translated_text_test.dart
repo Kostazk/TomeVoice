@@ -62,7 +62,7 @@ void main() {
   });
 
   test('what is left is what has no translation, whichever way the article is laid out', () {
-    final some = ArticleTranslation(from: 'es', said: {'La rueda': _english['La rueda']!});
+    const some = ArticleTranslation(from: 'es', said: {'La rueda': 'The wheel'});
     expect(some.left(_mill()), isNot(contains('La rueda')));
     expect(some.left(_mill()).length, _english.length + 1);
     final all = ArticleTranslation(from: 'es', said: {..._english, 'El molino': 'The mill', 'Año Sacos': 'Year Sacks'});
