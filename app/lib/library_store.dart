@@ -12,6 +12,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'academic.dart' show readsAcademic;
 import 'article.dart' show shortSiteName;
+import 'article_recording.dart';
 import 'audiobook.dart' show audiobookLayout;
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
 import 'djvu_scan.dart';
@@ -25,6 +26,7 @@ import 'narration.dart' show BookNarrationReader, epubHasNarration;
 import 'ocr.dart';
 import 'organise.dart' show distinctTags, seriesNamed, tagKey, tagNamed;
 import 'prefs.dart';
+import 'recordings.dart';
 import 'safe_file.dart';
 import 'series.dart';
 import 'sources/models.dart';
@@ -1857,6 +1859,8 @@ class LibraryStore {
     final entry = entries.where((e) => e.id == id).firstOrNull;
     // An audiobook has no text to set out (audiobook.dart).
     if (entry != null && entry.isAudiobook) return audiobookLayout(entry);
+    // Known from here on to what reads it (see [ArticleNarration]).
+    if (entry != null && !entry.isWeb) recordingOf(id);
     if (entry != null && entry.isWeb) {
       final dir = bookDir(id);
       final layout = await _runLoadWeb(dir, id, around, chapters, notes);
@@ -2037,6 +2041,18 @@ class LibraryStore {
       await writeSafely(note, jsonEncode(via.toJson()));
     }
     changes.value++;
+  }
+
+  /// The recording article [id]'s site has made of it, when its page had one.
+  SiteRecording? recordingOf(String id) {
+    EarModel.instance.attach(root);
+    return Recordings.instance.of(id, bookDir(id));
+  }
+
+  /// Notes that article [id]'s page has the recording [about], or none.
+  Future<void> noteRecording(String id, ArticleRecording? about) async {
+    if (_held || !await Directory(bookDir(id)).exists()) return;
+    if (await Recordings.instance.note(id, bookDir(id), about)) changes.value++;
   }
 
   FoundVia? foundVia(String id) {
@@ -2865,6 +2881,7 @@ class LibraryStore {
       if (await dir.exists()) await dir.delete(recursive: true);
       _downloads.remove(id);
     });
+    Recordings.instance.forget(id);
     _madeDirs.remove(id);
     _pasted.remove(id);
     _forgetLayout(id);
@@ -2913,6 +2930,12 @@ class LibraryStore {
     });
     await saveCursor(fresh.id, cursor, old.progress, where: old.where);
     final dir = Directory(bookDir(old.id));
+    try {
+      await Recordings.instance.move(old.id, dir.path, fresh.id, bookDir(fresh.id));
+    } on FileSystemException {
+      // It can be fetched again.
+    }
+    Recordings.instance.forget(old.id);
     _forgetLayout(old.id);
     try {
       if (await dir.exists()) await dir.delete(recursive: true);

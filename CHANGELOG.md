@@ -32,6 +32,19 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   Hold it to move along the article. Scroll far in one go and its headings' names slide out beside
   it, each a tap away, and go again by themselves.
 
+- **The recording a site has made of its article.** Many sites read their articles out themselves
+  (The New Yorker, Kathimerini, Aeon, Wired). An article saved from now on that has such a recording
+  offers it with the voices, as "The site's own recording"; "Get it again from the site" looks for
+  one for those saved before. It is fetched when you choose it, off Wi-Fi only if you say so, and
+  the first time with 42 MB more: a small listener that works on the phone and finds where in the
+  recording each sentence is. So the text is lit as it is read, a sentence can be tapped, and speed,
+  skipping and your place are as with a voice. It plays within seconds, and goes on being lined up
+  while you listen. One that says something else than the text still plays, the place in it a guess.
+  The article's menu takes it off the phone; the listener is in Settings, with the article models.
+
+- **A narration stays chosen.** A book read in its own narration went back to a voice when its file
+  was replaced.
+
 - **A sound at the start.** A few quiet notes as you press Play, over the moment a voice takes to
   get ready; they fade as it begins. It can be turned off in Settings, under Listening.
 

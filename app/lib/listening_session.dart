@@ -12,6 +12,7 @@ import 'marks.dart';
 import 'narration.dart';
 import 'prefs.dart';
 import 'reading_rules.dart';
+import 'recordings.dart';
 import 'scheduler.dart';
 import 'speech_service.dart';
 import 'stats.dart';
@@ -101,9 +102,14 @@ PlaybackScheduler readingScheduler({
       narrator: () => listen().voiceName,
       dialogue: () => listen().dialogueVoice,
     ),
-    // The recording the book came with, for a book read in it.
+    // The recording the book came with, for a book read in it; or the one
+    // an article's site has made of it.
     narration: layout.book.narration == null
-        ? null
+        ? ArticleNarration(
+            recordingOf: () => Recordings.instance[bookId],
+            layout: () => read.layout,
+            chosen: () => prefs().narratedBooks.contains(bookId),
+          )
         : BookNarrationReader(
             bookId: bookId,
             layout: () => read.layout,

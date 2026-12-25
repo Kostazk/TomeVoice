@@ -238,6 +238,7 @@ void main() {
       final prefs = ListeningPrefs.memory
         ..voiceByBook[from] = 'voice-x'
         ..speedByBook[from] = 1.4
+        ..narratedBooks.add(from)
         ..setCast(from, BookCast([Character('Sunny')], {'Sunny': 'voice-y'}));
       final rules = ReadingRules.instance
         ..say = [
@@ -276,6 +277,7 @@ void main() {
       expect((quote.bookId, quote.at.sectionIndex, quote.text), (to, 2, 'A line.'));
       expect((await ReadMarkStore.instance.of(store, to)).read, {'b/4'});
       expect((prefs.voiceByBook[to], prefs.speedByBook[to], prefs.voiceByBook.containsKey(from)), ('voice-x', 1.4, false));
+      expect(prefs.narratedBooks, {to});
       expect(prefs.castByBook[to]?.voices, {'Sunny': 'voice-y'}, reason: "its characters' voices");
       expect(prefs.castByBook.containsKey(from), isFalse);
       expect([for (final r in rules.say) '${r.from}:${r.book}'], ['Sunny:$to', 'Nephis:null', 'Cassie:another'],

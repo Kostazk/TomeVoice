@@ -314,6 +314,8 @@ const keptOnPhone = {
   'elevenlabs',
   'cloud_voices',
   'dictionaries',
+  // What lines up a recording with its article (recordings.dart): a download.
+  'ear',
   // The Ads lab's switches (ads/ads.dart), the test app's own.
   'ads-lab.json',
   // What Play said of Premium (premium_store.dart): another phone asks again.
@@ -326,9 +328,11 @@ const keptOnPhone = {
 /// a backup (an automatic one above all) stays small: its audiobook.json,
 /// cover, place, name and shelf are backed up, and on a phone without the
 /// files it says so until they are added again (the same files are the
-/// same book, its place kept). And those being brought in. The same list as
-/// KEPT_IN_BOOKS in LibraryBackup.kt (backup_test.dart checks they match).
-const keptInBooks = {'tracks', 'tracks-new'};
+/// same book, its place kept). And those being brought in. And the recording
+/// an article's site has made of it (recordings.dart), which can be fetched
+/// again. The same list as KEPT_IN_BOOKS in LibraryBackup.kt
+/// (backup_test.dart checks they match).
+const keptInBooks = {'tracks', 'tracks-new', 'recording'};
 
 /// What a replace kept of the library it replaced, that the backup did not
 /// have: books on a secret shelf, downloaded chapters, and the AI memories

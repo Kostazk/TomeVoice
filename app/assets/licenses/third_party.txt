@@ -96,6 +96,12 @@ https://huggingface.co/myned-ai/pocket-tts-greek
 https://huggingface.co/iezekiel/pocket-tts-greek-onnx
 https://creativecommons.org/licenses/by/4.0/legalcode
 
+Whisper tiny (what lines up a site's recording of an article with its text;
+downloaded with the first one, not part of the app), Apache License 2.0
+OpenAI; INT8 ONNX conversion with word timings by onnx-community.
+https://huggingface.co/openai/whisper-tiny
+https://huggingface.co/onnx-community/whisper-tiny_timestamped
+
 ------------------------------------------------------------------------
 Tesseract4Android (reading scanned pages, OCR), Apache License 2.0
 https://github.com/adaptech-cz/Tesseract4Android

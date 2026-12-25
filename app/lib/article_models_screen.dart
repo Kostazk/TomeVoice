@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'article_metadata.dart';
 import 'library_store.dart';
 import 'local_article_model.dart';
+import 'recordings.dart';
 import 'shared_text.dart' show isArticlesShelf;
 import 'theme.dart';
 import 'ui.dart';
 
 /// Settings > Article models: what writes the tags and the summaries on the
-/// phone, each with what it is for and takes, to download or remove.
+/// phone, and what lines up a site's recording with its article, each with
+/// what it is for and takes, to download or remove.
 class ArticleModelsScreen extends StatefulWidget {
   const ArticleModelsScreen({super.key, required this.store});
   final LibraryStore store;
@@ -32,6 +34,9 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
       m.addListener(_changed);
     }
     _jobs.addListener(_changed);
+    EarModel.instance
+      ..attach(widget.store.root)
+      ..addListener(_changed);
     unawaited(_load());
   }
 
@@ -41,6 +46,7 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
       m.removeListener(_changed);
     }
     _jobs.removeListener(_changed);
+    EarModel.instance.removeListener(_changed);
     super.dispose();
   }
 
@@ -66,6 +72,19 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
     if (model != LocalArticleModel.tags || !model.ready) return;
     final index = await store.index();
     await _jobs.tagUntagged(store, {for (final c in index.categories) if (isArticlesShelf(c)) c.id});
+  }
+
+  Future<void> _removeEar() async {
+    if (!await confirm(
+      context,
+      title: 'Remove what lines up recordings?',
+      body: 'Recordings lined up already still play with their text. The next new one fetches it again '
+          '(${EarModel.size}).',
+      action: 'Remove',
+    )) {
+      return;
+    }
+    await EarModel.instance.remove();
   }
 
   Future<void> _remove(LocalArticleModel model) async {
@@ -98,7 +117,7 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
                         Gap.page, 0, Gap.page, Gap.xl + MediaQuery.viewPaddingOf(context).bottom),
                     children: [
                       Text(
-                        'They run on the phone: no article is sent anywhere. Both come from Hugging Face, under '
+                        'They run on the phone: no article is sent anywhere. They come from Hugging Face, under '
                         'the Apache 2.0 licence.',
                         style: Skin.label(context, size: 14.5),
                       ),
@@ -110,6 +129,18 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
                         const SizedBox(height: Gap.m),
                         _model(context, LocalArticleModel.summaries, 'Summaries',
                             'Writes summaries and chapter names for long articles, and titles for pasted text, in minutes.'),
+                      ],
+                      // Fetched with the first recording that needs it.
+                      if (EarModel.instance.here) ...[
+                        const SizedBox(height: Gap.m),
+                        _tile(
+                          context,
+                          title: 'Recordings',
+                          state: 'On the phone, ${EarModel.size} · ${EarModel.name}',
+                          what: "Lines up a site's own recording of an article with its text. It comes with the "
+                              'first one you choose.',
+                          action: TextButton(onPressed: () => unawaited(_removeEar()), child: const Text('Remove')),
+                        ),
                       ],
                     ],
                   ),
@@ -136,6 +167,26 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
         : model.ready
             ? 'On the phone, ${model.size}'
             : model.size;
+    return _tile(
+      context,
+      title: title,
+      state: '$state · ${model.name}',
+      what: what,
+      action: action,
+      progress: model.downloading ? model.progress : null,
+      error: model.error,
+    );
+  }
+
+  Widget _tile(
+    BuildContext context, {
+    required String title,
+    required String state,
+    required String what,
+    required Widget action,
+    double? progress,
+    String? error,
+  }) {
     return Material(
       color: Skin.capsuleOn(context),
       shape: Skin.cardShape(context, Radii.row + 4),
@@ -152,7 +203,7 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
                     children: [
                       Text(title, style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
                       const SizedBox(height: 2),
-                      Text('$state · ${model.name}', style: Skin.label(context, size: 13.5)),
+                      Text(state, style: Skin.label(context, size: 13.5)),
                     ],
                   ),
                 ),
@@ -162,11 +213,11 @@ class _ArticleModelsScreenState extends State<ArticleModelsScreen> {
             ),
             const SizedBox(height: Gap.xs),
             Text(what, style: Skin.label(context, size: 14, color: Skin.inkFaintOn(context))),
-            if (model.downloading) ...[
+            if (progress != null) ...[
               const SizedBox(height: Gap.m),
-              Progress(model.progress, height: 4),
+              Progress(progress, height: 4),
             ],
-            if (model.error case final error?) ...[
+            if (error != null) ...[
               const SizedBox(height: Gap.s),
               Text(error, style: Skin.label(context, size: 13.5)),
             ],

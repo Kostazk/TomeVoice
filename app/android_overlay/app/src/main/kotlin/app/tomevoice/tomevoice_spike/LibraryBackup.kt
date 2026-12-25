@@ -42,6 +42,8 @@ object LibraryBackup {
      * - The reader's StarDict dictionaries (dictionaries/), up to hundreds
      *   of MB, their own files to add again; the list of them
      *   (dictionaries.json) is backed up.
+     * - What lines up a recording with its article (lib/recordings.dart):
+     *   a download too.
      * - The Ads lab's switches (ads-lab.json, lib/ads/ads.dart): the Play
      *   test app's own.
      * - What Play said of Premium (premium.json, lib/premium_store.dart):
@@ -60,6 +62,7 @@ object LibraryBackup {
         "elevenlabs",
         "cloud_voices",
         "dictionaries",
+        "ear",
         "ads-lab.json",
         "premium.json",
     )
@@ -73,10 +76,13 @@ object LibraryBackup {
      *   audiobook.json, cover, place, name and shelf are backed up; on a
      *   phone without the files it says so until they are added again.
      * - Those being brought in, not yet in its tracks.
+     * - The recording an article's site has made of it (lib/recordings.dart):
+     *   it can be fetched again.
      */
     private val KEPT_IN_BOOKS = setOf(
         "tracks",
         "tracks-new",
+        "recording",
     )
 
     /**

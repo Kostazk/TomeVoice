@@ -16,6 +16,7 @@ import 'package:tomevoice_spike/book_replace.dart';
 import 'package:tomevoice_spike/found_via.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/marks.dart';
+import 'package:tomevoice_spike/recordings.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/sources/net.dart';
 import 'package:tomevoice_spike/x_thread.dart';
@@ -214,6 +215,38 @@ void main() {
     expect(store.foundVia(entry.id)!.name, 'Maria');
     await expectLater(readAgain(store, entry, Uri.parse('${site.base}/missing')), throwsA(isA<ArticleProblem>()));
     expect(await store.list(all: true), hasLength(1));
+  });
+
+  test("the site's own recording is noted as an article is saved, and stays when it is got again", () async {
+    final url = Uri.parse('${site.base}/spoken');
+    const line = 'The harbour opens before dawn, and the boats go out one after another in the dark.';
+    String page(String player) => '<html><head><title>Harbour</title></head><body>$player<article><h1>Harbour</h1>'
+        '${'<p>$line $line $line</p>' * 8}</article></body></html>';
+    site.answers['/spoken'] = page('<audio controls src="/tts/harbour.mp3"></audio>');
+    final entry = (await readShared(store, '$url') as SharedBook).entry;
+    Future<void> until(bool Function() what) async {
+      for (var i = 0; i < 200 && !what(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    await until(() => store.recordingOf(entry.id) != null);
+    final r = store.recordingOf(entry.id)!;
+    expect('${r.about.url}', '${site.base}/tts/harbour.mp3');
+    expect(r.here, isFalse, reason: 'it is fetched when it is asked for');
+    expect(site.hits['/tts/harbour.mp3'], isNull);
+
+    // On the phone by now, and the page has it no more.
+    File('${store.bookDir(entry.id)}/recording/sound')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([1, 2, 3]);
+    Recordings.instance.forget(entry.id);
+    site.answers['/spoken'] = page('');
+    await readAgain(store, entry, url);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(store.recordingOf(entry.id)!.here, isTrue);
+    await store.remove(entry.id);
+    expect(Recordings.instance[entry.id], isNull);
   });
 
   group("the writer's face", () {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
@@ -41,6 +42,7 @@ import 'listen_sheet.dart';
 import 'prefs.dart';
 import 'premium.dart';
 import 'reader_screen.dart';
+import 'recordings.dart';
 import 'relayout.dart';
 import 'rules_screen.dart';
 import 'speakers.dart' show Character;
@@ -346,6 +348,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         onChanged: ({required bool restart}) => _rebuild(),
         onPreview: _preview,
         narration: _layout?.book.narration != null,
+        recording: _store.recordingOf(_entry.id),
       );
 
   Future<void> _preview(String voiceName) async {
@@ -678,6 +681,11 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await openJournal(context, bookId: _entry.id, bookTitle: _entry.title, stampNow: _stampNow);
                   case 'via':
                     await _askVia();
+                  case 'recording':
+                    await _store.recordingOf(_entry.id)?.remove();
+                    if (context.mounted) {
+                      showSnack(context, 'The recording is off the phone. A voice reads the article.');
+                    }
                   case 'cover':
                     await changeCover(context, _store, _entry);
                   case 'rename':
@@ -755,6 +763,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                   if (localArticleBuild && LocalArticleModel.summaries.ready && !_summarised)
                     const PopupMenuItem(value: 'summarise', child: Text('Summarise')),
                   const PopupMenuItem(value: 'via', child: Text('Found via…')),
+                  if (_store.recordingOf(_entry.id)?.here ?? false)
+                    const PopupMenuItem(value: 'recording', child: Text('Remove the recording')),
                 ],
                 const PopupMenuItem(value: 'rules', child: Text('Reading rules')),
                 const PopupMenuItem(value: 'cover', child: Text('Change cover')),
@@ -822,6 +832,24 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     more: Icons.open_in_new_rounded,
                   ),
                 ),
+        if (_store.recordingOf(e.id) case final recording?)
+          ListenableBuilder(
+            listenable: recording,
+            builder: (context, _) => _detail(
+              context,
+              icon: Icons.headphones_rounded,
+              label: recording.fetching || recording.problem != null
+                  ? recordingLine(recording)
+                  : _listen.narrated
+                      ? "Read in the site's own recording"
+                      : [
+                          'Has a recording',
+                          if (recording.about.seconds case final s?) '${math.max(1, (s / 60).round())} min',
+                        ].join(' · '),
+              onTap: () => showVoicePicker(context, _listen),
+              more: Icons.chevron_right_rounded,
+            ),
+          ),
         if (_store.foundVia(e.id) case final via?)
           _detail(
             context,
@@ -1291,7 +1319,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     const SizedBox(height: 2),
                     Text(
                       controller.narrated
-                          ? "Book's own narration · $speed×"
+                          ? '${controller.recording == null ? "Book's own narration" : recordingTitle} · $speed×'
                           : !_catalog.loaded
                           ? 'Loading voices…'
                           : v == null

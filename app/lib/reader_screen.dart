@@ -68,6 +68,7 @@ import 'reader_player_bar.dart';
 import 'reader_sheets.dart';
 import 'reader_text.dart';
 import 'reading_rules.dart';
+import 'recordings.dart';
 import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain, takeArticleParts;
 import 'rules_screen.dart';
 import 'scroll_swipe.dart';
@@ -1483,6 +1484,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         onColumns: _columnsHere ? _readAgainIn : null,
         pagesAlways: _scan,
         narration: _l.book.narration != null,
+        recording: Recordings.instance[_book.id],
         light: _light,
         autoScroll: _l.isEmpty || !autoScroll ? null : _auto,
         characters: _people.isEmpty ? null : _peopleNote,
@@ -3778,7 +3780,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   String _voiceLabel() {
     // Read in the recording it came with: no voice of the phone's says it.
-    if (_l.book.narration != null && _prefs.narratedBooks.contains(_book.id)) return 'Narration';
+    if (_prefs.narratedBooks.contains(_book.id)) {
+      if (_l.book.narration != null) return 'Narration';
+      if (Recordings.instance[_book.id]?.here ?? false) return 'Recording';
+    }
     final v = _catalog.byName(_listen.voiceName);
     if (v != null) return v.region.isEmpty ? languageName(v.language) : '${v.language.toUpperCase()} · ${regionLabel(v.region)}';
     if (!_catalog.loaded) return 'Voice…';
