@@ -83,6 +83,39 @@ void main() {
     expect(m.following.stretches[90]!.from / 1000, closeTo(read.starts[90]!, .6));
   });
 
+  test('the sentence waited for is told of first, and keeps the end it was given', () async {
+    final sentences = madeSentences(60);
+    final read = MadeReading(sentences);
+    var hearings = 0;
+    // At first it gives up in the middle of a stretch, as the listener does at times.
+    final m = RecordingMatch(
+      text: SpokenText(sentences),
+      heard: Heard(read.seconds),
+      sound: read.sound,
+      hear: (pcm) => [
+        for (final w in read.ear(pcm))
+          if (hearings > 0 || w.start < 8 || w.start > 14) w,
+      ],
+    );
+    final early = <Following>[];
+    int? heardBy;
+    while (await m.step(early: (now) {
+      heardBy ??= hearings;
+      early.add(now);
+      hearings++;
+    })) {}
+    expect(early, hasLength(1));
+    expect(heardBy, 0, reason: 'before anything is listened to again');
+    final first = early.single;
+    expect((first.all, first.known.where((k) => k).length, first.known[0]), (false, 1, true));
+    final now = m.following;
+    expect(now.stretches[0]!.to, first.stretches[0]!.to);
+    // What follows it goes on where it ended.
+    final next = now.stretches.skip(1).firstWhere((s) => s != null)!;
+    expect(next.from, first.stretches[0]!.to);
+    expect(now.all, isTrue);
+  });
+
   test('what was heard is kept: nothing is listened to again, another cut of the text among it', () async {
     final sentences = madeSentences(40);
     final read = MadeReading(sentences);

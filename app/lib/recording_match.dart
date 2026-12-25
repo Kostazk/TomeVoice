@@ -330,6 +330,16 @@ class Following {
 
   /// Whether it was all listened to.
   final bool all;
+
+  /// This, with nothing known but sentence [unit].
+  Following _only(int unit) => Following._(
+        [for (var i = 0; i < stretches.length; i++) i == unit ? stretches[i] : null],
+        [for (var i = 0; i < known.length; i++) i == unit],
+        {if (words[unit] case final said?) unit: said},
+        follows: follows,
+        found: found,
+        all: false,
+      );
 }
 
 /// The longest stretch played as one sentence.
@@ -374,8 +384,14 @@ class RecordingMatch {
 
   bool get done => _gaveUp || heard.all;
 
-  /// Listens to one more turn; false when there is none left.
-  Future<bool> step() async {
+  /// The sentence told of before all was settled, and where it ends: being
+  /// played by now, it keeps that end, and the next begins there.
+  (int, int)? _promised;
+
+  /// Listens to one more turn; false when there is none left. The sentence
+  /// that is [wanted] is told of [early], once its place is known and before
+  /// what is unclear around it is listened to again: somebody waits for it.
+  Future<bool> step({void Function(Following)? early}) async {
     if (done) return false;
     final turn = _next();
     final at = (turn * _step).toDouble();
@@ -384,6 +400,15 @@ class RecordingMatch {
     heard._note(at, pcm);
     heard._take(from, to, _within(await hear(pcm), at, from, to));
     heard.turns[turn] = true;
+    final unit = wanted;
+    if (early != null && unit < text.length && !following.known[unit]) {
+      final now = following = _follow();
+      final its = now.stretches[unit];
+      if (now.known[unit] && now.follows && its != null) {
+        _promised = (unit, its.to);
+        early(now._only(unit));
+      }
+    }
     await _hearGaps(from, to);
     following = _follow();
     if (await _hearAgain()) following = _follow();
@@ -709,6 +734,18 @@ class RecordingMatch {
         if (_wordsAt?.call(i, begin, end) case final said?) words[i] = said;
       }
       next = from;
+    }
+    if (_promised case (final unit, final to) when known[unit]) {
+      final its = out[unit];
+      if (its != null && its.from < to) out[unit] = (from: its.from, to: to);
+      for (var i = unit + 1; i < out.length && known[i]; i++) {
+        final after = out[i];
+        if (after == null) continue;
+        // One that was over by then has been heard with it.
+        out[i] = after.to > to ? (from: to, to: after.to) : null;
+        if (out[i] != null) break;
+        words.remove(i);
+      }
     }
     return Following._(out, known, words, follows: follows, found: found, all: heard.all);
   }

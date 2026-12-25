@@ -74,6 +74,10 @@ class PcmPlayer {
     private var bluetooth = false
     private var routeAskedAt = 0L
 
+    /** Whether it is held, with sound in it or before any has come. */
+    val isPaused: Boolean
+        get() = synchronized(lock) { paused }
+
     val isActive: Boolean
         get() = synchronized(lock) { track != null }
 

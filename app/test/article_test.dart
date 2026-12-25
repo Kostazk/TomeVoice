@@ -645,6 +645,22 @@ void main() {
     });
   });
 
+  test("a title is without its site's name, a part of the site beside it or not", () {
+    String title(String said) => extractArticle(
+          '<html><head><title>$said</title><meta property="og:site_name" content="The Pier"></head><body><article>'
+          '${'<p>The harbour garden opened in spring, and its first visitors came by boat from the islands.</p>' * 20}'
+          '</article></body></html>',
+          url: Uri.parse('https://pier.example/garden'),
+        ).title;
+    expect(title('What the garden says about us | The Pier'), 'What the garden says about us');
+    expect(title('What the garden says about us | The Pier Essays'), 'What the garden says about us');
+    expect(title('What the garden says about us - Opinion &amp; Ideas The Pier'), 'What the garden says about us - Opinion & Ideas The Pier');
+    expect(title('What the garden says about us – Books The Pier'), 'What the garden says about us');
+    // The same words in a title of its own.
+    expect(title('A summer by the sea - The Pier is closed'), 'A summer by the sea - The Pier is closed');
+    expect(title('A summer by the sea: The Pier Essays'), 'A summer by the sea: The Pier Essays');
+  });
+
   test('a site is called by its name, not by all it says of itself', () {
     String site(String head, String url) => extractArticle(
           '<html><head>$head</head><body><article><h1>The harbour garden</h1>'
