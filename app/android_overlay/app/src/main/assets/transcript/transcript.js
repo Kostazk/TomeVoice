@@ -25,6 +25,12 @@ function tvTranscript(root) {
     const same = (a) => a.length === said.length && a.every((n, i) => n === said[i]);
     return same(parts) || same(parts.filter((n) => n > 0)) || (seconds(time) === 0 && same([0]));
   };
+  // What is there only to be read out to those who cannot see the page
+  // ("Current transcript segment:"), shrunk to a dot as is the custom.
+  const unseen = (e) => {
+    const { width, height } = e.getBoundingClientRect();
+    return width > 0 && width <= 1 && height > 0 && height <= 1;
+  };
   // What [row] says beside [mark], its time. The first of it may be the time
   // in words: left out when something else is said.
   const wordsOf = (row, mark, time) => {
@@ -37,7 +43,7 @@ function tvTranscript(root) {
           if (c.nodeValue.trim()) parts.push(c.nodeValue);
         } else if (c.nodeType === 1) {
           if (label === null && !parts.length && spelled(textOf(c), time)) label = textOf(c);
-          else go(c);
+          else if (!unseen(c)) go(c);
         }
       }
     };
@@ -95,12 +101,6 @@ function tvTranscript(root) {
     weigh(run);
   }
   if (!best) return null;
-  // The same words before each, for those who cannot see it ("Current
-  // transcript segment: ").
-  const lead = (/^[^:]{3,60}:\s+/.exec(best.run[0].words) || [''])[0];
-  if (lead && best.run.length > 2 && best.run.every((r) => r.words.startsWith(lead))) {
-    for (const r of best.run) r.words = r.words.slice(lead.length);
-  }
 
   // The list the rows are in, and what else is in it.
   const rows = new Map(best.run.map((r) => [r.row, r]));
