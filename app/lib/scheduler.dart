@@ -62,6 +62,9 @@ abstract interface class BookNarration {
   /// while the book is read in a voice.
   NarrationRole at(int unit);
 
+  /// What to say when some of it could not be played.
+  String get unplayed;
+
   /// Sentence [unit] as the narration says it, at [settings]' speed (its
   /// pitch kept) and loudness: no word gap or pause is put into a
   /// recording, and [pauseAfterMs] of silence follows it only where the
@@ -1815,7 +1818,7 @@ class PlaybackScheduler {
     } on Object catch (e) {
       if (gen != _gen) return true;
       debugPrint('TomeVoice: the narration of sentence $i could not be played ($e); the voice reads it');
-      notice.value ??= "Part of the book's own narration could not be played on this phone, so the voice reads it.";
+      notice.value ??= narration!.unplayed;
       return false;
     }
   }

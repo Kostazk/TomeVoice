@@ -44,6 +44,9 @@ object NarrationAudio {
     /** A stretch still not decoded after this is given up. */
     private const val TIMEOUT_NS = 30_000_000_000L
 
+    /** At most this much between two pieces of an MP3 made by joining several: each one's own tags. */
+    private const val JOIN_MAX = 256 * 1024L
+
     /** At most this much after an MP3's last frame is taken for its tags (ID3v1, APE), not frames that stopped reading. */
     private const val TAIL_MAX = 64 * 1024L
 
@@ -281,7 +284,9 @@ object NarrationAudio {
      * The frames of the MP3 of [size] bytes at [offset] in [path], from their
      * headers: past any ID3v2 tag, one after another to the end. Null for a
      * file that is not an MP3, or one that stops reading as frames before
-     * its end (but for tags there): it is read as before.
+     * its end (but for tags there): it is read as before. One made of
+     * several joined, as an article read out by a machine often is, goes on
+     * past the tags each of them begins with.
      */
     private fun readFrames(path: String, offset: Long, size: Long): Mp3Frames? {
         RandomAccessFile(path, "r").use { file ->
@@ -334,13 +339,31 @@ object NarrationAudio {
             val side = if (((first ushr 19) and 3) == 3) (if (mono) 17 else 32) else (if (mono) 9 else 17)
             val info = pos + 4 + (if (((first ushr 16) and 1) == 0) 2 else 0) + side
             if (saysAt(info, "Xing") || saysAt(info, "Info") || saysAt(pos + 36, "VBRI")) pos += head.bytes
+            /** The frame at [p], if one like the first begins there. */
+            fun frameAt(p: Long): Mp3Frame? {
+                val h = headerAt(p) ?: return null
+                return if ((h and SAME) == (first and SAME)) frameOf(h) else null
+            }
+
+            /** Where the next piece begins, past the tags at [p]; null when there is none. */
+            fun nextPiece(p: Long): Long? {
+                var at = p
+                while (at < minOf(size, p + JOIN_MAX)) {
+                    val f = frameAt(at)
+                    if (f != null && frameAt(at + f.bytes) != null) return at
+                    at++
+                }
+                return null
+            }
             var starts = LongArray(1024)
             var kept = 0
             var count = 0
             while (true) {
-                val h = headerAt(pos) ?: break
-                if ((h and SAME) != (first and SAME)) break
-                val f = frameOf(h) ?: break
+                val f = frameAt(pos)
+                if (f == null) {
+                    pos = nextPiece(pos) ?: break
+                    continue
+                }
                 if (count % Mp3Frames.STEP == 0) {
                     if (kept == starts.size) starts = starts.copyOf(kept * 2)
                     starts[kept++] = pos

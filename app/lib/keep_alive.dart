@@ -31,7 +31,8 @@ enum KeepAliveKind {
   memory('Building a memory', 'building a memory', 'Memory building', 'Memory building'),
   voice('Downloading a voice', 'downloading a voice', 'The voice download', 'The voice download'),
   summary('Summarising an article', 'summarising an article', 'The summary', 'The summary'),
-  model('Downloading an article model', 'downloading an article model', 'The model download', 'The model download');
+  model('Downloading an article model', 'downloading an article model', 'The model download', 'The model download'),
+  recording('Fetching a recording', 'fetching a recording', 'The recording', 'The recording');
 
   const KeepAliveKind(this.title, this.also, this.noun, this.paused);
 

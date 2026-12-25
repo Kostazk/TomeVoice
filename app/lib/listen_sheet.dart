@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 import 'package:tomevoice_document/tomevoice_document.dart' show PdfColumns;
 
+import 'auto_download.dart' show onWifi;
 import 'auto_scroll.dart';
 import 'book_tint.dart';
 import 'cloud_screen.dart';
@@ -23,6 +25,7 @@ import 'pdf_look_sheet.dart';
 import 'prefs.dart';
 import 'premium.dart';
 import 'reading_rules.dart';
+import 'recordings.dart';
 import 'rules_screen.dart';
 import 'scroll_swipe.dart';
 import 'speech_service.dart';
@@ -57,6 +60,7 @@ class ListenController {
     this.onColumns,
     this.pagesAlways = false,
     this.narration = false,
+    this.recording,
     this.light,
     this.autoScroll,
     this.characters,
@@ -120,8 +124,14 @@ class ListenController {
   /// so it can be read in that instead of a voice.
   final bool narration;
 
-  /// Whether this book is read in its own narration.
-  bool get narrated => narration && bookId != null && prefs.narratedBooks.contains(bookId);
+  /// The recording its site has made of this article, when it has one:
+  /// offered as a book's own narration is, and fetched when it is chosen.
+  final SiteRecording? recording;
+
+  /// Whether this book is read in its own narration, or this article in its
+  /// site's recording.
+  bool get narrated =>
+      (narration || (recording?.here ?? false)) && bookId != null && prefs.narratedBooks.contains(bookId);
 
   /// Read this book in its own narration; choosing a voice reads it in
   /// that voice again.
@@ -168,6 +178,8 @@ class ListenController {
   /// Use [name] for this book, and as the default for its language when it
   /// speaks that language (another language's voice stays this book's own).
   void chooseVoice(String name) {
+    // One still on its way is not to take over when it comes.
+    recording?.wanted = false;
     if (bookId != null) {
       prefs.voiceByBook[bookId!] = name;
       prefs.narratedBooks.remove(bookId);
@@ -445,13 +457,20 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
         ],
       ];
 
-  Widget _voiceCard(BuildContext context) {
+  Widget _voiceCard(BuildContext context) => switch (widget.controller.recording) {
+        // How far its fetching and lining up are, as they go.
+        final r? => ListenableBuilder(listenable: r, builder: (context, _) => _voiceNow(context)),
+        null => _voiceNow(context),
+      };
+
+  Widget _voiceNow(BuildContext context) {
     final v = _catalog.byName(widget.controller.voiceName);
     final String title;
     final String detail;
+    final recording = widget.controller.recording;
     if (widget.controller.narrated) {
-      title = "Book's own narration";
-      detail = 'The recording that came with the book';
+      title = recording == null ? "Book's own narration" : recordingTitle;
+      detail = recording == null ? 'The recording that came with the book' : recordingLine(recording);
     } else if (!_catalog.loaded) {
       title = 'Loading voices…';
       detail = '';
@@ -1741,6 +1760,36 @@ class LabeledSlider extends StatelessWidget {
 
 /// Voices for the book's language (or any other), grouped by region, each
 /// with a sample to listen to.
+/// What the recording an article's site has made of it is called.
+const recordingTitle = "The site's own recording";
+
+/// How long [r] is, where it is, and how far, in a line.
+String recordingLine(SiteRecording r) {
+  final minutes = switch (r.about.seconds) {
+    final s? => '${math.max(1, (s / 60).round())} min',
+    null => null,
+  };
+  if (r.fetching) {
+    final done = r.progress;
+    return done == null ? '${r.phase}…' : '${r.phase}, ${(done * 100).floor()}%';
+  }
+  if (r.problem case final problem?) return problem;
+  if (!r.here) {
+    return [
+      if (minutes != null) minutes,
+      EarModel.instance.here
+          ? 'fetched when you choose it, and kept with the article'
+          : 'fetched when you choose it, with ${EarModel.size} the first time for what lines up the text',
+    ].join(' · ');
+  }
+  final size = '${math.max(1, (r.bytes / 1e6).round())} MB';
+  if (r.listened case final share?) return 'Lining up the text, ${(share * 100).floor()}%. It can play meanwhile';
+  if (r.following?.follows == false) {
+    return 'On the phone, $size. It does not say what the text does, so the place shown is a guess';
+  }
+  return [if (minutes != null) minutes, 'on the phone, $size', 'lit as it is read'].join(' · ');
+}
+
 Future<void> showVoicePicker(BuildContext context, ListenController controller) =>
     showModalBottomSheet<void>(
       context: context,
@@ -1846,11 +1895,13 @@ class _VoicePickerState extends State<_VoicePicker> {
   void initState() {
     super.initState();
     _catalog.addListener(_refresh);
+    widget.controller.recording?.addListener(_refresh);
   }
 
   @override
   void dispose() {
     _catalog.removeListener(_refresh);
+    widget.controller.recording?.removeListener(_refresh);
     _find.dispose();
     super.dispose();
   }
@@ -1962,7 +2013,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                       ? ListView(
                           shrinkWrap: true,
                           children: [
-                            if (widget.controller.narration) _narrationRow(context, selected: narrated),
+                            ..._narrationRows(context, narrated),
                             if (!_catalog.loaded)
                               const Skeleton.rows(count: 4, leading: 0)
                             else ...[
@@ -1977,13 +2028,17 @@ class _VoicePickerState extends State<_VoicePicker> {
                           shrinkWrap: true,
                           padding: const EdgeInsets.only(bottom: Gap.xl),
                           children: [
-                            if (widget.controller.narration) _narrationRow(context, selected: narrated),
+                            ..._narrationRows(context, narrated),
                             // The voice in use, on its own; the list below keeps
                             // its order and marks it where it stands.
                             if (current != null) ...[
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.s, Gap.xl, Gap.s),
-                                child: Eyebrow(narrated ? 'Reads what the narration leaves out' : 'In use'),
+                                child: Eyebrow(!narrated
+                                    ? 'In use'
+                                    : widget.controller.recording == null
+                                        ? 'Reads what the narration leaves out'
+                                        : 'Reads when the recording cannot'),
                               ),
                               _selectedCard(context, current),
                               const SizedBox(height: Gap.s),
@@ -2104,10 +2159,72 @@ class _VoicePickerState extends State<_VoicePicker> {
     );
   }
 
-  /// The book's own narration, above its voices: the recording it came
-  /// with, read instead of a voice.
-  Widget _narrationRow(BuildContext context, {required bool selected}) => InkWell(
-        onTap: () => setState(widget.controller.chooseNarration),
+  /// Above the voices: the book's own narration, or the recording an
+  /// article's site has made of it, and how far it is.
+  List<Widget> _narrationRows(BuildContext context, bool narrated) => [
+        if (widget.controller.narration)
+          _narrationRow(
+            context,
+            selected: narrated,
+            title: "Book's own narration",
+            detail: 'The recording that came with the book, lit as it is read',
+            onTap: () => setState(widget.controller.chooseNarration),
+          )
+        else if (widget.controller.recording case final r?) ...[
+          _narrationRow(
+            context,
+            selected: narrated,
+            title: recordingTitle,
+            detail: recordingLine(r),
+            onTap: () => unawaited(_chooseRecording(r)),
+            trailing: r.fetching ? TextButton(onPressed: r.stop, child: const Text('Stop')) : null,
+          ),
+          if (r.fetching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.xl + 36, 0, Gap.xl, Gap.s),
+              child: Progress(r.progress ?? 0, height: 4),
+            ),
+        ],
+      ];
+
+  /// Reads the article in [r], fetched first when it is not here: off Wi-Fi
+  /// only when the reader says so.
+  Future<void> _chooseRecording(SiteRecording r) async {
+    if (r.fetching) return;
+    if (await r.wanting) {
+      if (!await onWifi()) {
+        if (!mounted) return;
+        final minutes = r.about.seconds == null ? null : (r.about.seconds! / 60).ceil();
+        if (!await confirm(
+          context,
+          title: 'Fetch it without Wi-Fi?',
+          body: minutes == null || r.here
+              ? 'It would come over mobile data. A recording is about 1 MB a minute.'
+              : 'It would come over mobile data: about $minutes MB, as recordings go.',
+          action: 'Fetch it',
+        )) {
+          return;
+        }
+      }
+      return r.fetch();
+    }
+    r.again();
+    if (mounted) {
+      setState(widget.controller.chooseNarration);
+    } else {
+      widget.controller.chooseNarration();
+    }
+  }
+
+  Widget _narrationRow(
+    BuildContext context, {
+    required bool selected,
+    required String title,
+    required String detail,
+    required VoidCallback onTap,
+    Widget? trailing,
+  }) => InkWell(
+        onTap: onTap,
         child: AnimatedContainer(
           duration: Motion.of(context, Motion.standard),
           curve: Motion.out,
@@ -2125,14 +2242,13 @@ class _VoicePickerState extends State<_VoicePicker> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text("Book's own narration",
-                        style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
-                    Text('The recording that came with the book, lit as it is read',
+                    Text(title, style: Skin.ui(size: 16, weight: FontWeight.w600, color: Skin.inkOn(context))),
+                    Text(detail,
                         style: Skin.ui(size: 13, weight: FontWeight.w400, color: Skin.inkFaintOn(context))),
                   ],
                 ),
               ),
-              Icon(Icons.headphones_rounded, color: Skin.accentInkOf(context), size: 24),
+              trailing ?? Icon(Icons.headphones_rounded, color: Skin.accentInkOf(context), size: 24),
             ],
           ),
         ),

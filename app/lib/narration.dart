@@ -65,9 +65,8 @@ Future<DecodedAudio> decodeOnPlatform({
 /// A book's own narration read for its scheduler, and for saving the book
 /// as audio: each sentence's stretch of the recording, as the book's
 /// [NarrationPlan] lays its clips over the sentences, decoded from the
-/// book's own EPUB a window of [windowMs] at a time, brought to
-/// [narrationRate], sped up or slowed with its pitch kept, and levelled as
-/// the voices are.
+/// book's own EPUB (see [NarrationSound]), brought to [narrationRate], sped
+/// up or slowed with its pitch kept, and levelled as the voices are.
 ///
 /// Of the pipeline a voice's sentence goes through, only the loudness (and
 /// the speed, which an engine applies itself) touch a recording: the word
@@ -102,10 +101,6 @@ class BookNarrationReader implements BookNarration {
   /// opened: where its audio is read from.
   static final files = <String, String>{};
 
-  /// How much of a file is decoded at once: the next few sentences, so the
-  /// decoder is not set up again for each.
-  static const windowMs = 12000;
-
   /// The longest silence between two clips that is taken for the
   /// narrator's pause between them, and played.
   static const joinMs = 2000;
@@ -124,9 +119,8 @@ class BookNarrationReader implements BookNarration {
 
   ReadingLayout? _planned;
   NarrationPlan? _plan;
-  final _windows = <_Window>[];
+  late final _sound = NarrationSound(decode: decode, sourceOf: _sourceOf);
   final _sources = <int, ({String path, int offset, int length})>{};
-  final _durationMs = <int, int>{};
   final _cuts = <(int, double), int>{};
   final _failures = <int, int>{};
   bool? _found;
@@ -141,6 +135,9 @@ class BookNarrationReader implements BookNarration {
   }
 
   String? get _epub => source ?? files[bookId];
+
+  @override
+  String get unplayed => "Part of the book's own narration could not be played on this phone, so the voice reads it.";
 
   @override
   NarrationRole at(int unit) {
@@ -206,7 +203,7 @@ class BookNarrationReader implements BookNarration {
       }
       final parts = <Float32List>[];
       for (final s in spans) {
-        final audio = await _audio(s.file, s.from, s.to, stale);
+        final audio = await _sound.audio(s.file, s.from, s.to, stale);
         if (audio == null || gone()) return null;
         parts.add(audio);
       }
@@ -274,11 +271,11 @@ class BookNarrationReader implements BookNarration {
     final clip = plan.narration.clips[k];
     final end = clip.endMs;
     if (end != null) return end;
-    var known = _durationMs[clip.audio];
+    var known = _sound.durationMs[clip.audio];
     if (known == null) {
-      final audio = await _audio(clip.audio, clip.beginMs, clip.beginMs + windowMs, stale);
+      final audio = await _sound.audio(clip.audio, clip.beginMs, clip.beginMs + NarrationSound.windowMs, stale);
       if (audio == null) return null;
-      known = _durationMs[clip.audio] ?? clip.beginMs + audio.length * 1000 ~/ narrationRate;
+      known = _sound.durationMs[clip.audio] ?? clip.beginMs + audio.length * 1000 ~/ narrationRate;
     }
     return math.max(clip.beginMs, known);
   }
@@ -302,18 +299,51 @@ class BookNarrationReader implements BookNarration {
     final hi = math.min(clip.beginMs + (share + after) / 2 * length, guess + reachMs).ceil();
     // From the clip's start when that is near: the sentence before the cut
     // is wanted next, from the same window.
-    final from = lo - clip.beginMs <= windowMs ~/ 2 ? clip.beginMs : lo;
-    final audio = await _audio(clip.audio, from, hi, stale);
+    final from = lo - clip.beginMs <= NarrationSound.windowMs ~/ 2 ? clip.beginMs : lo;
+    final audio = await _sound.audio(clip.audio, from, hi, stale);
     if (audio == null) return null;
     int frame(num ms) => ((ms - from) * narrationRate / 1000).round();
     final at = AudioAnalysis.quietestNear(audio, narrationRate, near: frame(guess), from: frame(lo), to: audio.length);
     return _cuts[(k, share)] = from + (at * 1000 / narrationRate).round();
   }
 
+  Future<({String path, int offset, int length})> _sourceOf(int file) async {
+    final had = _sources[file];
+    if (had != null) return had;
+    final epub = _epub;
+    final plan = _current;
+    if (epub == null || plan == null) throw const FileSystemException("The book's file is not on the phone");
+    final name = plan.narration.audio[file];
+    final cache = '${Directory.systemTemp.path}/narration';
+    final keep = '$bookId-$file';
+    final found = await Isolate.run(() => narrationSource(epub, name, cache, keep));
+    return _sources[file] = found;
+  }
+}
+
+/// The sound of a narration's files, for playing: decoded a window of
+/// [windowMs] at a time, the last few kept, at [narrationRate].
+class NarrationSound {
+  NarrationSound({required this.decode, required this.sourceOf});
+
+  final NarrationDecoder decode;
+
+  /// Where a file, by its number, is read from.
+  final Future<({String path, int offset, int length})> Function(int file) sourceOf;
+
+  /// How much of a file is decoded at once: the next few sentences, so the
+  /// decoder is not set up again for each.
+  static const windowMs = 12000;
+
+  final _windows = <_Window>[];
+
+  /// How long each file is, once any of it has been decoded.
+  final durationMs = <int, int>{};
+
   /// The audio of [file] from [fromMs] to [toMs] at [narrationRate], from a
   /// window decoded for it or for the sentences before it.
-  Future<Float32List?> _audio(int file, int fromMs, int toMs, bool Function()? stale) async {
-    final known = _durationMs[file];
+  Future<Float32List?> audio(int file, int fromMs, int toMs, bool Function()? stale) async {
+    final known = durationMs[file];
     final to = known == null ? toMs : math.min(toMs, known);
     if (to <= fromMs) return Float32List(0);
     var w = _windows.where((w) => w.holds(file, fromMs, to)).firstOrNull;
@@ -329,8 +359,8 @@ class BookNarrationReader implements BookNarration {
   }
 
   Future<_Window> _decodeWindow(int file, int fromMs, int toMs) async {
-    final src = await _sourceOf(file);
-    final known = _durationMs[file];
+    final src = await sourceOf(file);
+    final known = durationMs[file];
     final end = known == null ? toMs : math.min(toMs, known);
     Future<(DecodedAudio, Float32List)> read(int beginMs) async {
       final d = await decode(path: src.path, offset: src.offset, length: src.length, beginUs: beginMs * 1000, endUs: end * 1000);
@@ -347,29 +377,16 @@ class BookNarrationReader implements BookNarration {
       if (more.length > samples.length) (d, samples) = (again, more);
     }
     final held = heldBy(samples);
-    if (d.durationUs > 0) _durationMs[file] = d.durationUs ~/ 1000;
+    if (d.durationUs > 0) durationMs[file] = d.durationUs ~/ 1000;
     // Less than was asked for: the file ends there, unless it says otherwise.
-    if (held < end - 50 && known == null && !short(d, held)) _durationMs[file] = held;
+    if (held < end - 50 && known == null && !short(d, held)) durationMs[file] = held;
     return _Window(file, fromMs, held < end - 50 ? held : end, samples);
   }
 
-  /// [monoAt] on another isolate, at [narrationRate]. Static, as [_render]
-  /// is, so the closure sent takes nothing of the reader with it.
+  /// [monoAt] on another isolate, at [narrationRate]. Static, so the
+  /// closure sent takes nothing of the reader with it.
   static Future<Float32List> _mono(DecodedAudio d, int beginUs, int endUs) =>
       Isolate.run(() => monoAt(d, beginUs, endUs, narrationRate));
-
-  Future<({String path, int offset, int length})> _sourceOf(int file) async {
-    final had = _sources[file];
-    if (had != null) return had;
-    final epub = _epub;
-    final plan = _current;
-    if (epub == null || plan == null) throw const FileSystemException("The book's file is not on the phone");
-    final name = plan.narration.audio[file];
-    final cache = '${Directory.systemTemp.path}/narration';
-    final keep = '$bookId-$file';
-    final found = await Isolate.run(() => narrationSource(epub, name, cache, keep));
-    return _sources[file] = found;
-  }
 }
 
 /// A stretch of a decoded file, kept for the sentences after the one it

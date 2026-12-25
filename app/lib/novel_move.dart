@@ -510,6 +510,7 @@ bool movePrefs(ListeningPrefs prefs, String from, String to) {
   move(prefs.castByBook);
   move(prefs.speedByBook);
   if (prefs.quickBooks.remove(from)) any = prefs.quickBooks.add(to);
+  if (prefs.narratedBooks.remove(from)) any = prefs.narratedBooks.add(to);
   move(prefs.pdfLookByBook);
   move(prefs.newestFirstByNovel);
   move(prefs.autoDownloadByNovel);

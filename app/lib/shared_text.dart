@@ -12,6 +12,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
 
 import 'article.dart';
 import 'article_images.dart';
+import 'article_recording.dart';
 import 'formed_text.dart';
 import 'found_via.dart';
 import 'library_groups.dart' show shortWords;
@@ -445,6 +446,9 @@ Future<SharedOutcome> _readLink(
   String? problem;
   var address = cleanUrl(link);
 
+  // The page the article was read from: it may have a recording of it.
+  FetchedPage? source;
+
   // The page a post is there to point to, and the post.
   Uri? pointed;
   FoundVia? byPost;
@@ -461,6 +465,7 @@ Future<SharedOutcome> _readLink(
     final again = await held(address);
     if (again != null) return here(again);
     article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
+    source = page;
     return null;
   }
 
@@ -540,6 +545,7 @@ Future<SharedOutcome> _readLink(
       if (rendered == null) return const SharedCancelled();
       address = cleanUrl(rendered.url);
       article = await _extract(rendered.html, address, subject, downloadImages, true, true);
+      source = rendered;
       if (pointed != null) via = byPost;
       problem = null;
     } on ArticleProblem catch (e) {
@@ -599,6 +605,7 @@ Future<SharedOutcome> _readLink(
     if (icon != null) entry = await store.keepSiteIcon(entry.id, icon.bytes, icon.extension) ?? entry;
   }
   if (via case final found? when renew == null) await store.noteFoundVia(entry.id, found);
+  if (source case final page? when !accepted.whole) unawaited(_findRecording(store, entry.id, page, accepted));
   return SharedBook(
     entry,
     note: !accepted.whole || accepted.images.isEmpty
@@ -611,6 +618,28 @@ Future<SharedOutcome> _readLink(
                 : null,
   );
 }
+
+/// Notes the recording the site has made of article [id], read from [page]:
+/// it is fetched when the reader asks for it. A site's player that keeps it
+/// to itself is asked whether there is one, so none is offered in vain.
+Future<void> _findRecording(LibraryStore store, String id, FetchedPage page, Article article) async {
+  try {
+    var found = await _recordingIn(page.html, article.url, article.suspicious ? null : article.words);
+    if (found?.ask case final ask?) {
+      final said = await Net.instance.request('$ask',
+          headers: {'Accept': 'application/json'}, timeout: const Duration(seconds: 15), maxBytes: 1 << 20);
+      final sound = said.ok ? soundSaidBy(jsonDecode(said.text('utf-8'))) : null;
+      found = sound == null ? null : found!.at(sound);
+    }
+    await store.noteRecording(id, found);
+  } on Object {
+    // The article is read by a voice, as any other.
+  }
+}
+
+/// Apart, so the closure sent to the other isolate takes only these.
+Future<ArticleRecording?> _recordingIn(String html, Uri url, int? words) =>
+    Isolate.run(() => recordingIn(html, url, words: words));
 
 /// Where threads are asked for (tests stand in for both).
 @visibleForTesting

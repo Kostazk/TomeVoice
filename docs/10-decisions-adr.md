@@ -947,6 +947,16 @@ first line is replaced.
 This experiment is excluded from Play builds and does not change the mainline
 AI decision.
 
+**A site's own recording (2026-12-25).** An article is also read in the recording its site made
+of it. What a page says of a recording is no guide to where its sentences are, so the phone
+listens to it: Whisper tiny (Apache-2.0, INT8 ONNX weights from a pinned Hugging Face revision,
+verified before use) on the ONNX Runtime that comes with sherpa-onnx, called through its C API
+(`speech_ear.dart`). The words it hears are only laid beside the article's own
+(`recording_match.dart`): a sentence begins at the pause before it. On the two recordings it was
+made with, about nine sentence starts in ten were exact. A move of sherpa-onnx moves the runtime
+under it: hear a recording again then. The recording and what was heard in it stay on the phone,
+outside backups, and none of it is sent anywhere.
+
 ## ADR-028
 **Checks run on GitHub Actions; nothing heavy on the developer's laptop** — Accepted,
 2026-11-25. Amends ADR-016.

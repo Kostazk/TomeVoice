@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
+import 'package:tomevoice_spike/article_recording.dart';
 import 'package:tomevoice_spike/export_audio.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/listen_sheet.dart';
@@ -24,6 +25,7 @@ import 'package:tomevoice_spike/narration.dart';
 import 'package:tomevoice_spike/neural_voices.dart' show wavBytes;
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/reader_screen.dart';
+import 'package:tomevoice_spike/recordings.dart';
 import 'package:tomevoice_spike/scheduler.dart';
 import 'package:tomevoice_spike/speech_service.dart';
 import 'package:tomevoice_spike/voices.dart';
@@ -384,6 +386,54 @@ void main() {
       expect(restarts, 1, reason: 'a book being read goes on in the narration at once');
       expect(find.text('READS WHAT THE NARRATION LEAVES OUT'), findsOneWidget);
       expect(find.text('IN USE'), findsNothing);
+    });
+
+    testWidgets("a site's own recording is offered for its article, and says how far it is", (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      final catalog = VoiceCatalog.instance;
+      catalog.voices = const [
+        VoiceInfo(name: 'en-us-x-sfg-local', locale: 'en-US', quality: 400, networkRequired: false, installed: true),
+      ];
+      catalog.loaded = true;
+      addTearDown(() => catalog.voices = const []);
+      final prefs = ListeningPrefs.memory;
+      final about = ArticleRecording(url: Uri.parse('https://cdn.example/tts/1.mp3'), seconds: 3018);
+      Future<ListenController> pick(SiteRecording r) async {
+        final c = ListenController(
+          prefs: prefs,
+          language: 'en',
+          bookId: 'made',
+          recording: r,
+          onChanged: ({required bool restart}) {},
+        );
+        await tester.pumpWidget(MaterialApp(
+          key: UniqueKey(),
+          home: Builder(
+            builder: (context) => TextButton(onPressed: () => showVoicePicker(context, c), child: const Text('Voices')),
+          ),
+        ));
+        await tester.tap(find.text('Voices'));
+        await tester.pumpAndSettle();
+        return c;
+      }
+
+      prefs.narratedBooks.add('made');
+      final away = await pick(SiteRecording.forTests('made', dir.path, about));
+      expect(find.text(recordingTitle), findsOneWidget);
+      expect(find.textContaining('50 min · fetched when you choose it'), findsOneWidget);
+      expect(away.narrated, isFalse, reason: 'a voice reads until it is here');
+
+      File('${dir.path}/recording/sound')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(List.filled(2000000, 0));
+      final here = await pick(SiteRecording.forTests('made', dir.path, about));
+      expect(find.text('50 min · on the phone, 2 MB · lit as it is read'), findsOneWidget);
+      expect(here.narrated, isTrue);
+      expect(find.text('READS WHEN THE RECORDING CANNOT'), findsOneWidget);
+      here.chooseVoice('en-us-x-sfg-local');
+      expect(here.narrated, isFalse);
     });
 
     testWidgets('offered with no voice of the book\'s language on the phone too', (tester) async {
