@@ -13,7 +13,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -54,12 +53,14 @@ String _said(Object e) => switch (e) {
 
 /// Fetches [url] into [to]. One cut short keeps what came in a file beside
 /// it, and the next goes on from there. [bytes] and [hash]: what it must be,
-/// when that is known.
+/// when that is known. [page]: the one it was found on, whose site is named
+/// as a browser names it: some give their sound to no one else.
 Future<void> fetchInto(
   Uri url,
   File to, {
   int? bytes,
   String? hash,
+  Uri? page,
   required void Function(int got, int? total) onProgress,
   required bool Function() cancelled,
   HttpClient Function() newClient = HttpClient.new,
@@ -91,6 +92,7 @@ Future<void> fetchInto(
       ask.headers
         ..set(HttpHeaders.userAgentHeader, Net.userAgent)
         ..set(HttpHeaders.acceptEncodingHeader, 'identity');
+      if (page != null) ask.headers.set(HttpHeaders.refererHeader, '${page.origin}/');
       if (have > 0) ask.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
       final got = await ask.close().timeout(stall);
       final resumed = got.statusCode == HttpStatus.partialContent && have > 0;
@@ -155,7 +157,8 @@ class EarModel extends ChangeNotifier {
   static final instance = EarModel._();
 
   static const name = 'Whisper tiny';
-  static const size = '42 MB';
+  static const megabytes = 42;
+  static const size = '$megabytes MB';
   static const _from = 'https://huggingface.co/onnx-community/whisper-tiny_timestamped/resolve/'
       '517244293732ee2d58139af5814231b7e6830a0d/';
   static const _files = [
@@ -429,6 +432,7 @@ class SiteRecording extends ChangeNotifier {
         Future<void> get() => fetchInto(
               url,
               sound,
+              page: about.fromPage,
               onProgress: (got, total) => _went('Fetching the recording', total == null ? null : got / total),
               cancelled: () => _cancelled,
             );
@@ -566,6 +570,18 @@ class SiteRecording extends ChangeNotifier {
   /// null when [stale] says nobody waits for it any more. The listening
   /// begins here, where that sentence should be.
   Future<Following?> settled(ReadingLayout layout, int unit, {bool Function()? stale}) async {
+    final known = _problem == null && _isOf(layout) ? _following : null;
+    if (known != null && (known.known[unit] || known.all)) return known;
+    // Someone waits to hear it: a summary being written stands still.
+    final over = VoiceFirst.begin();
+    try {
+      return await _settled(layout, unit, stale);
+    } finally {
+      over();
+    }
+  }
+
+  Future<Following?> _settled(ReadingLayout layout, int unit, bool Function()? stale) async {
     while (_problem == null && (!_isOf(layout) || (_listener == null && !(_following?.all ?? false) && !_knows(unit)))) {
       if (stale?.call() ?? false) return null;
       if (!_here) throw const RecordingProblem('The recording is not on the phone.');

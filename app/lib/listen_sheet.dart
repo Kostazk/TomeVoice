@@ -1779,7 +1779,7 @@ String recordingLine(SiteRecording r) {
       if (minutes != null) minutes,
       EarModel.instance.here
           ? 'fetched when you choose it, and kept with the article'
-          : 'fetched when you choose it, with ${EarModel.size} the first time for what lines up the text',
+          : 'fetched when you choose it. This first time, ${EarModel.size} more for what finds its place in the text',
     ].join(' · ');
   }
   final size = '${math.max(1, (r.bytes / 1e6).round())} MB';
@@ -2194,13 +2194,16 @@ class _VoicePickerState extends State<_VoicePicker> {
     if (await r.wanting) {
       if (!await onWifi()) {
         if (!mounted) return;
-        final minutes = r.about.seconds == null ? null : (r.about.seconds! / 60).ceil();
+        // As recordings go, a megabyte a minute.
+        final sound = r.here ? 0 : r.about.seconds == null ? null : (r.about.seconds! / 60).ceil();
+        final more = EarModel.instance.here ? 0 : EarModel.megabytes;
         if (!await confirm(
           context,
           title: 'Fetch it without Wi-Fi?',
-          body: minutes == null || r.here
-              ? 'It would come over mobile data. A recording is about 1 MB a minute.'
-              : 'It would come over mobile data: about $minutes MB, as recordings go.',
+          body: sound == null
+              ? 'It would come over mobile data, about 1 MB for each minute of it'
+                  '${more == 0 ? '' : ', and ${EarModel.size} for what finds its place in the text'}.'
+              : 'It would come over mobile data: about ${sound + more} MB.',
           action: 'Fetch it',
         )) {
           return;
