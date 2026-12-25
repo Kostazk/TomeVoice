@@ -21,10 +21,17 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   finished articles are grouped below those still to read.
 
 - **To read and Started in groups.** To read is laid out as Short (threads, news and posts of under
-  ten minutes), Essays, Papers and Books, a few of each with the rest a tap away, and Started as
-  what you are reading now and what you left off more than two weeks ago. Papers are known by their
+  ten minutes), Essays, Papers, Videos and Books, a few of each with the rest a tap away, and
+  Started as what you are reading now and what you left off more than two weeks ago. Papers are known by their
   site, or by an abstract, references and the way they cite. "Change its group…" in an item's menu
   moves it; moved to Papers, or out of them, it takes along the rest from its site.
+
+- **Videos.** A link to a video on YouTube, or to a page that is there to show one (TED, Vimeo), is
+  saved as one: its title, who made it, its picture and how long it is, in a group of its own.
+  Watch opens it where it plays. If it has captions, "Get its words" opens YouTube's page inside the
+  app and takes the transcript shown there, in paragraphs with the video's chapters as headings; it
+  is then read by your voice like any article. The sound itself stays on YouTube, whose rules let no
+  other app take it.
 
 - **A long article seen whole.** From a quarter of an hour's reading up, an article (or a paper in a
   PDF) has an overview at its edge while you scroll by hand: its paragraphs as fine lines, headings

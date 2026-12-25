@@ -50,6 +50,7 @@ import 'scene.dart' show Scene, SceneFillPainter, SketchDiscPainter, SketchFillP
 import 'motion.dart' show ChangeGlow, OriginReveal, TapOrigin;
 import 'theme.dart';
 import 'ui.dart';
+import 'video.dart' show videoLength;
 import 'voices.dart';
 
 const _svc = SpeechService();
@@ -478,6 +479,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     }
     // A comic is read aloud in its reader, its pages following the voice.
     if (e.source == SourceKind.comic) return openBook(context, _store, e, autoplay: true);
+    if (e.onlyWatched) return watchVideo(context, _store, e);
     try {
       await BackgroundReading.startFrom(_store, e, opens: true);
     } on Object catch (err) {
@@ -1433,12 +1435,20 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   if (e.language != null) languageName(e.language!),
                 ].join('  ·  '),
               ),
-              SheetAction(
-                icon: Icons.play_arrow_rounded,
-                label: e.isAudiobook ? 'Play' : 'Read aloud',
-                detail: e.progress > 0 ? 'From where you left off' : 'From the beginning',
-                onTap: () => Navigator.pop(ctx, 'play'),
-              ),
+              if (e.video case final video?)
+                SheetAction(
+                  icon: Icons.smart_display_outlined,
+                  label: 'Watch',
+                  detail: [if (video.seconds > 0) videoLength(video.seconds), 'on ${e.site ?? video.url.host}'].join(' '),
+                  onTap: () => Navigator.pop(ctx, 'watch'),
+                ),
+              if (!e.onlyWatched)
+                SheetAction(
+                  icon: Icons.play_arrow_rounded,
+                  label: e.isAudiobook ? 'Play' : 'Read aloud',
+                  detail: e.progress > 0 ? 'From where you left off' : 'From the beginning',
+                  onTap: () => Navigator.pop(ctx, 'play'),
+                ),
               SheetAction(
                 icon: Icons.info_outline_rounded,
                 label: 'Details and chapters',
@@ -1511,6 +1521,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     switch (action) {
       case 'play':
         await _resume(e, autoplay: true);
+      case 'watch':
+        await watchVideo(context, _store, e);
       case 'details':
         await _showBook(e);
       case 'cover':

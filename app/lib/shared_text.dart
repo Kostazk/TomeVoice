@@ -21,6 +21,7 @@ import 'recordings.dart' show EarModel;
 import 'safe_file.dart';
 import 'sources/net.dart';
 import 'speech_service.dart' show PickedFile;
+import 'video.dart';
 import 'x_thread.dart';
 
 // Reading anything: a link or words shared to TomeVoice (Chrome's Share,
@@ -450,6 +451,9 @@ Future<SharedOutcome> _readLink(
   // The page the article was read from: it may have a recording of it.
   FetchedPage? source;
 
+  // The video the page is there to show, when it is.
+  VideoPage? video;
+
   // The page a post is there to point to, and the post.
   Uri? pointed;
   FoundVia? byPost;
@@ -465,8 +469,21 @@ Future<SharedOutcome> _readLink(
     address = cleanUrl(page.url);
     final again = await held(address);
     if (again != null) return here(again);
-    article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
+    ArticleProblem? none;
+    try {
+      article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
+    } on ArticleProblem catch (e) {
+      if (e.browse) rethrow;
+      none = e;
+    }
     source = page;
+    // A page with hardly any words may be there to show a video.
+    if ((article?.words ?? 0) < _fewWords) video = await _shownOn(page.html, address, subject);
+    if (video case final shown?) {
+      article = videoArticle(shown);
+    } else if (none != null) {
+      throw none;
+    }
     return null;
   }
 
@@ -509,6 +526,15 @@ Future<SharedOutcome> _readLink(
         article = made.saying(through);
         address = made.url;
       }
+    } else if (youtubeVideoOf(link) case final id?) {
+      final had = await held(youtubeAddress(id));
+      if (had != null) return here(had);
+      video = await _youtubeAt(id, legacy, store);
+      article = videoArticle(video!);
+      if (renew?.video?.words ?? false) {
+        article = article!.saying('The words you have of it now go, unless you get them again here.');
+      }
+      address = article!.url;
     } else if (await open(link, subject) case final other?) {
       return other;
     }
@@ -521,7 +547,7 @@ Future<SharedOutcome> _readLink(
   }
   // Of a post, what Instapaper has is X's own page, which says only that it
   // cannot be shown: never in place of the thread.
-  final kept = xPostOf(link) == null ? await copy?.call() : null;
+  final kept = xPostOf(link) == null && video == null ? await copy?.call() : null;
   if (kept != null) {
     try {
       final theirs = await _extract(kept, address, subject, downloadImages, false, false);
@@ -542,8 +568,22 @@ Future<SharedOutcome> _readLink(
     if (action == ArticleAction.save && article != null) break;
     if (action != ArticleAction.browser || browser == null) return const SharedCancelled();
     try {
-      final rendered = await browser(pointed ?? article?.url ?? address);
-      if (rendered == null) return const SharedCancelled();
+      final rendered = await browser(article?.video?.wordsAt ?? pointed ?? article?.url ?? address);
+      if (rendered == null) {
+        // Its words were not got: the video can still be kept as it is.
+        if (article?.video != null) continue;
+        return const SharedCancelled();
+      }
+      if (youtubeVideoOf(rendered.url) case final id?) {
+        final said = await _transcriptOn(rendered.html);
+        if (said.isEmpty) throw const ArticleProblem('YouTube showed no transcript of this video. It can still be kept, to watch.');
+        final shown = video != null && video!.url == youtubeAddress(id) ? video! : await _youtubeAt(id, legacy, store);
+        video = shown;
+        article = videoArticle(shown, said: said);
+        address = article!.url;
+        problem = null;
+        continue;
+      }
       address = cleanUrl(rendered.url);
       article = await _extract(rendered.html, address, subject, downloadImages, true, true);
       source = rendered;
@@ -561,7 +601,7 @@ Future<SharedOutcome> _readLink(
   final title = bookTitle(accepted.title);
   final fetch = downloadImages && (mayDownloadImages == null || await mayDownloadImages());
   // Words that are only in a picture, in a thread most often: read out of it.
-  final reader = accepted.whole ? words : null;
+  final reader = accepted.whole && accepted.video == null ? words : null;
   var unread = false;
   final file = await articleFile(
     accepted,
@@ -590,6 +630,7 @@ Future<SharedOutcome> _readLink(
     // The posts of a journal's blog, and the notices of a paper that is not
     // on its page, say they are one too.
     paper: accepted.scholarly && accepted.words >= shortWords ? true : null,
+    video: accepted.video,
     details: BookMetadata(
       title: title,
       authors: [if (accepted.byline != null) accepted.byline!],
@@ -609,7 +650,7 @@ Future<SharedOutcome> _readLink(
   if (source case final page? when !accepted.whole) unawaited(_findRecording(store, entry.id, page, accepted));
   return SharedBook(
     entry,
-    note: !accepted.whole || accepted.images.isEmpty
+    note: !accepted.whole || accepted.video != null || accepted.images.isEmpty
         ? null
         : downloadImages && !fetch
             ? 'Its pictures, and any words in them, were left out: they wait for Wi-Fi. '
@@ -619,6 +660,57 @@ Future<SharedOutcome> _readLink(
                 : null,
   );
 }
+
+/// Fewer words than this on a page that calls itself a video's are what is
+/// said of the video.
+const _fewWords = 300;
+
+/// The video that the page [html] is there to show, if it is.
+Future<VideoPage?> _shownOn(String html, Uri url, String? subject) async {
+  final shown = await Isolate.run(() => videoPage(html, url: url, fallbackTitle: subject));
+  final card = shown?.card;
+  return card == null ? shown : shown!.carded(await _cardAt(card));
+}
+
+/// Video [id] of YouTube: from its page, or, when that says nothing of it (it
+/// asks for consent first), from what YouTube says of it to pages that show it.
+Future<VideoPage> _youtubeAt(String id, CharsetDecoder legacy, LibraryStore store) async {
+  Object? trouble;
+  try {
+    final got = await fetchLink(youtubeSource(id), incoming: Directory('${store.root.path}/incoming'), legacy: legacy);
+    if (got case FetchedPage(:final html)) {
+      final shown = await Isolate.run(() => readYoutube(html, id));
+      if (shown != null) return shown;
+    }
+  } on ArticleProblem catch (e) {
+    if (!e.browse) rethrow;
+    trouble = e;
+  }
+  final card = await _cardAt(youtubeCardSource(id));
+  final shown = VideoPage(url: youtubeAddress(id), title: '', site: 'YouTube').carded(card);
+  if (shown.title.isNotEmpty) return shown;
+  if (trouble != null) throw trouble;
+  throw const ArticleProblem('YouTube did not say what that video is just now. Try again in a while.');
+}
+
+/// What a site says at [url] of a video it shows, for pages that show it too.
+Future<Object?> _cardAt(Uri url) async {
+  try {
+    final got = await Net.instance.request('$url',
+        headers: {'Accept': 'application/json'}, timeout: const Duration(seconds: 15), maxBytes: 1 << 18);
+    return got.ok ? jsonDecode(got.text('utf-8')) : null;
+  } on Object {
+    return null;
+  }
+}
+
+/// Where YouTube is asked (tests stand in for both).
+@visibleForTesting
+Uri Function(String id) youtubeSource = youtubeAddress;
+@visibleForTesting
+Uri Function(String id) youtubeCardSource = youtubeCard;
+
+Future<List<VideoLine>> _transcriptOn(String html) => Isolate.run(() => transcriptIn(html));
 
 /// Notes the recording the site has made of article [id], read from [page]:
 /// it is fetched when the reader asks for it. A site's player that keeps it

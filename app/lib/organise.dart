@@ -76,7 +76,7 @@ List<LibraryEntry> sortBooks(Iterable<LibraryEntry> books, LibrarySort sort) {
       // By what is left to hear. Of no known length (an audiobook) after.
       out.sort((a, b) {
         if ((a.wordCount > 0) != (b.wordCount > 0)) return a.wordCount > 0 ? -1 : 1;
-        return then(wordsLeft(a).compareTo(wordsLeft(b)), a, b);
+        return then(_long(a).compareTo(_long(b)), a, b);
       });
   }
   return out;
@@ -87,6 +87,9 @@ int _cmpStr(String a, String b) => a.compareTo(b);
 /// The words of [e] still to read, one at least while there is any to read;
 /// all of them once it is finished.
 int wordsLeft(LibraryEntry e) => e.finished || e.wordCount <= 0 ? e.wordCount : math.max(1, (e.wordCount * (1 - e.progress)).round());
+
+/// How long [e] takes, in words: a video that is only watched, by its length.
+int _long(LibraryEntry e) => e.onlyWatched ? e.video!.seconds * 165 ~/ 60 : wordsLeft(e);
 
 String _seriesKey(LibraryEntry e) => foldForSearch(e.seriesName ?? '');
 
@@ -266,7 +269,7 @@ enum ReadState {
   const ReadState(this.label);
   final String label;
 
-  static ReadState of(LibraryEntry e) => e.finished ? finished : (e.progress > 0 ? reading : unread);
+  static ReadState of(LibraryEntry e) => e.finished ? finished : (e.progress > 0 || (e.video?.begun ?? false) ? reading : unread);
 }
 
 /// One page of the library: what is at a stage of reading, or a shelf.

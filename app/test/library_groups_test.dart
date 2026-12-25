@@ -11,7 +11,9 @@ import 'package:tomevoice_spike/academic.dart';
 import 'package:tomevoice_spike/article.dart';
 import 'package:tomevoice_spike/library_groups.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/organise.dart';
 import 'package:tomevoice_spike/prefs.dart';
+import 'package:tomevoice_spike/video.dart';
 
 LibraryEntry _entry({
   String id = 'a',
@@ -21,6 +23,7 @@ LibraryEntry _entry({
   bool? paper,
   SaveKind? kind,
   DateTime? opened,
+  SavedVideo? video,
 }) =>
     LibraryEntry(
       id: id,
@@ -34,6 +37,7 @@ LibraryEntry _entry({
       site: site,
       paper: paper,
       kind: kind,
+      video: video,
     );
 
 /// Text enough to be more than a stub, with nothing academic about it.

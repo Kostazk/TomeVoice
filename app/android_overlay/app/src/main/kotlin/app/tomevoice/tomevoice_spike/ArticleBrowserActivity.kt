@@ -20,6 +20,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 
@@ -32,6 +33,11 @@ class ArticleBrowserActivity : Activity() {
         private var profileReady = false
         private const val MAX_RESULT = 2 * 1024 * 1024
         private const val MAX_RECOVERIES = 2
+
+        // How often, and how many times, YouTube's transcript is looked for
+        // once it has been asked to show it.
+        private const val TRANSCRIPT_WAIT = 700L
+        private const val TRANSCRIPT_LOOKS = 14
     }
 
     private lateinit var root: LinearLayout
@@ -99,6 +105,7 @@ class ArticleBrowserActivity : Activity() {
         holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
         extract = button("Extract article") { extractPage() }
+        nameButton(current)
         root.addView(extract, LinearLayout.LayoutParams(-1, -2))
         root.setOnApplyWindowInsetsListener { v, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -124,6 +131,16 @@ class ArticleBrowserActivity : Activity() {
     private fun isPage(url: String): Boolean {
         val uri = Uri.parse(url)
         return (uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrEmpty()
+    }
+
+    // Whether [url] is a video of YouTube, whose transcript is what is taken.
+    private fun isVideo(url: String): Boolean {
+        val host = Uri.parse(url).host.orEmpty().lowercase()
+        return host == "youtube.com" || host.endsWith(".youtube.com")
+    }
+
+    private fun nameButton(url: String) {
+        extract.text = if (isVideo(url)) "Get its words" else "Extract article"
     }
 
     private fun navigate(raw: String) {
@@ -175,7 +192,12 @@ class ArticleBrowserActivity : Activity() {
                 current = url
                 address.setText(url)
                 extract.isEnabled = true
-                status.text = "Ready to extract. Sign in or dismiss site banners if needed."
+                nameButton(url)
+                status.text = if (isVideo(url)) {
+                    "Once the page shows the video, tap “Get its words” below. Answer YouTube's question about cookies first, if it asks."
+                } else {
+                    "Ready to extract. Sign in or dismiss site banners if needed."
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -206,9 +228,88 @@ class ArticleBrowserActivity : Activity() {
         page.loadUrl(url, mapOf("Accept-Language" to "el,en;q=0.9"))
     }
 
+    // What is said in the video: the page is asked to show its transcript,
+    // as a tap on its own button does, and that is read once it is there.
+    private fun takeTranscript(page: WebView, look: Int) {
+        val script = """
+            (function() {
+              const lines = 'transcript-segment-view-model, ytd-transcript-segment-renderer';
+              const heads = 'timeline-chapter-view-model h3, ytd-transcript-section-header-renderer';
+              if (!document.querySelector(lines)) {
+                const ask = document.querySelector('ytd-video-description-transcript-section-renderer button');
+                if (${look == 0} && ask) ask.click();
+                return JSON.stringify({asked: !!ask});
+              }
+              document.querySelectorAll('video').forEach(v => v.pause());
+              const out = document.implementation.createHTMLDocument(document.title);
+              const body = out.createElement('article');
+              body.setAttribute('data-tv-transcript', '');
+              document.querySelectorAll(lines + ', ' + heads).forEach(e => {
+                const head = e.matches(heads);
+                const said = head ? e : e.querySelector('.segment-text, [role="text"]');
+                const at = e.querySelector('.segment-timestamp, [class*="Timestamp"]:not([class*="A11y"])');
+                if (!said || !said.textContent.trim()) return;
+                const p = out.createElement(head ? 'h2' : 'p');
+                p.setAttribute('data-at', at ? at.textContent.trim() : '');
+                p.textContent = said.textContent.trim();
+                body.appendChild(p);
+              });
+              out.body.appendChild(body);
+              return JSON.stringify({url: location.href, html: out.documentElement.outerHTML});
+            })()
+        """.trimIndent()
+        page.evaluateJavascript(script) { result ->
+            if (web !== page || isFinishing || isDestroyed) return@evaluateJavascript
+            val json = try {
+                JSONTokener(result).nextValue() as? String
+            } catch (_: Exception) {
+                null
+            }
+            val said = try {
+                json?.let { JSONObject(it) }
+            } catch (_: Exception) {
+                null
+            }
+            when {
+                said != null && said.has("html") -> give(json!!)
+                look < TRANSCRIPT_LOOKS -> page.postDelayed({
+                    if (web === page && !isFinishing && !isDestroyed) takeTranscript(page, look + 1)
+                }, TRANSCRIPT_WAIT)
+                else -> {
+                    status.text = if (said?.optBoolean("asked") == true) {
+                        "YouTube has not shown the transcript yet. Try again in a moment."
+                    } else {
+                        "There is no transcript on this page. Wait until the video shows and try again; some videos have none."
+                    }
+                    extract.isEnabled = true
+                }
+            }
+        }
+    }
+
+    // What was read from the page, handed to the app.
+    private fun give(json: String) {
+        try {
+            if (json.toByteArray(Charsets.UTF_8).size > MAX_RESULT) throw IllegalStateException("Article too large")
+            val file = File.createTempFile("article-", ".json", cacheDir)
+            file.writeText(json)
+            CookieManager.getInstance().flush()
+            setResult(RESULT_OK, Intent().putExtra("file", file.absolutePath))
+            finish()
+        } catch (_: Exception) {
+            status.text = "Could not extract this page. Try again after it has loaded."
+            extract.isEnabled = true
+        }
+    }
+
     private fun extractPage() {
         val page = web ?: return
         extract.isEnabled = false
+        if (isVideo(page.url ?: current)) {
+            status.text = "Asking YouTube for the transcript…"
+            takeTranscript(page, 0)
+            return
+        }
         status.text = "Finding the article…"
         val readability = assets.open("readability/Readability.js").bufferedReader().use { it.readText() }
         // Run against a clone. Keep the actual page intact so the reader can
@@ -272,18 +373,17 @@ class ArticleBrowserActivity : Activity() {
         """.trimIndent()
         page.evaluateJavascript(script) { result ->
             if (web !== page || isFinishing || isDestroyed) return@evaluateJavascript
-            try {
-                val json = JSONTokener(result).nextValue() as? String
-                    ?: throw IllegalStateException("No article received")
-                if (json.toByteArray(Charsets.UTF_8).size > MAX_RESULT) throw IllegalStateException("Article too large")
-                val file = File.createTempFile("article-", ".json", cacheDir)
-                file.writeText(json)
-                CookieManager.getInstance().flush()
-                setResult(RESULT_OK, Intent().putExtra("file", file.absolutePath))
-                finish()
+            val json = try {
+                JSONTokener(result).nextValue() as? String
             } catch (_: Exception) {
+                null
+            }
+            // Nothing received is too little to hand on: said, to try again.
+            if (json == null) {
                 status.text = "Could not extract this page. Try again after it has loaded."
                 extract.isEnabled = true
+            } else {
+                give(json)
             }
         }
     }

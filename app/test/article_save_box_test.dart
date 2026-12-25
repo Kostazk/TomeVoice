@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/article.dart';
 import 'package:tomevoice_spike/article_browser.dart';
+import 'package:tomevoice_spike/video.dart';
+
+import 'video_pages.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +41,20 @@ void main() {
     for (final gone in ['HTTP', 'WebView', 'Language', 'en-us', 'words', 'xtractor']) {
       expect(find.textContaining(gone), findsNothing, reason: gone);
     }
+    expect(find.text('Open the page'), findsOneWidget);
+  });
+
+  testWidgets('says how long a video is, and offers its words', (tester) async {
+    final video = readYoutube(
+        youtubePage(about: 'A walk.', captions: [
+          {'languageCode': 'en'},
+        ]),
+        'abcdefghijk')!;
+    await show(tester, videoArticle(video));
+    expect(find.textContaining('A video of 30 min on YouTube.'), findsOneWidget);
+    expect(find.textContaining('to listen to'), findsNothing);
+    expect(find.text('Get its words'), findsOneWidget);
+    await show(tester, videoArticle(readYoutube(youtubePage(), 'abcdefghijk')!));
     expect(find.text('Open the page'), findsOneWidget);
   });
 

@@ -23,6 +23,14 @@ Future<void> openOriginal(BuildContext context, String address) async {
   showSnack(context, 'Nothing on this phone could open the page.');
 }
 
+/// Video [e] where it plays, on YouTube most often; it counts as started.
+Future<void> watchVideo(BuildContext context, LibraryStore store, LibraryEntry e) async {
+  final video = e.video;
+  if (video == null) return;
+  if (!e.finished) await store.setWatched({e.id});
+  if (context.mounted) await openOriginal(context, '${video.url}');
+}
+
 /// The "New category" choice in the category picker.
 const _newCategory = '+new';
 
@@ -231,6 +239,7 @@ Future<bool> changeGroup(BuildContext context, LibraryStore store, LibraryEntry 
                   SaveKind.short => 'Threads, news and posts of under ten minutes',
                   SaveKind.essay => 'Magazines, zines, newsletters',
                   SaveKind.paper => 'Journal articles, chapters, theses',
+                  SaveKind.video => 'From YouTube and the like',
                   SaveKind.book => 'Whole books',
                 },
                 onTap: () => Navigator.pop(ctx, k),

@@ -15,6 +15,7 @@ import 'scene.dart';
 import 'stats.dart' show dayStartsAtHour;
 import 'theme.dart';
 import 'ui.dart';
+import 'video.dart' show videoLength;
 import 'voices.dart';
 
 /// A book's cover: the real one when the file has it, otherwise a cover made
@@ -554,6 +555,11 @@ String tileTime(int words, {double speed = 1}) {
   return m == 0 ? '${minutes ~/ 60}h' : '${minutes ~/ 60}h ${m}m';
 }
 
+/// How long is left of [e], for the corner of its tile: of its words at
+/// [speed], or of a video that is only watched the whole.
+String timeLeft(LibraryEntry e, {double speed = 1}) =>
+    e.onlyWatched ? videoLength(e.video!.seconds) : tileTime(wordsLeft(e), speed: speed);
+
 /// The speed [entry] is listened at: its own, or the one for its language.
 double speedOf(LibraryEntry entry) =>
     (ListeningPrefs.loaded ?? ListeningPrefs.memory).speedFor(entry.id, language: entry.language ?? 'en');
@@ -612,7 +618,13 @@ String progressLine(LibraryEntry e) {
 /// How long an article takes, or what is left of it, as its tile and its page
 /// say: "8 min · added today", "35% · 5 min left".
 String articleLine(LibraryEntry e, {double speed = 1}) {
-  if (e.finished || e.wordCount <= 0) return progressLine(e);
+  if (e.finished) return progressLine(e);
+  if (e.onlyWatched) {
+    final long = videoLength(e.video!.seconds);
+    final when = e.video!.begun ? 'watched ${relativeDay(e.lastTouched, startHour: dayStartsAtHour)}' : 'added ${relativeDay(e.addedAt)}';
+    return long.isEmpty ? 'Video · $when' : '$long video · $when';
+  }
+  if (e.wordCount <= 0) return progressLine(e);
   final time = tileTime(wordsLeft(e), speed: speed);
   return e.progress <= 0 ? '$time · added ${relativeDay(e.addedAt)}' : '${percentLabel(e.progress)} · $time left';
 }
@@ -925,11 +937,11 @@ class BookTile extends StatelessWidget {
                   Positioned(left: inset, top: inset, child: _StatusBadge(entry: e)),
                   // What is left of an article, which is picked by how long
                   // it takes as much as by its name.
-                  if (articleView && !e.finished && e.wordCount > 0)
+                  if (articleView && !e.finished && (e.wordCount > 0 || e.video != null))
                     Positioned(
                       right: inset,
                       top: inset,
-                      child: _TileLabel(tileTime(wordsLeft(e), speed: speedOf(e))),
+                      child: _TileLabel(timeLeft(e, speed: speedOf(e)), video: e.video != null),
                     )
                   else if (e.anthology)
                     Positioned(right: inset, top: inset, child: const _AnthologyMark()),
@@ -975,10 +987,13 @@ class _StatusBadge extends StatelessWidget {
 
 /// A few letters in a pill, at the top of a tile.
 class _TileLabel extends StatelessWidget {
-  const _TileLabel(this.label, {this.loud = false});
+  const _TileLabel(this.label, {this.loud = false, this.video = false});
 
   final String label;
   final bool loud;
+
+  /// Marked as a video.
+  final bool video;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -987,7 +1002,16 @@ class _TileLabel extends StatelessWidget {
           color: loud ? Skin.accentFillOf(context) : Colors.black.withValues(alpha: 0.68),
           borderRadius: BorderRadius.circular(Radii.pill),
         ),
-        child: Text(label, style: Skin.meta(context, size: 10, color: loud ? Skin.onAccentOf(context) : Colors.white)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (video) ...[
+              const Icon(Icons.play_arrow_rounded, size: 13, color: Colors.white, semanticLabel: 'Video'),
+              if (label.isNotEmpty) const SizedBox(width: 1),
+            ],
+            Text(label, style: Skin.meta(context, size: 10, color: loud ? Skin.onAccentOf(context) : Colors.white)),
+          ],
+        ),
       );
 }
 
