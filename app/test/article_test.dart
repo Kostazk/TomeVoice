@@ -517,6 +517,36 @@ void main() {
         reason: 'pictures not asked for');
   });
 
+  test("the writer's face, the site's signs and the line with the date are no part of it", () {
+    final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
+    Article read(String over, {String under = ''}) => extractArticle(
+        '<html><head><title>Garden</title><meta property="og:image" content="/garden.jpg"></head><body><article>$over'
+        '<p>$body</p><p>$body</p>$under</article></body></html>',
+        url: Uri.parse('https://example.org/story'), includeImages: true);
+    const byline = '<a href="https://example.org/author/ada-field/" class="author"><img src="/ada.jpg?w=96" width="70" height="70"></a>'
+        '<div class="who"><h5><a rel="author" href="/author/ada-field/">Ada Field</a></h5><h6>4 Dec 2025 - 12:03am 7 mins</h6></div>';
+    final a = read(byline,
+        under: '<div><a href="http://twitter.com/adafield"><img src="/wp-content/themes/T/x.png"><span>adafield</span></a></div>');
+    expect(a.images.values.map((u) => u.path), ['/garden.jpg']);
+    expect(a.text, isNot(contains('7 mins')));
+    expect(a.text, isNot(contains('adafield')));
+    for (final face in [
+      '<img class="avatar photo" src="/ada.jpg">',
+      '<div class="author-headshot"><img src="/ada.jpg" width="200"></div>',
+      '<img src="https://secure.gravatar.com/avatar/0?s=96">',
+      '<img src="/wp-content/uploads/2020/10/line-1024x39.png">',
+    ]) {
+      expect(read(face).images.values.map((u) => u.path), ['/garden.jpg'], reason: face);
+    }
+    // One large enough to be what the article is about stays, a portrait or not.
+    final portrait = read('<img class="headshot" src="/ada-large.jpg" width="900">');
+    expect(portrait.images.values.map((u) => u.path), ['/ada-large.jpg']);
+    expect(portrait.spare.map((u) => u.path), ['/garden.jpg'], reason: 'it stands by');
+    // Named in a sentence, an account is one of its words.
+    expect(read('', under: '<p>Write to <a href="https://twitter.com/adafield">adafield</a> about it.</p>').text,
+        contains('Write to adafield about it.'));
+  });
+
   test('a picture that opens larger when tapped is kept with its caption', () {
     final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
     String page(String more) => '<html><head><title>Garden</title></head><body><article><p>$body</p>$more<p>$body</p></article></body></html>';

@@ -5,7 +5,7 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'audiobook_player.dart' show AudiobookSession;
 import 'cast.dart';
-import 'finish_sound.dart';
+import 'chimes.dart';
 import 'library_store.dart';
 import 'listen_sheet.dart';
 import 'marks.dart';
@@ -90,6 +90,7 @@ PlaybackScheduler readingScheduler({
     // alone): said so, not handed to a voice that crashes on it.
     noVoice: () =>
         prefs().narratedBooks.contains(bookId) ? null : VoiceCatalog.instance.noVoiceFor(language, listen().voiceName),
+    opening: () => prefs().startSound ? (pcm: startSound, rate: chimeRate, lead: startSoundLead) : null,
     // Its characters' lines in their own voices, when the book's page gave
     // them any (cast.dart); nothing is read for a book whose characters
     // have none.
@@ -516,7 +517,7 @@ class BackgroundReading {
   /// Read [e] aloud from where it was left, without opening it: the
   /// library's player. A web novel's chapter there is fetched first if it
   /// is not on the phone.
-  static Future<void> startFrom(LibraryStore store, LibraryEntry e) async {
+  static Future<void> startFrom(LibraryStore store, LibraryEntry e, {bool opens = false}) async {
     // An audiobook plays in its own player.
     if (e.isAudiobook) return AudiobookSession.startFrom(store, e);
     // A scan not read with OCR has no words to say (see askForOcr), nor a
@@ -550,7 +551,7 @@ class BackgroundReading {
       language: language,
       web: web,
     );
-    await player.play(layout.unitForCursor(cursor, saved: true));
+    await player.play(layout.unitForCursor(cursor, saved: true), opens: opens);
   }
 
   /// The player is about to read something else: whatever plays in the
@@ -618,7 +619,7 @@ class BackgroundReading {
     // The book's own voice, which only the loaded catalogue knows (the
     // shelf loads it; with no screen, nothing has).
     await VoiceCatalog.instance.ensureLoaded();
-    await startFrom(store, entry);
+    await startFrom(store, entry, opens: true);
     return current.value?.bookId == id;
   }
 
@@ -703,7 +704,7 @@ class BackgroundReading {
     } else if (player.state.value == PlayState.paused) {
       await player.resume(rewind: rewind);
     } else if (player.state.value == PlayState.idle) {
-      await player.play(player.unit.value);
+      await player.play(player.unit.value, opens: true);
     }
     _updateCard();
   }
@@ -820,7 +821,7 @@ class BackgroundReading {
     if (carried == false) {
       // Read to its end with no page open: heard, if nothing else says so.
       if (!web && _prefs.finishSound && _sleep == SleepChoice.off) {
-        unawaited(const SpeechService().chime(finishSound, finishSoundRate, heard: true));
+        unawaited(const SpeechService().chime(finishSound, chimeRate, heard: true));
       }
       await stop();
     }

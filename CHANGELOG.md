@@ -32,6 +32,18 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   Hold it to move along the article. Scroll far in one go and its headings' names slide out beside
   it, each a tap away, and go again by themselves.
 
+- **A sound at the start.** A few quiet notes as you press Play, over the moment a voice takes to
+  get ready; they fade as it begins. It can be turned off in Settings, under Listening.
+
+- **An article's own picture, not its writer's.** On some sites (UnHerd was one) the small portrait
+  beside the byline was taken for the article's picture. It is passed over now, as are a site's
+  signs, dividers and placeholders, and articles already saved are put right by themselves. The line
+  with the date and the minutes, which stood in Contents as a chapter, goes too, from those as well.
+
+- **Written chapters for long articles only.** One with no headings of its own is given chapters
+  from a quarter of an hour's reading up, and not from seven minutes; shorter ones that were given
+  some are whole again, with your place and bookmarks where they were.
+
 - **A sound at the end.** Three quiet notes when something has been read to its end, or marked as
   finished on its page. Not while the sleep timer is on; it can be turned off in Settings, under
   Listening.

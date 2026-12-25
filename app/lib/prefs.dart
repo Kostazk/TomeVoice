@@ -91,6 +91,7 @@ class ListeningPrefs {
     this.swipeRight = 'nothing',
     this.fullScreen = false,
     this.keepReading = true,
+    this.startSound = true,
     this.finishSound = true,
     this.notesAloud = false,
     this.keepScreenOn = false,
@@ -524,6 +525,9 @@ class ListeningPrefs {
   /// on, paused from the library's player or the card in the shade.
   bool keepReading;
 
+  /// A few quiet notes as reading aloud begins, over the wait for the voice.
+  bool startSound;
+
   /// A few quiet notes when something has been read to its end.
   bool finishSound;
 
@@ -857,6 +861,7 @@ class ListeningPrefs {
         'swipeRight': swipeRight,
         'fullScreen': fullScreen,
         'keepReading': keepReading,
+        if (!startSound) 'startSound': false,
         if (!finishSound) 'finishSound': false,
         if (notesAloud) 'notesAloud': true,
         'keepScreenOn': keepScreenOn,
@@ -1022,6 +1027,7 @@ class ListeningPrefs {
         swipeRight: json['swipeRight'] is String ? json['swipeRight'] as String : 'nothing',
         fullScreen: json['fullScreen'] == true,
         keepReading: json['keepReading'] != false,
+        startSound: json['startSound'] != false,
         finishSound: json['finishSound'] != false,
         notesAloud: json['notesAloud'] == true,
         keepScreenOn: json['keepScreenOn'] == true,

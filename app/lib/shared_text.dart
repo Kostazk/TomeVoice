@@ -324,11 +324,12 @@ Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri 
   }
 }
 
-/// Articles on the shelves [on] with no picture: the site each is from noted
-/// and, with [fetch], its page asked again for one, or for the site's icon
-/// when it has none to give. They were saved away from Wi-Fi, pasted, or
-/// added before pictures were looked for as hard. A few at a start, and each
-/// page only until it has answered, or failed to three times.
+/// Articles on the shelves [on] with no picture, or only their writer's face:
+/// the site each is from noted and, with [fetch], its page asked again for
+/// one, or for the site's icon when it has none to give. They were saved away
+/// from Wi-Fi, pasted, or added before pictures were looked for as hard. A
+/// few at a start, and each page only until it has answered, or failed to
+/// three times.
 Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool fetch, CharsetDecoder? legacy}) async {
   if (on.isEmpty) return;
   final file = File('${store.root.path}/article-pictures.json');
@@ -340,13 +341,15 @@ Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool fe
   } on Object {
     // None asked yet.
   }
-  final want = await store.noteSites(on, except: {for (final e in asked.entries) if (e.value >= 3) e.key});
+  final faces = store.readOnly ? const <String>{} : await store.mendFaces(on);
+  final want = await store.noteSites(on, also: faces, except: {for (final e in asked.entries) if (e.value >= 3) e.key});
   if (!fetch || store.readOnly) return;
   // Not X: the picture its pages give is its own logo.
   for (final MapEntry(key: id, value: url) in want.entries.where((e) => xPostOf(e.value) == null).take(20)) {
     final entry = await _known(store, id);
     // The reader may have chosen a cover, or none, since.
-    if (entry == null || entry.shownCover != null || entry.coverMode != CoverMode.auto) continue;
+    if (entry == null || entry.coverMode != CoverMode.auto) continue;
+    if (entry.shownCover != null && !faces.contains(id)) continue;
     var answered = false;
     try {
       final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: legacy ?? _platformCharset);

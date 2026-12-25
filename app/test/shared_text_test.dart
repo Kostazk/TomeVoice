@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/article.dart';
+import 'package:tomevoice_spike/article_images.dart';
 import 'package:tomevoice_spike/book_replace.dart';
 import 'package:tomevoice_spike/found_via.dart';
 import 'package:tomevoice_spike/library_store.dart';
@@ -54,6 +55,19 @@ class _Reader implements PictureReader {
   void done() => finished++;
 }
 
+/// The start of a PNG of [width] by [height], which is all that is looked at.
+Uint8List _picture(int width, int height) {
+  List<int> be32(int v) => [v >> 24 & 0xFF, v >> 16 & 0xFF, v >> 8 & 0xFF, v & 0xFF];
+  return Uint8List.fromList([
+    ...const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+    ...be32(13),
+    ...ascii.encode('IHDR'),
+    ...be32(width),
+    ...be32(height),
+    ...const [8, 0, 0, 0, 0, 0, 0, 0, 0],
+  ]);
+}
+
 class _Site {
   late HttpServer server;
   final hits = <String, int>{};
@@ -72,7 +86,7 @@ class _Site {
       hits[path] = (hits[path] ?? 0) + 1;
       final res = req.response;
       if (answers[path] case final said?) {
-        res.headers.contentType = ContentType.json;
+        res.headers.contentType = said.startsWith('<') ? ContentType.html : ContentType.json;
         res.write(said);
         await res.close();
         return;
@@ -84,6 +98,12 @@ class _Site {
         case '/garden.png':
           res.headers.contentType = ContentType('image', 'png');
           res.add(File('test/fixtures/articles/garden.png').readAsBytesSync());
+        case '/face.png':
+          res.headers.contentType = ContentType('image', 'png');
+          res.add(_picture(96, 96));
+        case '/harbour.png':
+          res.headers.contentType = ContentType('image', 'png');
+          res.add(_picture(800, 500));
         case '/news' || '/news/':
           res.headers.contentType = ContentType.html;
           res.write(newsPage);
@@ -191,6 +211,73 @@ void main() {
     expect(store.foundVia(entry.id)!.name, 'Maria');
     await expectLater(readAgain(store, entry, Uri.parse('${site.base}/missing')), throwsA(isA<ArticleProblem>()));
     expect(await store.list(all: true), hasLength(1));
+  });
+
+  group("the writer's face", () {
+    const words = 'The harbour opens before dawn, and the boats go out one after another in the dark.';
+    String page() => '<html><head><title>Harbour</title><meta property="og:site_name" content="The Pier">'
+        '<meta property="og:image" content="${site.base}/harbour.png"></head><body><article><h1>Harbour</h1>'
+        '<img src="/face.png" alt="Ada Field"><h6>4 Dec 2025 - 12:03am 7 mins</h6>${'<p>$words $words $words</p>' * 6}'
+        '</article></body></html>';
+
+    setUp(() {
+      final old = Net.allowPrivateAddresses;
+      Net.allowPrivateAddresses = true;
+      addTearDown(() => Net.allowPrivateAddresses = old);
+      site.answers['/harbour'] = page();
+    });
+
+    ({int width, int height})? shown(LibraryEntry e) => imageSize(File(e.shownCover!).readAsBytesSync());
+
+    test('over an article is not its picture, though nothing on the page says so', () async {
+      final got = await readShared(store, '${site.base}/harbour', downloadImages: true) as SharedBook;
+      expect(site.hits['/face.png'], 1);
+      expect(shown(got.entry)?.width, 800);
+      final l = await store.loadLayout(got.entry.id);
+      expect([for (final i in l.items) if (i.isImage) i.block!.imageWidth], [800]);
+      expect(l.units.any((u) => u.text.contains('7 mins')), isFalse);
+    });
+
+    test('goes from one saved before, and the page is asked for its own picture', () async {
+      final url = Uri.parse('${site.base}/harbour');
+      // As it was kept: the face and the date over the text.
+      final file = await packPage(
+        html: '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Harbour</title></head><body><h1>Harbour</h1>'
+            '<figure><img src="images/article-9" alt="Ada Field"/></figure><h6>4 Dec 2025 - 12:03am 7 mins</h6>'
+            '${[for (var i = 0; i < 6; i++) '<p>Sentence $i of it begins here. $words</p>'].join()}</body></html>',
+        images: {'images/article-9': Uri.parse('${site.base}/face.png')},
+        title: 'Harbour',
+        identifier: '$url',
+        download: true,
+      );
+      final entry = await store.importMade(
+        id: articleIdOf(url),
+        name: 'Harbour.${file.extension}',
+        bytes: file.bytes,
+        details: BookMetadata(title: 'Harbour', publisher: 'The Pier', identifier: '$url', description: 'From The Pier'),
+      );
+      expect(shown(entry)?.width, 96);
+      final read = Book.fromJson(Map<String, Object?>.from(
+          (jsonDecode(File('${store.bookDir(entry.id)}/parsed.json').readAsStringSync()) as Map)['book'] as Map));
+      final before = ReadingLayout.build(read, displayOnly: true);
+      final at = before.units.indexWhere((u) => u.text.startsWith('Sentence 4'));
+      final u = before.units[at];
+      await store.saveCursor(entry.id, cursorOf(u), .6);
+
+      await dressArticles(store, {(await shelfOf(entry)).id}, fetch: true);
+      final now = (await store.list()).single;
+      expect(shown(now)?.width, 800);
+      final l = await store.loadLayout(entry.id);
+      expect(l.items.where((i) => i.isImage), isEmpty);
+      expect(l.units.any((u) => u.text.contains('7 mins')), isFalse);
+      expect(l.units[l.unitForCursor(await store.cursorFor(entry.id), saved: true)].text, startsWith('Sentence 4'));
+
+      // Once: its reader's own choice of cover is left alone after that.
+      site.hits.clear();
+      await store.setCover(entry.id, CoverMode.plain);
+      await dressArticles(store, {(await shelfOf(entry)).id}, fetch: true);
+      expect(site.hits, isEmpty);
+    });
   });
 
   group('a post on X', () {

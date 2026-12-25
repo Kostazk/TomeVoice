@@ -159,7 +159,13 @@ void main() {
     }
   });
 
-  PlaybackScheduler scheduler({String? voice, bool quickStart = true}) => PlaybackScheduler(
+  PlaybackScheduler scheduler({
+    String? voice,
+    bool quickStart = true,
+    ({Uint8List pcm, int rate, Duration lead})? Function()? opening,
+  }) =>
+      PlaybackScheduler(
+        opening: opening,
         service: const SpeechService(),
         units: layout.units,
         settingsFor: (t) => const PipelineSettings().copyWith(text: t),
@@ -309,6 +315,74 @@ void main() {
       await _until(() => worker.said.skip(before).contains(text[long + 1]));
       expect(worker.said.skip(before), contains(text[long + 1]), reason: 'the sentence played is made, not the one held');
       expect(player.madeAheadAt(long), isFalse, reason: 'a start takes it or lets it go');
+      await player.stop();
+    });
+  });
+
+  group('the sound as reading begins', () {
+    const lead = Duration(milliseconds: 300);
+    ({Uint8List pcm, int rate, Duration lead})? sound() => (pcm: Uint8List(8), rate: 44100, lead: lead);
+
+    test('comes with Play, before the voice, and fades as the voice does come', () async {
+      final player = scheduler(opening: sound);
+      addTearDown(player.dispose);
+      hold = Completer<void>();
+      final making = hold!;
+      unawaited(player.play(3, opens: true));
+      await _until(() => count('chime') > 0);
+      expect((count('chime'), count('playerEnqueue'), count('hush')), (1, 0, 0), reason: 'heard while the voice is made');
+      making.complete();
+      await _until(() => count('hush') > 0);
+      expect((count('playerEnqueue') > 0, count('hush')), (true, 1));
+      await player.stop();
+      expect(count('hush'), 1, reason: 'once');
+
+      // A move, or a start nobody pressed Play for, has none.
+      unawaited(player.play(5));
+      await _until(() => count('playerEnqueue') > 1);
+      expect(count('chime'), 1);
+      await player.stop();
+    });
+
+    test('stops with a pause before the voice came', () async {
+      final player = scheduler(opening: sound);
+      addTearDown(player.dispose);
+      hold = Completer<void>();
+      final making = hold!;
+      unawaited(player.play(3, opens: true));
+      await _until(() => count('chime') > 0);
+      await player.pause();
+      expect(count('hush'), 1);
+      making.complete();
+      await player.stop();
+    });
+
+    test('a voice that was ready waits for it at the very start only', () async {
+      final worker = _Worker();
+      NeuralEngine.workerForTests = worker.start;
+      final player = scheduler(voice: 'neural:en_US-kristin-medium', opening: sound);
+      addTearDown(player.dispose);
+      unawaited(player.play(4));
+      await _until(() => count('playerEnqueue') > 0);
+      await player.stop();
+
+      await player.makeAhead(0);
+      expect(player.madeAheadAt(0), isTrue);
+      var queued = count('playerEnqueue');
+      final watch = Stopwatch()..start();
+      unawaited(player.play(0, opens: true));
+      await _until(() => count('playerEnqueue') > queued);
+      expect(watch.elapsed, greaterThanOrEqualTo(lead - const Duration(milliseconds: 20)));
+      expect(count('chime'), 1);
+      await player.stop();
+
+      final further = text.indexOf(_long);
+      await player.makeAhead(further);
+      expect(player.madeAheadAt(further), isTrue);
+      queued = count('playerEnqueue');
+      unawaited(player.play(further, opens: true));
+      await _until(() => count('playerEnqueue') > queued);
+      expect(count('chime'), 1, reason: 'no wait to cover');
       await player.stop();
     });
   });

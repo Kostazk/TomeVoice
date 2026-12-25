@@ -1950,11 +1950,12 @@ class LibraryStore {
     }
     // Books imported before covers were stored get theirs on first open.
     final cover = coverFileOf(bookDir(id), layout.book);
-    if (entry != null && entry.cover != cover && cover != null) {
+    // An article whose cover was its writer's face may have none now.
+    if (entry != null && entry.cover != cover && (cover != null || isArticleBook(layout.book))) {
       await _change(
         (now) => [
           for (final e in now)
-            if (e.id == id) e.copyWith(cover: cover) else e,
+            if (e.id == id) e.copyWith(cover: cover, clearCover: cover == null) else e,
         ],
         quiet: true,
       );
@@ -2312,11 +2313,34 @@ class LibraryStore {
     return updated;
   }
 
+  /// The articles on the shelves [on] that stand under their writer's face,
+  /// as they were saved before it was told from the article's own picture
+  /// ([mendArticle]): each is read afresh, and stands under its first picture
+  /// now, or none.
+  Future<Set<String>> mendFaces(Set<String> on) async {
+    final maybe = [
+      for (final e in (await index()).entries)
+        if (on.contains(e.category) && e.site != null && e.coverMode == CoverMode.auto)
+          if (e.cover case final cover?) (id: e.id, path: cover),
+    ];
+    if (maybe.isEmpty) return const {};
+    final faces = await _runFaces(maybe);
+    for (final id in faces) {
+      try {
+        await loadLayout(id);
+      } on Object {
+        // Its page says what is wrong with it.
+      }
+    }
+    return faces;
+  }
+
   /// The addresses of the pages the articles on the shelves [on] came from,
-  /// for those with no picture, other than [except]; and the name of the
-  /// site each is from noted, for those saved before it was.
-  Future<Map<String, Uri>> noteSites(Set<String> on, {Set<String> except = const {}}) async {
-    bool bare(LibraryEntry e) => e.shownCover == null && e.coverMode == CoverMode.auto && !except.contains(e.id);
+  /// for those with no picture, or among [also], other than [except]; and the
+  /// name of the site each is from noted, for those saved before it was.
+  Future<Map<String, Uri>> noteSites(Set<String> on, {Set<String> except = const {}, Set<String> also = const {}}) async {
+    bool bare(LibraryEntry e) =>
+        (e.shownCover == null || also.contains(e.id)) && e.coverMode == CoverMode.auto && !except.contains(e.id);
     final want = [
       for (final e in (await index()).entries)
         if (on.contains(e.category) && (e.site == null || bare(e)))
@@ -3778,6 +3802,23 @@ Future<LibraryEntry> _made(_MadeJob job) async {
   );
 }
 
+/// Which of these covers are too small to be more than a face or a sign.
+Future<Set<String>> _runFaces(List<({String id, String path})> covers) => Isolate.run(() {
+      final out = <String>{};
+      for (final c in covers) {
+        try {
+          final file = File(c.path);
+          // One so small never takes much: the rest are not read.
+          if (file.lengthSync() > 60 * 1024) continue;
+          final size = imageSize(file.readAsBytesSync());
+          if (isTinyPicture(size?.width, size?.height)) out.add(c.id);
+        } on FileSystemException {
+          // Gone: the shelf draws one.
+        }
+      }
+      return out;
+    });
+
 Future<Map<String, ({String? site, String? url})>> _runSites(List<({String id, String path})> want) => Isolate.run(() {
       final out = <String, ({String? site, String? url})>{};
       for (final w in want) {
@@ -4136,13 +4177,35 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
     book = parted;
     _writeParsed(dir, book, chapters: chapters);
   }
-  // One with no headings, its parts named with its summary.
+  // One with no headings, its parts named with its summary; whole again if
+  // that was before only a longer one was cut.
   final parts = _partsKept(dir);
-  if (parts != null && parts.used) {
-    final named = withArticleParts(book, parts.parts);
+  if (parts != null) {
+    final short = book.wordCount < articlePartsWords;
+    final named = !parts.used
+        ? book
+        : short
+            ? withoutArticleParts(book, parts.parts)
+            : withArticleParts(book, parts.parts);
     if (!identical(named, book)) {
       before ??= book;
       book = named;
+      _writeParsed(dir, book, chapters: chapters);
+    }
+    if (short) {
+      try {
+        File('$dir/$_partsName').deleteSync();
+      } on FileSystemException {
+        // Passed over again next time.
+      }
+    }
+  }
+  // An article from before its writer's face and such were told from it.
+  if (isArticleBook(book)) {
+    final mended = mendArticle(book);
+    if (!identical(mended, book)) {
+      before ??= book;
+      book = mended;
       _writeParsed(dir, book, chapters: chapters);
     }
   }
@@ -4581,6 +4644,7 @@ class LibraryEntry {
     CoverMode? coverMode,
     String? customCover,
     bool clearCustomCover = false,
+    bool clearCover = false,
     String? category,
     int? chapterCount,
     String? language,
@@ -4622,7 +4686,7 @@ class LibraryEntry {
         progress: progress ?? this.progress,
         where: where ?? this.where,
         language: language ?? this.language,
-        cover: cover ?? this.cover,
+        cover: clearCover ? null : (cover ?? this.cover),
         coverMode: coverMode ?? this.coverMode,
         customCover: clearCustomCover ? null : (customCover ?? this.customCover),
         category: category ?? this.category,

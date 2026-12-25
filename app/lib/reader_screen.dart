@@ -40,7 +40,7 @@ import 'highlights.dart';
 import 'hyphenation.dart';
 import 'interview.dart';
 import 'journal.dart' show JournalEntry, JournalStamp, JournalStore, journalQuestionsOf;
-import 'finish_sound.dart';
+import 'chimes.dart';
 import 'finished_sheet.dart';
 import 'journal_page.dart';
 import 'library_store.dart';
@@ -922,7 +922,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// The end, in a few quiet notes; not for someone falling asleep to it.
   void _soundTheEnd({required bool heard}) {
     if (!_prefs.finishSound || (heard && _reader.sleep != SleepChoice.off)) return;
-    unawaited(_svc.chime(finishSound, finishSoundRate, heard: heard));
+    unawaited(_svc.chime(finishSound, chimeRate, heard: heard));
   }
 
   Future<void> _finished() async {

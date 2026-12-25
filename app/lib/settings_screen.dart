@@ -19,7 +19,7 @@ import 'book_folders.dart';
 import 'brand.dart';
 import 'categories_screen.dart';
 import 'dictionary/dictionaries_screen.dart';
-import 'finish_sound.dart';
+import 'chimes.dart';
 import 'folders.dart';
 import 'guide.dart';
 import 'import_screen.dart';
@@ -661,6 +661,18 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         const ScreenOffRow(),
                         const SizedBox(height: Gap.l),
                         SwitchRow(
+                          title: 'A sound at the start',
+                          subtitle: 'A few quiet notes as you press Play, while the voice gets ready. '
+                              'They fade as it begins',
+                          value: _prefs.startSound,
+                          padding: EdgeInsets.zero,
+                          onChanged: (v) {
+                            _change(() => _prefs.startSound = v);
+                            if (v) unawaited(const SpeechService().chime(startSound, chimeRate, heard: true));
+                          },
+                        ),
+                        const SizedBox(height: Gap.l),
+                        SwitchRow(
                           title: 'A sound at the end',
                           subtitle: 'A few quiet notes when you finish an article or a book. '
                               'Not while the sleep timer is on',
@@ -669,7 +681,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           onChanged: (v) {
                             _change(() => _prefs.finishSound = v);
                             // What it is, as it is turned on.
-                            if (v) unawaited(const SpeechService().chime(finishSound, finishSoundRate, heard: true));
+                            if (v) unawaited(const SpeechService().chime(finishSound, chimeRate, heard: true));
                           },
                         ),
                         const SizedBox(height: Gap.l),
