@@ -93,9 +93,8 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   shown under their paragraph with their number and passed over, as are credits for pictures and the
   name and date under a post. Boxes of other stories, appeals for the site and words meant only for
   screen readers are left out, told by how they are made and not by the site they are on. The number
-  of a note is raised, and a web address written out in an
-  article can be tapped. A sentence set large beside the text is no longer read a second time, and
-  emoji are not read out by name.
+  of a note is raised, and a web address written out in an article can be tapped. A sentence set
+  large beside the text is no longer read a second time, and emoji are not read out by name.
 
 - **Pasting a page.** Copy a whole page with Select all and paste it: its article is found, with its
   headline for a title and its headings, links and pictures, and the menus, comments and other
