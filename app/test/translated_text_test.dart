@@ -65,7 +65,7 @@ void main() {
     const some = ArticleTranslation(from: 'es', said: {'La rueda': 'The wheel'});
     expect(some.left(_mill()), isNot(contains('La rueda')));
     expect(some.left(_mill()).length, _english.length + 1);
-    final all = ArticleTranslation(from: 'es', said: {..._english, 'El molino': 'The mill', 'Año Sacos': 'Year Sacks'});
+    const all = ArticleTranslation(from: 'es', said: {..._english, 'El molino': 'The mill', 'Año Sacos': 'Year Sacks'});
     expect(all.left(_mill()), isEmpty);
     expect(all.left(all.over(_mill())), isEmpty);
   });
