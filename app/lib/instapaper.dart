@@ -3,7 +3,8 @@
 // asked what is new since the last time. It is asked in the reader's own
 // name, with an access token they made on its site for their own account
 // (https://www.instapaper.com/developers), kept with the app's passwords.
-// Nothing there is changed.
+// Nothing there is changed, but for what is finished here being archived
+// there, for a reader who has asked for that.
 
 import 'dart:async';
 import 'dart:convert';
@@ -28,25 +29,29 @@ import 'speech_service.dart' show PickedFile;
 /// Something saved there. [url] is null for what has no page of its own (an
 /// email, a note); [tries] and [why] say how reading it here has gone.
 class Kept {
-  const Kept(this.id, {this.url, this.title, this.tags = const [], this.tries = 0, this.why});
+  const Kept(this.id, {this.url, this.title, this.tags = const [], this.time = 0, this.tries = 0, this.why});
 
   final int id;
   final Uri? url;
   final String? title;
   final List<String> tags;
+
+  /// When it was saved there, in seconds since 1970.
+  final int time;
   final int tries;
   final String? why;
 
   /// What it is called here until it is an article.
   String get name => title ?? url?.host ?? 'Untitled';
 
-  Kept failed(String why) => Kept(id, url: url, title: title, tags: tags, tries: tries + 1, why: why);
+  Kept failed(String why) => Kept(id, url: url, title: title, tags: tags, time: time, tries: tries + 1, why: why);
 
   Map<String, Object?> toJson() => {
         'id': id,
         if (url != null) 'url': '$url',
         if (title != null) 'title': title,
         if (tags.isNotEmpty) 'tags': tags,
+        if (time > 0) 'time': time,
         if (tries > 0) 'tries': tries,
         if (why != null) 'why': why,
       };
@@ -54,7 +59,7 @@ class Kept {
   /// From the file here, or, its tags being objects, from Instapaper.
   static Kept? of(Object? raw) {
     if (raw is! Map || raw['id'] is! int) return null;
-    final title = raw['title'], why = raw['why'], tags = raw['tags'], tries = raw['tries'];
+    final title = raw['title'], why = raw['why'], tags = raw['tags'], tries = raw['tries'], time = raw['time'];
     final url = raw['url'] is String ? Uri.tryParse(raw['url'] as String) : null;
     return Kept(
       raw['id'] as int,
@@ -65,6 +70,7 @@ class Kept {
           for (final t in tags)
             if (t is Map ? t['name'] : t case final String name when name.trim().isNotEmpty) name.trim(),
       ],
+      time: time is int ? time : 0,
       tries: tries is int ? tries : 0,
       why: why is String ? why : null,
     );
@@ -73,18 +79,22 @@ class Kept {
 
 /// What Instapaper said instead of an answer, in words for the reader.
 class InstapaperProblem implements Exception {
-  const InstapaperProblem(this.message, {this.refused = false});
+  const InstapaperProblem(this.message, {this.refused = false, this.status = 0});
   final String message;
 
   /// The token is not one it knows, or not any more.
   final bool refused;
 
+  /// The status it answered with; 0 when it was not asked.
+  final int status;
+
   @override
   String toString() => message;
 }
 
-/// What one look there brought.
-typedef Arrivals = ({List<LibraryEntry> added, List<PickedFile> files});
+/// What one look there brought, and what could not be read here for the first
+/// time.
+typedef Arrivals = ({List<LibraryEntry> added, List<PickedFile> files, List<Kept> missed});
 
 class Instapaper extends ChangeNotifier {
   Instapaper._()
@@ -113,8 +123,11 @@ class Instapaper extends ChangeNotifier {
   /// Whose account it is, as Instapaper calls them; null with none.
   String? account;
 
-  /// How many were there when it was connected; 0 once they were asked for.
+  /// How many were there when it was connected, less those asked for since.
   int before = 0;
+
+  /// Whether what is finished here is archived there.
+  bool archives = false;
 
   /// When it last answered.
   DateTime? checked;
@@ -130,7 +143,14 @@ class Instapaper extends ChangeNotifier {
   int _from = 0;
   int _since = 0;
   final _queue = <int, Kept>{};
-  final _done = <int>{};
+
+  /// Those that came, or are not wanted, and when each was saved there: saved
+  /// again since, it is asked for again.
+  final _done = <int, int>{};
+
+  /// Those that are articles here, by the article's id: to be archived there
+  /// once finished.
+  final _here = <int, String>{};
 
   /// Those that could not be read here.
   List<Kept> get missed => [for (final k in _queue.values) if (k.tries > 0) k];
@@ -151,13 +171,28 @@ class Instapaper extends ChangeNotifier {
       final checkedAt = raw['checked'];
       account = raw['account'] as String?;
       before = raw['before'] as int? ?? 0;
+      archives = raw['archives'] == true;
       checked = checkedAt is int ? DateTime.fromMillisecondsSinceEpoch(checkedAt * 1000) : null;
       _from = raw['from'] as int? ?? 0;
       _since = raw['since'] as int? ?? 0;
       for (final e in raw['queue'] as List? ?? const []) {
         if (Kept.of(e) case final k?) _queue[k.id] = k;
       }
-      _done.addAll((raw['done'] as List? ?? const []).whereType<int>());
+      final done = raw['done'], here = raw['here'];
+      // At first only their ids were kept.
+      if (done is List) _done.addAll({for (final id in done.whereType<int>()) id: _since});
+      if (done is Map) {
+        _done.addAll({
+          for (final MapEntry(:key, :value) in done.entries)
+            if ((int.tryParse('$key'), value) case (final int id, final int time)) id: time,
+        });
+      }
+      if (here is Map) {
+        _here.addAll({
+          for (final MapEntry(:key, :value) in here.entries)
+            if ((int.tryParse('$key'), value) case (final int id, final String entry)) id: entry,
+        });
+      }
     } on Object {
       // Not connected yet.
     }
@@ -170,19 +205,23 @@ class Instapaper extends ChangeNotifier {
     final store = _store;
     if (store == null || RestoreGate.shut) return;
     // Enough to know again what a look back a minute may list twice.
-    while (_done.length > 2000) {
-      _done.remove(_done.first);
+    for (final Map<int, Object> old in [_done, _here]) {
+      while (old.length > 2000) {
+        old.remove(old.keys.first);
+      }
     }
     await writeSafely(
       _file(store),
       jsonEncode({
         'account': account,
         'before': before,
+        if (archives) 'archives': true,
         if (checked case final at?) 'checked': at.millisecondsSinceEpoch ~/ 1000,
         'from': _from,
         'since': _since,
         'queue': [for (final k in _queue.values) k.toJson()],
-        'done': [..._done],
+        'done': {for (final e in _done.entries) '${e.key}': e.value},
+        'here': {for (final e in _here.entries) '${e.key}': e.value},
       }),
     );
   }
@@ -213,8 +252,8 @@ class Instapaper extends ChangeNotifier {
     if (t.isEmpty || RegExp(r'\s').hasMatch(t)) {
       throw const InstapaperProblem('That does not look like an access token.');
     }
-    final (me, at) = await _get('me', token: t);
-    final (home, _) = await _get('bookmarks', query: {'section': 'home', 'limit': '1'}, token: t);
+    final (me, at) = await _ask('me', token: t);
+    final (home, _) = await _ask('bookmarks', query: {'section': 'home', 'limit': '1'}, token: t);
     await (await Secrets.of(store.root)).set(_key, t);
     final name = me['username'];
     account = name is String && name.isNotEmpty ? name : 'your account';
@@ -222,6 +261,8 @@ class Instapaper extends ChangeNotifier {
     _from = _since = at;
     _queue.clear();
     _done.clear();
+    _here.clear();
+    archives = false;
     problem = null;
     checked = DateTime.now();
     await _keep();
@@ -235,18 +276,42 @@ class Instapaper extends ChangeNotifier {
     account = null;
     problem = null;
     before = 0;
+    archives = false;
     _queue.clear();
+    _here.clear();
     await _keep();
     notifyListeners();
   }
 
-  /// The [most] saved last of those that were there before it was connected.
+  /// Archive there what is finished here, or no longer.
+  Future<void> archiveFinished(LibraryStore store, {required bool on}) async {
+    await open(store);
+    if (archives == on) return;
+    archives = on;
+    await _keep();
+    notifyListeners();
+    if (on) await syncNow(store);
+  }
+
+  /// The [most] saved last of those that were there before it was connected
+  /// and have not been asked for yet.
   Future<void> bringEarlier(LibraryStore store, {int most = 20}) async {
     await open(store);
     try {
-      final (page, _) = await _get('bookmarks', query: {'section': 'home', 'limit': '$most'});
-      _line(page['bookmarks'], since: 0);
-      before = 0;
+      final old = <Object?>[];
+      for (var offset = 0; offset < 10000;) {
+        final (page, _) = await _ask('bookmarks', query: {'section': 'home', 'limit': '500', 'offset': '$offset'});
+        final marks = page['bookmarks'];
+        if (marks is! List) break;
+        old.addAll([
+          for (final m in marks)
+            if (m is Map && !_done.containsKey(m['id']) && !_queue.containsKey(m['id']) && _timeOf(m) < _from) m,
+        ]);
+        offset += marks.length;
+        if (marks.length < 500) break;
+      }
+      _line([...old.take(most)], since: 0);
+      before = old.length > most ? old.length - most : 0;
       await _keep();
     } on Object catch (e) {
       problem = _words(e);
@@ -258,8 +323,9 @@ class Instapaper extends ChangeNotifier {
 
   /// [id] is not wanted here after all.
   Future<void> dismiss(int id) async {
-    if (_queue.remove(id) == null) return;
-    _done.add(id);
+    final k = _queue.remove(id);
+    if (k == null) return;
+    _done[id] = k.time;
     await _keep();
     notifyListeners();
   }
@@ -286,7 +352,31 @@ class Instapaper extends ChangeNotifier {
       problem = _words(e);
       return;
     }
+    await _archive(store);
     await _readQueue(store, again);
+  }
+
+  /// What came from there and is finished here goes to its archive, once.
+  Future<void> _archive(LibraryStore store) async {
+    if (!archives || _here.isEmpty) return;
+    final finished = {
+      for (final e in await store.list(all: true))
+        if (e.finished) e.id,
+    };
+    for (final MapEntry(key: id, value: entry) in [..._here.entries]) {
+      if (!finished.contains(entry)) continue;
+      if (!archives || account == null) return;
+      try {
+        await _ask('bookmarks/$id/move', body: {'section': 'archive'});
+      } on InstapaperProblem catch (e) {
+        // It is there no more; anything else is tried at the next look.
+        if (e.status != HttpStatus.badRequest && e.status != HttpStatus.notFound) return;
+      } on Object {
+        return;
+      }
+      _here.remove(id);
+      await _keep();
+    }
   }
 
   /// Everything changed since the last time: what is new goes in the queue.
@@ -294,11 +384,16 @@ class Instapaper extends ChangeNotifier {
     int? next;
     for (var offset = 0; offset < 10000;) {
       final (page, at) =
-          await _get('bookmarks', query: {'since': '${_since < 1 ? 1 : _since}', 'limit': '500', 'offset': '$offset'});
+          await _ask('bookmarks', query: {'since': '${_since < 1 ? 1 : _since}', 'limit': '500', 'offset': '$offset'});
       next ??= at;
       final marks = page['bookmarks'], gone = page['deleted_ids'];
       _line(marks, since: _from);
-      if (gone is List) gone.forEach(_queue.remove);
+      if (gone is List) {
+        for (final id in gone) {
+          _queue.remove(id);
+          _here.remove(id);
+        }
+      }
       final got = (marks is List ? marks.length : 0) + (gone is List ? gone.length : 0);
       offset += got;
       if (got < 500) break;
@@ -306,16 +401,21 @@ class Instapaper extends ChangeNotifier {
     if (next != null) _since = next;
   }
 
-  /// Those of [marks] saved [since] then, still to be read and not come yet,
-  /// put in line, the first saved first.
+  static int _timeOf(Map<Object?, Object?> mark) => mark['time'] is int ? mark['time']! as int : 0;
+
+  /// Those of [marks] saved [since] then, still to be read, and not come yet
+  /// or saved again since they did, put in line, the first saved first.
   void _line(Object? marks, {required int since}) {
     if (marks is! List) return;
     final fresh = [
       for (final m in marks)
-        if (m is Map && m['archived'] != true && (m['time'] is int ? m['time'] as int : 0) >= since) m,
-    ]..sort((a, b) => ((a['time'] as int?) ?? 0).compareTo((b['time'] as int?) ?? 0));
+        if (m is Map && m['archived'] != true && _timeOf(m) >= since) m,
+    ]..sort((a, b) => _timeOf(a).compareTo(_timeOf(b)));
     for (final m in fresh) {
-      if (Kept.of(m) case final k? when !_done.contains(k.id)) _queue.putIfAbsent(k.id, () => k);
+      final k = Kept.of(m);
+      if (k == null) continue;
+      final came = _done[k.id];
+      if (came == null || k.time > came) _queue.putIfAbsent(k.id, () => k);
     }
   }
 
@@ -324,6 +424,7 @@ class Instapaper extends ChangeNotifier {
     final images = prefs.articleImages;
     final added = <LibraryEntry>[];
     final files = <PickedFile>[];
+    final missed = <Kept>[];
     for (final k in [..._queue.values]) {
       if (k.tries >= _tries && !again) continue;
       if (account == null || RestoreGate.shut) break;
@@ -335,30 +436,37 @@ class Instapaper extends ChangeNotifier {
           mayDownload: images == ArticleImages.wifi ? _onWifi : null,
         );
         switch (got) {
-          case SharedBook(:final entry, existing: false):
-            for (final tag in k.tags) {
-              await store.tagBooks({entry.id}, tag);
+          case SharedBook(:final entry, :final existing):
+            // Saved again once finished: it is to be read again, not put away.
+            if (!entry.finished) _here[k.id] = entry.id;
+            if (!existing) {
+              for (final tag in k.tags) {
+                await store.tagBooks({entry.id}, tag);
+              }
+              added.add(entry);
             }
-            added.add(entry);
           case SharedFile(:final file):
             files.add(file);
-          case SharedBook() || SharedCancelled():
+          case SharedCancelled():
         }
         _queue.remove(k.id);
-        _done.add(k.id);
+        _done[k.id] = k.time;
       } on Object catch (e) {
         // Out of reach of everything: no fault of the article's.
         if (e is SocketException) {
           problem = friendlyError(e);
           break;
         }
-        if (_queue.containsKey(k.id)) _queue[k.id] = k.failed(_words(e));
+        if (_queue.containsKey(k.id)) {
+          final failed = _queue[k.id] = k.failed(_words(e));
+          if (k.tries == 0) missed.add(failed);
+        }
       }
       await _keep();
       notifyListeners();
     }
-    if (added.isEmpty && files.isEmpty) return;
-    _arrivals.add((added: added, files: files));
+    if (added.isEmpty && files.isEmpty && missed.isEmpty) return;
+    _arrivals.add((added: added, files: files, missed: missed));
     for (final e in added) {
       unawaited(ArticleMetadataJobs.instance.summariseNew(store, e));
     }
@@ -386,7 +494,7 @@ class Instapaper extends ChangeNotifier {
   /// Instapaper's own text of [k], as a page; null when it has none.
   Future<String?> _copy(Kept k) async {
     try {
-      final (got, _) = await _get('bookmarks/${k.id}/parse');
+      final (got, _) = await _ask('bookmarks/${k.id}/parse');
       return copiedPage(got, title: k.title);
     } on SocketException {
       rethrow;
@@ -398,34 +506,47 @@ class Instapaper extends ChangeNotifier {
   static String _words(Object e) =>
       e is ArticleProblem ? e.message : (e is InstapaperProblem ? e.message : friendlyError(e));
 
-  /// What [path] of its API answers, and the time there. Throws
-  /// [InstapaperProblem] when it is not an answer.
-  Future<(Map<String, Object?>, int)> _get(String path, {Map<String, String>? query, String? token}) async {
+  /// What [path] of its API answers, and the time there; with a [body], what
+  /// it answers to being sent that. Throws [InstapaperProblem] when it is not
+  /// an answer.
+  Future<(Map<String, Object?>, int)> _ask(
+    String path, {
+    Map<String, String>? query,
+    Map<String, Object?>? body,
+    String? token,
+  }) async {
     final key = token ?? (await Secrets.of(_store!.root))[_key];
     if (key == null) throw const InstapaperProblem('Instapaper is not connected.', refused: true);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
-      final request = await client.getUrl(_api.resolve(path).replace(queryParameters: query));
+      final at = _api.resolve(path).replace(queryParameters: query);
+      final request = body == null ? await client.getUrl(at) : await client.postUrl(at);
       // The token goes to Instapaper alone, wherever it would send this.
       request.followRedirects = false;
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $key');
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (body != null) {
+        request.headers.contentType = ContentType.json;
+        request.write(jsonEncode(body));
+      }
       final response = await request.close().timeout(const Duration(seconds: 60));
       // A little before, for what was saved as it answered.
-      final at = (response.headers.date ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 - 5;
+      final asked = (response.headers.date ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 - 5;
       final text = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 60));
       switch (response.statusCode) {
         case HttpStatus.ok:
-          return (Map<String, Object?>.from(jsonDecode(text) as Map), at);
+          return (Map<String, Object?>.from(jsonDecode(text) as Map), asked);
         case HttpStatus.unauthorized:
-          throw const InstapaperProblem('Instapaper does not know that token. Make a new one and paste it here.', refused: true);
+          throw const InstapaperProblem('Instapaper does not know that token. Make a new one and paste it here.',
+              refused: true, status: HttpStatus.unauthorized);
         case HttpStatus.forbidden:
           throw const InstapaperProblem(
-              'Instapaper would not allow that. The token must be one for your own account.', refused: true);
+              'Instapaper would not allow that. The token must be one for your own account.',
+              refused: true, status: HttpStatus.forbidden);
         case HttpStatus.tooManyRequests:
-          throw const InstapaperProblem('Instapaper is busy. It is asked again next time.');
+          throw const InstapaperProblem('Instapaper is busy. It is asked again next time.', status: HttpStatus.tooManyRequests);
         case final status:
-          throw InstapaperProblem('Instapaper answered with an error ($status).');
+          throw InstapaperProblem('Instapaper answered with an error ($status).', status: status);
       }
     } finally {
       client.close(force: true);

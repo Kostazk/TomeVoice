@@ -25,6 +25,9 @@ class _Site {
   var marks = <Map<String, Object?>>[];
   var gone = <int>[];
 
+  /// Those moved to the archive from here.
+  final archived = <int>[];
+
   /// Its own text of some, by id.
   final copies = <int, String>{};
   var token = _token;
@@ -67,11 +70,22 @@ class _Site {
           json({'id': 42, 'username': 'reader@example.com', 'premium': false});
         } else if (path == '/api/2/bookmarks') {
           final limit = int.parse(req.uri.queryParameters['limit']!);
+          final offset = int.parse(req.uri.queryParameters['offset'] ?? '0');
           json({
-            'bookmarks': marks.reversed.take(limit).toList(),
+            'bookmarks': marks.reversed.skip(offset).take(limit).toList(),
             if (req.uri.queryParameters.containsKey('since')) 'deleted_ids': gone,
             'total': marks.length,
           });
+        } else if (path.endsWith('/move')) {
+          final id = int.parse(req.uri.pathSegments[3]);
+          final body = jsonDecode(await utf8.decoder.bind(req).join());
+          if (req.method != 'POST' || (body as Map)['section'] != 'archive' || !marks.any((m) => m['id'] == id)) {
+            res.statusCode = 400;
+            json({'error': {'code': 400, 'message': 'Invalid or missing bookmark_id'}});
+          } else {
+            archived.add(id);
+            json(marks.firstWhere((m) => m['id'] == id)..['archived'] = true);
+          }
         } else {
           final copy = copies[int.parse(req.uri.pathSegments[3])];
           if (copy == null) {
@@ -163,7 +177,61 @@ void main() {
     await paper.bringEarlier(store, most: 1);
     expect((await books()).length, 1);
     expect(site.asked.map((u) => u.path), isNot(contains('/medium')));
-    expect(paper.before, 0);
+    expect(paper.before, 1, reason: 'one more to ask for');
+    await paper.bringEarlier(store, most: 1);
+    expect(((await books()).length, paper.before), (2, 0));
+  });
+
+  test('what is finished here is archived there, once, for who asked for that', () async {
+    await paper.connect(store, _token);
+    site
+      ..save(1, '/medium', title: 'One')
+      ..save(2, '/news', title: 'Two');
+    await paper.syncNow(store);
+    final all = await books();
+    expect(all, hasLength(2));
+    await store.markFinished({all.first.id});
+    await paper.syncNow(store);
+    expect(site.archived, isEmpty, reason: 'nothing is changed there unasked');
+
+    await paper.archiveFinished(store, on: true);
+    expect(site.archived, hasLength(1));
+    // Kept over a start, and not said twice.
+    final again = Instapaper.forTests(site.api);
+    await again.syncNow(store);
+    expect((again.archives, site.archived.length), (true, 1));
+    // One that is gone there is no trouble.
+    await store.markFinished({for (final e in all) e.id});
+    site
+      ..marks = []
+      ..gone = [];
+    await again.syncNow(store);
+    expect((again.problem, site.archived.length), (null, 1));
+  });
+
+  test('one removed here and saved there again comes again', () async {
+    await paper.connect(store, _token);
+    final mark = site.save(1, '/news', title: 'News');
+    await paper.syncNow(store);
+    await store.remove((await books()).single.id);
+    await paper.syncNow(store);
+    expect(await books(), isEmpty, reason: 'removed is removed');
+    mark['time'] = (mark['time']! as int) + 60;
+    await paper.syncNow(store);
+    expect(await books(), hasLength(1));
+  });
+
+  test('one that cannot be read is said when it first fails, and only then', () async {
+    final came = <Arrivals>[];
+    final sub = paper.arrivals.listen(came.add);
+    addTearDown(sub.cancel);
+    await paper.connect(store, _token);
+    site.save(2, '/missing', title: 'Gone');
+    await paper.syncNow(store);
+    await paper.syncNow(store);
+    await Future<void>.delayed(Duration.zero);
+    expect(came.single.missed.single.name, 'Gone');
+    expect(came.single.added, isEmpty);
   });
 
   test('a page its site keeps shut is read from Instapaper’s copy, and one with neither is said', () async {
