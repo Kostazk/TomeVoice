@@ -591,7 +591,7 @@ class _KindsSheetState extends State<_KindsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SheetHeader('New kinds', subtitle: 'Accepted, the memory sorts what it meets into them from now on'),
+            const SheetHeader('New kinds', note: 'Accepted, the memory sorts what it meets into them from now on.'),
             Flexible(
               child: ListView(
                 shrinkWrap: true,

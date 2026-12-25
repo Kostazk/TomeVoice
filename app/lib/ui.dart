@@ -827,10 +827,15 @@ class SheetAction extends StatelessWidget {
 
 /// A sheet's own heading, under the drag handle.
 class SheetHeader extends StatelessWidget {
-  const SheetHeader(this.title, {super.key, this.subtitle, this.trailing, this.premium = false});
+  const SheetHeader(this.title, {super.key, this.subtitle, this.note, this.trailing, this.premium = false});
 
   final String title;
+
+  /// A few words, in capitals: of what, or how many.
   final String? subtitle;
+
+  /// A sentence or two on what the sheet is for, as they are.
+  final String? note;
   final Widget? trailing;
 
   /// Premium holds what the sheet offers: a lock after the title.
@@ -857,6 +862,10 @@ class SheetHeader extends StatelessWidget {
                   if (subtitle != null) ...[
                     const SizedBox(height: Gap.xs),
                     Text(inCapitals(subtitle!), style: Skin.meta(context)),
+                  ],
+                  if (note != null) ...[
+                    const SizedBox(height: Gap.s),
+                    Text(note!, style: Skin.label(context, size: 14.5).copyWith(height: 1.4)),
                   ],
                 ],
               ),
