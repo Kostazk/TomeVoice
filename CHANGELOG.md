@@ -1,9 +1,32 @@
 # Changelog
 
-What changed in each release of TomeVoice, newest first, as each release told it.
-Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoice/releases).
+What has changed in Anagnost, newest first. Its APKs are on
+[Releases](https://github.com/Kostazk/TomeVoice/releases). Anagnost was made from TomeVoice 2.17.0
+and counts its versions from 1.0.0; TomeVoice's own releases, which it has all the changes of up to
+there, are [further down](#before-anagnost-tomevoices-releases).
 
-## Unreleased
+## 1.0.0 (2026-12-26)
+
+- **Translated into English, on the phone.** An article, or the words of a video, in a language you
+  do not seem to read has a line on its page that offers it in English; for any other language it is
+  in the article's menu. The model that writes the summaries does it, a few paragraphs at a time:
+  about 120 words a minute on a recent phone, so half an hour for a long essay, with the screen off
+  if you like. One that is stopped goes on from where it was. The original is kept, a tap away, and
+  your place, quotes and bookmarks stay at their paragraphs whichever you read. Captions that a
+  machine wrote down come out with gaps and some mistakes.
+
+- **Greek titles in one hand.** The μ in a Greek title no longer comes in thinner and lower than the
+  letters round it.
+
+- **The light icon.** Dark ink on paper is the app's icon now, on every theme. The one that follows
+  the theme is in Settings.
+
+- **Where a backup goes, in full.** Setting up backups to a server shows the whole address they will
+  go to as you type, which is always a folder of their own under the one you gave. Syncing uses a
+  folder there called Anagnost, or TomeVoice's where that is there already.
+
+- **Versions of its own.** Anagnost counts from 1.0.0. An answer of the AI companion's that you hide
+  is hidden, and no longer sent as a report to TomeVoice's developer.
 
 - **Anagnost.** The app has a name and an icon of its own: it has grown into a place for articles,
   and is no longer a version of TomeVoice, which it is made from. It installs over TomeVoice
@@ -262,6 +285,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Reading on a wider screen.** Choose the line width and margins in Read. Pages can open side by
   side on an unfolded phone in either orientation. Choose Two columns in Scroll to move down through
   pairs of pages.
+
+## Before Anagnost: TomeVoice's releases
+
+What follows is TomeVoice's own changelog, as each of its releases told it. Their APKs are on
+[its page](https://github.com/Sayandeep1013/TomeVoice/releases).
 
 ## 2.17.0 (2026-12-15)
 

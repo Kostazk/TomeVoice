@@ -6,10 +6,10 @@ name: build
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**/*.md", ".github/ISSUE_TEMPLATE/**", "mobile-qa/**", "spike-runs/**"]
+    paths-ignore: ["docs/**", "**/*.md", "mobile-qa/**", "spike-runs/**"]
   pull_request:
     # mobile-qa/ counts here: the emulator job runs its flows.
-    paths-ignore: ["docs/**", "**/*.md", ".github/ISSUE_TEMPLATE/**", "spike-runs/**"]
+    paths-ignore: ["docs/**", "**/*.md", "spike-runs/**"]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -578,17 +578,17 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
 
-      # Named for what it is: adb install -r TomeVoice-test.apk.
+      # Named for what it is: adb install -r Anagnost-test.apk.
       - name: Name the test APK
         if: inputs.variant == 'test' || inputs.variant == 'play-test'
-        run: cp app/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/TomeVoice-test.apk"
+        run: cp app/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Anagnost-test.apk"
 
       - name: Upload the test APK
         if: inputs.variant == 'test' || inputs.variant == 'play-test'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tomevoice-test-apk
-          path: ${{ runner.temp }}/TomeVoice-test.apk
+          path: ${{ runner.temp }}/Anagnost-test.apk
           if-no-files-found: error
 
   # The app's analyze and widget tests, in three shards side by side (the cost
@@ -688,8 +688,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag }}
         run: |
-          apk="TomeVoice-${TAG#v}.apk"
-          old="TomeVoice-${TAG#v}-32bit.apk"
+          apk="Anagnost-${TAG#v}.apk"
+          old="Anagnost-${TAG#v}-32bit.apk"
           cp apk/app-release.apk "$apk"
           cp apk-32bit/app-release-32bit.apk "$old"
           gh release upload "$TAG" "$apk" "$old" --clobber --repo "$GITHUB_REPOSITORY"
