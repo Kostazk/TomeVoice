@@ -72,6 +72,22 @@ Future<void> takeArticleParts(LibraryStore store, String id) async {
   }
 }
 
+/// Article [id] read in English from now on, or as it was written (see
+/// LibraryStore.showTranslation), the voice stopped and started as above.
+Future<void> readTranslated(LibraryStore store, String id, bool on) =>
+    _quietly(store, id, () => store.showTranslation(id, on));
+
+/// Article [id] read by its translation, if that was finished since it was
+/// last open. Not under a reader that is.
+Future<void> takeTranslation(LibraryStore store, String id) async {
+  if (!(store.translationOf(id)?.waits ?? false) || store.isOpen(id) || store.readOnly) return;
+  try {
+    await readTranslated(store, id, true);
+  } on Object {
+    // As it was written, and tried again next time.
+  }
+}
+
 Future<T> _quietly<T>(LibraryStore store, String id, Future<T> Function() again) async {
   final bg = BackgroundReading.current.value;
   final mine = bg != null && bg.bookId == id;

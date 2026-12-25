@@ -37,6 +37,8 @@ void main() {
     final sent = <int>[];
     await there.send(zip, 'Anagnost-auto-backup-2026-12-25-0915.zip', onSent: sent.add);
     expect(server.files.keys, ['/dav/Reading things/Anagnost/Anagnost-auto-backup-2026-12-25-0915.zip']);
+    // Of what it was given nothing is so much as looked at but the folder.
+    expect(server.requests.where((r) => !r.contains(' /dav/Reading things/')), isEmpty);
     expect(sent.last, 300000);
     expect(sent.length, greaterThan(1), reason: 'read as it goes, not all at once');
 
@@ -97,6 +99,10 @@ void main() {
     final at = BackupServer.fromJson({'url': 'https://storage.example.org', 'user': 'me'})!;
     expect((at.folder, at.said), ('Anagnost', 'storage.example.org, in Anagnost'));
     expect(BackupServer.fromJson(at.toJson())!.toJson(), at.toJson());
+    // The screen says all of it, before anything is sent.
+    expect(at.where, 'https://storage.example.org/Anagnost/');
+    expect(BackupServer(url: 'https://storage.example.org/given/', folder: BackupServer.folderNamed('Backups/phone')).where,
+        'https://storage.example.org/given/Backups/phone/');
     expect(BackupServer.fromJson(null), isNull);
   });
 }

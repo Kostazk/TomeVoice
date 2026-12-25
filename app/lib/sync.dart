@@ -58,7 +58,7 @@ class SyncedPlace {
   }
 }
 
-/// What is synced of one book, in `TomeVoice/books/<id>.json`: its place,
+/// What is synced of one book, in `Anagnost/books/<id>.json`: its place,
 /// its quotes and bookmarks, those removed (and when), and the time spent
 /// in it each day.
 class BookRecord {
@@ -162,7 +162,7 @@ BookRecord mergeBooks(BookRecord a, BookRecord b) {
 }
 
 /// Day -> its listening and reading time, words and chapters, the larger
-/// of each kept (`TomeVoice/stats.json`). Time per book is in each book's
+/// of each kept (`Anagnost/stats.json`). Time per book is in each book's
 /// own record, so a shut secret shelf's books are named nowhere.
 Map<String, Map<String, int>> mergeDays(Map<String, Map<String, int>> a, Map<String, Map<String, int>> b) {
   final out = {for (final e in a.entries) e.key: {...e.value}};
@@ -766,10 +766,14 @@ Future<({int sent, int taken})> syncWebDav(
   try {
     final st = state.of('webdav', url);
     final known = Map<String, Object?>.from(st['books'] as Map? ?? const {});
-    var listing = await dav.list('TomeVoice/books/');
+    // TomeVoice's own folder where one is there already, which that app may
+    // be reading too; else ours.
+    var home = 'TomeVoice';
+    var listing = await dav.list('$home/books/');
+    listing ??= await dav.list('${home = 'Anagnost'}/books/');
     if (listing == null) {
-      await dav.folder('TomeVoice/');
-      await dav.folder('TomeVoice/books/');
+      await dav.folder('$home/');
+      await dav.folder('$home/books/');
       listing = {};
     }
     var sent = 0, taken = 0;
@@ -808,7 +812,7 @@ Future<({int sent, int taken})> syncWebDav(
       for (var attempt = 0; attempt < 3; attempt++) {
         String? theirs;
         if (read) {
-          final got = await dav.get('TomeVoice/books/$name');
+          final got = await dav.get('$home/books/$name');
           onServer = got != null;
           if (got != null) {
             theirs = got.text;
@@ -827,7 +831,7 @@ Future<({int sent, int taken})> syncWebDav(
         // The server has exactly this already: nothing to write.
         if (theirs != null ? theirs == text : (onServer && _hash(text) == mine['hash'])) break;
         try {
-          etag = await dav.put('TomeVoice/books/$name', text, ifMatch: onServer ? etag : null, create: !onServer);
+          etag = await dav.put('$home/books/$name', text, ifMatch: onServer ? etag : null, create: !onServer);
           sent++;
           break;
         } on _Changed {
@@ -856,7 +860,7 @@ Future<({int sent, int taken})> syncWebDav(
     final stats = Map<String, Object?>.from(st['stats'] as Map? ?? const {});
     final localDays = _localDays();
     var mergedDays = localDays;
-    final got = await dav.get('TomeVoice/stats.json');
+    final got = await dav.get('$home/stats.json');
     final theirDays = got == null ? null : _decodeDays(got.text);
     if (got != null && theirDays == null) {
       // Not written over either: the books' places and quotes still sync.
@@ -867,7 +871,7 @@ Future<({int sent, int taken})> syncWebDav(
     final text = _encodeDays(mergedDays);
     if (got?.text != text) {
       try {
-        await dav.put('TomeVoice/stats.json', text, ifMatch: got?.etag);
+        await dav.put('$home/stats.json', text, ifMatch: got?.etag);
         sent++;
       } on _Changed {
         // Merged next time.

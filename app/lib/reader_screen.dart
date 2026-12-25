@@ -69,7 +69,7 @@ import 'reader_sheets.dart';
 import 'reader_text.dart';
 import 'reading_rules.dart';
 import 'recordings.dart';
-import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain, takeArticleParts;
+import 'relayout.dart' show pdfNotReadAgainSaid, pdfReadAgainSaid, readPdfAgain, takeArticleParts, takeTranslation;
 import 'rules_screen.dart';
 import 'scroll_swipe.dart';
 import 'comic_reader.dart' show openComic;
@@ -216,6 +216,7 @@ class _BookLoaderState extends State<BookLoader> {
   // carry the saved place over to the new structure first.
   Future<(ReadingLayout, ReadingCursor, ReadingCursor?)> _loadAt(Mark? at) async {
     await takeArticleParts(widget.store, _entry.id);
+    await takeTranslation(widget.store, _entry.id);
     final layout = await widget.store.loadLayout(_entry.id);
     final cursor = await widget.store.cursorFor(_entry.id);
     await widget.store.attached;
@@ -2089,7 +2090,14 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final said = _reader.said;
     if (video == null || said == null) return null;
     // A few sentences on, for one as short as "Yes.".
-    final words = [for (var i = unit; i < math.min(_l.units.length, unit + 6); i++) _l.units[i].text].join(' ');
+    var words = [for (var i = unit; i < math.min(_l.units.length, unit + 6); i++) _l.units[i].text].join(' ');
+    // Read in English: said in the words it was translated from.
+    final english = widget.store?.translationOf(_book.id);
+    if (english?.shown ?? false) {
+      final u = _l.units[unit];
+      final block = _l.book.sections[u.sectionIndex].blocks[u.blockIndex];
+      words = english!.original(block.text, sentence: u.sentenceIndex, sentences: block.sentences.length) ?? words;
+    }
     final seconds = said.when(words, through: unit / _l.units.length);
     final url = seconds == null ? null : videoFrom(video.url, seconds);
     return url == null ? null : (at: clockTime(seconds!), url: url);

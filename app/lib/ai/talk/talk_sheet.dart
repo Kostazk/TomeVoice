@@ -130,6 +130,9 @@ class TalkSheet extends StatefulWidget {
   /// Where a report goes (the developer's form by default); for tests.
   final Future<bool> Function(Map<String, String> report)? sendReport;
 
+  /// Whether there is anybody to report an answer to.
+  bool get reports => sendReport != null || aiReportForm.ready;
+
   @override
   State<TalkSheet> createState() => _TalkSheetState();
 }
@@ -740,7 +743,7 @@ class _TalkSheetState extends State<TalkSheet> {
         padding: const EdgeInsets.only(top: Gap.m, right: 24),
         child: Text(
           t.reported
-              ? 'You reported this answer, and it is hidden.'
+              ? (widget.reports ? 'You reported this answer, and it is hidden.' : 'You hid this answer.')
               : 'This answer was held back: it may have broken the rules on harmful content.',
           style: Skin.label(context, size: 14),
         ),
@@ -773,8 +776,8 @@ class _TalkSheetState extends State<TalkSheet> {
                 TextButton.icon(
                   style: TextButton.styleFrom(padding: EdgeInsets.zero),
                   onPressed: () => unawaited(_report(t)),
-                  icon: const Icon(Icons.flag_outlined, size: 16),
-                  label: const Text('Report'),
+                  icon: Icon(widget.reports ? Icons.flag_outlined : Icons.visibility_off_outlined, size: 16),
+                  label: Text(widget.reports ? 'Report' : 'Hide'),
                 ),
               ],
             ),

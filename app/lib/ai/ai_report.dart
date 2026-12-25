@@ -27,21 +27,9 @@ class AiReportForm {
   bool get ready => action.isNotEmpty && fields.isNotEmpty;
 }
 
-/// The developer's form, "TomeVoice AI reports" (made 20 Nov 2026 in the
-/// publishing account; no sign-in, no emails collected). A report is posted
-/// to it the way the form's own page would.
-const aiReportForm = AiReportForm(
-  action: 'https://docs.google.com/forms/d/e/1FAIpQLSfgtOj-lFdd4daTluiS8kYbI1GhEEmYbzGHEnVaDamWXi-1ZQ/formResponse',
-  fields: {
-    'reason': 'entry.1173485706',
-    'note': 'entry.1817592797',
-    'answer': 'entry.1020922861',
-    'question': 'entry.245498505',
-    'model': 'entry.701342862',
-    'where': 'entry.1983285404',
-    'version': 'entry.369128993',
-  },
-);
+/// Nobody reads any here: TomeVoice's form is its developer's, and reports of
+/// this app are not theirs to get. An answer is hidden, and nothing is sent.
+const aiReportForm = AiReportForm(action: '', fields: {});
 
 /// Why an answer is reported.
 const aiReportReasons = [
@@ -83,7 +71,8 @@ String aiModelFor(AiJob job) {
   return '${k.first.provider.label} · ${k.first.models[job] ?? ''}';
 }
 
-/// "Report this answer": why, a note, and what is sent, said plainly. True
+/// "Report this answer": why, a note, and what is sent, said plainly; with
+/// nobody to send it to, it is only hidden. True
 /// when the reader reported it (sent or not), so the answer is hidden.
 Future<bool> reportAiAnswer(
   BuildContext context, {
@@ -93,6 +82,10 @@ Future<bool> reportAiAnswer(
   AiJob job = AiJob.talker,
   Future<bool> Function(Map<String, String> report)? send,
 }) async {
+  if (send == null && !aiReportForm.ready) {
+    showSnack(context, 'Hidden.');
+    return true;
+  }
   final picked = await showModalBottomSheet<({String reason, String note})>(
     context: context,
     sheetAnimationStyle: sheetMotion(context),
