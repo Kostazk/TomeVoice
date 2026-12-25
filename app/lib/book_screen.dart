@@ -44,6 +44,7 @@ import 'premium.dart';
 import 'reader_screen.dart';
 import 'relayout.dart';
 import 'rules_screen.dart';
+import 'shared_text.dart' show lookForRecording;
 import 'speakers.dart' show Character;
 import 'speech_service.dart';
 import 'text_chapters_sheet.dart';
