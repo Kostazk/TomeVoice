@@ -324,12 +324,12 @@ Future<LibraryEntry> _dressFromPage(LibraryStore store, LibraryEntry entry, Uri 
   }
 }
 
-/// Articles on the shelves [on] with no picture, or only their writer's face:
-/// the site each is from noted and, with [fetch], its page asked again for
-/// one, or for the site's icon when it has none to give. They were saved away
-/// from Wi-Fi, pasted, or added before pictures were looked for as hard. A
-/// few at a start, and each page only until it has answered, or failed to
-/// three times.
+/// Articles on the shelves [on] with no picture, or only their writer's face,
+/// or one their site puts on all of its pages: the site each is from noted
+/// and, with [fetch], its page asked again for one, or for the site's icon
+/// when it has none to give. They were saved away from Wi-Fi, pasted, or
+/// added before pictures were looked for as hard. A few at a start, and each
+/// page only until it has answered, or failed to three times.
 Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool fetch, CharsetDecoder? legacy}) async {
   if (on.isEmpty) return;
   final file = File('${store.root.path}/article-pictures.json');
@@ -342,14 +342,15 @@ Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool fe
     // None asked yet.
   }
   final faces = store.readOnly ? const <String>{} : await store.mendFaces(on);
-  final want = await store.noteSites(on, also: faces, except: {for (final e in asked.entries) if (e.value >= 3) e.key});
+  final same = store.readOnly ? const <String>{} : await store.sameCovers(on);
+  final want = await store.noteSites(on, also: {...faces, ...same}, except: {for (final e in asked.entries) if (e.value >= 3) e.key});
   if (!fetch || store.readOnly) return;
   // Not X: the picture its pages give is its own logo.
   for (final MapEntry(key: id, value: url) in want.entries.where((e) => xPostOf(e.value) == null).take(20)) {
     final entry = await _known(store, id);
     // The reader may have chosen a cover, or none, since.
     if (entry == null || entry.coverMode != CoverMode.auto) continue;
-    if (entry.shownCover != null && !faces.contains(id)) continue;
+    if (entry.shownCover != null && !faces.contains(id) && !same.contains(id)) continue;
     var answered = false;
     try {
       final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: legacy ?? _platformCharset);
@@ -357,13 +358,14 @@ Future<void> dressArticles(LibraryStore store, Set<String> on, {required bool fe
         final html = got.html;
         final at = got.url;
         final found = await Isolate.run(() => pagePictures(html, at));
-        final picture = await fetchFirstPicture(found.pictures);
+        final not = same.contains(id) ? await File(entry.shownCover!).readAsBytes() : null;
+        final picture = await fetchFirstPicture(found.pictures, not: not);
         if (picture != null) {
           await store.keepPicture(id, picture.bytes, picture.extension);
           answered = true;
         } else {
-          answered = found.pictures.isEmpty;
-          if (entry.siteIcon == null) await _keepIcon(store, id, found.icons);
+          answered = found.pictures.isEmpty || not != null;
+          if (entry.siteIcon == null && not == null) await _keepIcon(store, id, found.icons);
         }
       }
     } on Object {

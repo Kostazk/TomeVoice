@@ -547,6 +547,93 @@ void main() {
         contains('Write to adafield about it.'));
   });
 
+  group('what stands in an article and is none of it, whatever its site calls it:', () {
+    final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
+    Article read(String inside, {int paragraphs = 3}) => extractArticle(
+        '<html><head><title>Garden</title><meta property="og:image" content="/garden.jpg"></head><body><article><h1>Garden</h1>'
+        '<div class="x1">${'<p>$body</p>' * paragraphs}$inside<p>The last of it is here.</p></div></article></body></html>',
+        url: Uri.parse('https://example.org/story'), includeImages: true);
+    String card(int i, {String says = 'A line that says what it is about.'}) =>
+        '<div><h3><a href="/other-$i">Another story $i</a></h3><p>$says</p></div>';
+
+    test('boxes of other stories, in any language', () {
+      for (final box in [
+        '<div class="x2"><h2>More to Explore</h2>${card(1)}</div>',
+        '<section><h4>Περισσότερα για τον κήπο</h4>${card(1)}${card(2)}${card(3)}</section>',
+        '<div>${card(1)}${card(2)}</div>',
+        '<div><h5>Current Issue</h5><a href="/issue/9"><img src="/cover-9.jpg" width="300"></a></div>',
+        '<section><h2>Recommended</h2><ul><li><a href="/other-1">Another story</a></li><li><a href="/other-2">A third one</a></li></ul></section>',
+        '<div><h2><a href="https://example.org/donate?from=box">It is time to act</a></h2><p>$body</p></div>',
+      ]) {
+        final a = read(box);
+        expect(a.text, read('').text, reason: box);
+        expect(a.images.values.map((u) => u.path), ['/garden.jpg'], reason: box);
+      }
+    });
+
+    test('an appeal for the site itself', () {
+      Article from(String box) => extractArticle(
+          '<html><head><title>Garden</title><meta property="og:site_name" content="The Pier"></head><body><article>'
+          '<div class="x1">${'<p>$body</p>' * 3}$box<p>The last of it is here.</p></div></article></body></html>',
+          url: Uri.parse('https://example.org/story'));
+      const appeal = '<div><h5>Before you go</h5><p>We are paid for by you. Please make a one-time donation to The Pier today.</p></div>';
+      expect(from(appeal).text, from('').text);
+      expect(from('<section>$appeal<p>The gate was painted green.</p></section>').text, contains('painted green'));
+      expect(from('<div><h5>Who paid</h5><p>The council made a one-time donation to The Pier, and nobody knew of it.</p></div>').text,
+          contains('nobody knew'));
+    });
+
+    test('but not a part of the article, nor a page that is a list of stories', () {
+      for (final (part, says) in [
+        ('<section><h2>What grows there</h2><p>Beans, and <a href="/peas">peas</a>, and a little corn.</p></section>', 'What grows there'),
+        ('<div><h3>How it began</h3><img src="/first.jpg" width="900"><p>With one bed.</p></div>', 'How it began'),
+        ('<div><h2><a href="/beans">On beans</a></h2><p>$body</p></div>', 'On beans'),
+      ]) {
+        expect(read(part).text, contains(says));
+      }
+      final list = read('<div>${[for (var i = 0; i < 9; i++) card(i, says: 'It is about bed $i of the garden, and what grew in it this summer.')].join()}</div>',
+          paragraphs: 1);
+      expect(list.text, contains('Another story 8'));
+    });
+
+    test('words only a screen reader is to say', () {
+      expect(read('<h3 class="invis">Article body copy</h3>').text, read('').text);
+      final link = read('<p>It was in <a href="https://post.example/a">The Post<span class="visually-hidden">, external</span></a>, which first said so.</p>');
+      expect(link.text, contains('It was in The Post, which first said so.'));
+      // Unless they stand for what is drawn beside them.
+      final capital = read('<p><span aria-hidden="true">O</span><span class="sr-only">Once</span> there was only a field.</p>');
+      expect(capital.text, contains('Once there was only a field.'));
+    });
+
+    test('its date, as it opens, but not the days of a diary', () {
+      Article dated(String over, [String under = '']) => extractArticle(
+          '<html><head><title>Garden</title></head><body><article>$over<p>$body</p><p>$body</p>$under</article></body></html>',
+          url: Uri.parse('https://example.org/story'));
+      for (final date in ['December 22, 2026', '23 December 2026, 02:16 GMT', 'Τετάρτη, 23 Δεκεμβρίου 2026', '22.12.2026']) {
+        expect(dated('<h6>$date</h6>').text, dated('').text, reason: date);
+        expect(dated('<div>$date</div>').text, dated('').text, reason: date);
+      }
+      expect(dated('<h2>May 1968</h2>').text, contains('May 1968'));
+      final diary = dated('<h2>3 March 2020</h2>', '<h2>4 March 2020</h2><p>$body</p>');
+      expect(diary.text, allOf(contains('3 March 2020'), contains('4 March 2020')));
+    });
+
+    test('emoji drawn as pictures are the signs they are, and no picture of it', () {
+      final a = extractArticle(
+          '<html><head><title>Garden</title><meta property="og:image" content="/garden.jpg"></head><body><article>'
+          '<p><img src="https://cdn.example/emoji/1f33d.png" alt="🌽" width="16" height="16">Corn is in. $body</p><p>$body</p></article></body></html>',
+          url: Uri.parse('https://example.org/story'), includeImages: true);
+      expect(a.images.values.map((u) => u.path), ['/garden.jpg']);
+      expect(a.text, startsWith('🌽Corn is in.'));
+    });
+
+    test('a passage set as a heading is a paragraph', () {
+      final a = read('<h2>$body</h2>');
+      expect(a.html, isNot(contains('<h2')));
+      expect(a.text, contains(body));
+    });
+  });
+
   test('an opening that a page holds twice, as a preview and in full, is read once', () {
     String para(int i) => 'Paragraph $i says that the garden opens at noon, and that neighbours share vegetables with one another all summer.';
     Article read(String preview) => extractArticle(

@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueNotifier, listEquals, visibleForTesting;
 import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, MethodChannel, RootIsolateToken;
 import 'package:tomevoice_document/tomevoice_document.dart';
@@ -2335,6 +2336,29 @@ class LibraryStore {
     return faces;
   }
 
+  /// The articles on the shelves [on] that stand under the very picture
+  /// another from the same site stands under: it is the site's, which some
+  /// put on every page they share, and says nothing about either.
+  Future<Set<String>> sameCovers(Set<String> on) async {
+    final bySite = <String, List<LibraryEntry>>{};
+    for (final e in (await index()).entries) {
+      if (on.contains(e.category) && e.site != null && e.cover != null) (bySite[e.site!] ??= []).add(e);
+    }
+    final maybe = [
+      for (final of in bySite.values)
+        if (of.map((e) => e.title).toSet().length > 1)
+          for (final e in of) (id: e.id, site: e.site!, title: e.title, path: e.cover!),
+    ];
+    if (maybe.isEmpty) return const {};
+    final same = await _runSame(maybe);
+    // One given another since still says that its first was the site's.
+    return {
+      for (final of in bySite.values)
+        for (final e in of)
+          if (e.coverMode == CoverMode.auto && same.contains(e.id)) e.id,
+    };
+  }
+
   /// The addresses of the pages the articles on the shelves [on] came from,
   /// for those with no picture, or among [also], other than [except]; and the
   /// name of the site each is from noted, for those saved before it was.
@@ -3801,6 +3825,36 @@ Future<LibraryEntry> _made(_MadeJob job) async {
     site: siteOf(book),
   );
 }
+
+/// Which of these covers are the same, to the byte, as that of another
+/// article from the same site: another by its title, not a second copy.
+Future<Set<String>> _runSame(List<({String id, String site, String title, String path})> covers) => Isolate.run(() {
+      final alike = <String, List<({String id, String title})>>{};
+      final sizes = <String, int>{};
+      final many = <String, int>{};
+      for (final c in covers) {
+        final size = File(c.path).existsSync() ? File(c.path).lengthSync() : 0;
+        if (size == 0) continue;
+        sizes[c.id] = size;
+        many.update('${c.site} $size', (n) => n + 1, ifAbsent: () => 1);
+      }
+      for (final c in covers) {
+        final size = sizes[c.id];
+        // One of a size no other has is not read.
+        if (size == null || many['${c.site} $size']! < 2) continue;
+        try {
+          final print = sha256.convert(File(c.path).readAsBytesSync());
+          (alike['${c.site} $print'] ??= []).add((id: c.id, title: c.title));
+        } on FileSystemException {
+          // Gone: the shelf draws one.
+        }
+      }
+      return {
+        for (final of in alike.values)
+          if (of.map((e) => e.title).toSet().length > 1)
+            for (final e in of) e.id,
+      };
+    });
 
 /// Which of these covers are too small to be more than a face or a sign.
 Future<Set<String>> _runFaces(List<({String id, String path})> covers) => Isolate.run(() {

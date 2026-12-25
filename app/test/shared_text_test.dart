@@ -104,6 +104,9 @@ class _Site {
         case '/harbour.png':
           res.headers.contentType = ContentType('image', 'png');
           res.add(_picture(800, 500));
+        case '/own.png':
+          res.headers.contentType = ContentType('image', 'png');
+          res.add(_picture(640, 400));
         case '/news' || '/news/':
           res.headers.contentType = ContentType.html;
           res.write(newsPage);
@@ -276,6 +279,29 @@ void main() {
       site.hits.clear();
       await store.setCover(entry.id, CoverMode.plain);
       await dressArticles(store, {(await shelfOf(entry)).id}, fetch: true);
+      expect(site.hits, isEmpty);
+    });
+
+    test('a picture two articles of a site both stand under is the site\'s, and each gets its own', () async {
+      String page(String title, String own) => '<html><head><title>$title</title><meta property="og:site_name" content="The Pier">'
+          '<meta property="og:image" content="${site.base}/harbour.png"></head><body><article><h1>$title</h1>'
+          '<p>$title. $words $words</p>${'<p>$words $words $words</p>' * 6}$own</article></body></html>';
+      site.answers['/one'] = page('One', '<img src="/own.png" width="900" height="600">');
+      site.answers['/two'] = page('Two', '');
+      final one = (await readShared(store, '${site.base}/one', downloadImages: true) as SharedBook).entry;
+      final shelf = {(await shelfOf(one)).id};
+      Future<int?> width(String id) async => shown((await store.list()).firstWhere((e) => e.id == id))?.width;
+
+      await dressArticles(store, shelf, fetch: true);
+      expect(await width(one.id), 800, reason: 'nothing says yet that it is not the article\'s');
+      final two = (await readShared(store, '${site.base}/two', downloadImages: true) as SharedBook).entry;
+      await dressArticles(store, shelf, fetch: true);
+      expect(await width(one.id), 640);
+      expect(await width(two.id), 800, reason: 'its page has no other');
+
+      // And each page is asked once.
+      site.hits.clear();
+      await dressArticles(store, shelf, fetch: true);
       expect(site.hits, isEmpty);
     });
   });

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:tomevoice_document/tomevoice_document.dart' show imageSize, isAvif, isTinyPicture;
 
 import 'article.dart';
@@ -57,12 +58,15 @@ const _maxPicture = 3 * 1024 * 1024;
 /// the photographer's own file.
 const maxLeadPicture = 8 * 1024 * 1024;
 
-/// The first of [pictures] that can be had; null when none can.
-Future<ArticlePicture?> fetchFirstPicture(List<Uri> pictures) async {
+/// The first of [pictures] that can be had, other than the one whose bytes
+/// are [not]; null when none can.
+Future<ArticlePicture?> fetchFirstPicture(List<Uri> pictures, {Uint8List? not}) async {
   for (final url in pictures) {
     final got = await fetchPicture(url, maxBytes: maxLeadPicture);
     // One no larger than an icon does not make a cover.
-    if (got != null && got.width >= 200 && got.height >= 100) return got;
+    if (got == null || got.width < 200 || got.height < 100) continue;
+    if (not != null && listEquals(not, got.bytes)) continue;
+    return got;
   }
   return null;
 }
