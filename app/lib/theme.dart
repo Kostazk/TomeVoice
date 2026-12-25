@@ -415,6 +415,9 @@ class Skin {
     final w = weight ?? FontWeight.w600;
     return TextStyle(
       fontFamily: titleFamily,
+      // It has no Greek but a μ: the rest came in the phone's sans, with that
+      // and the figures standing out of it.
+      fontFamilyFallback: const ['Literata'],
       fontSize: size,
       height: 1.12,
       letterSpacing: -size * 0.004,
@@ -781,6 +784,7 @@ class Skin {
         shape: pane(BorderRadius.circular(Radii.card), BorderRadius.circular(Radii.pane)),
         titleTextStyle: TextStyle(
           fontFamily: titleFamily,
+          fontFamilyFallback: const ['Literata'],
           fontSize: 24,
           fontWeight: FontWeight.w600,
           fontVariations: const [FontVariation('wght', 600), FontVariation('opsz', titleCut)],

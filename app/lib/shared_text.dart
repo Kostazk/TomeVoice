@@ -13,6 +13,7 @@ import 'package:tomevoice_document/tomevoice_document.dart'
 import 'article.dart';
 import 'article_images.dart';
 import 'article_recording.dart';
+import 'auto_download.dart' show onWifi;
 import 'formed_text.dart';
 import 'found_via.dart';
 import 'library_groups.dart' show shortWords;
@@ -712,12 +713,37 @@ Uri Function(String id) youtubeCardSource = youtubeCard;
 
 Future<List<VideoLine>> _transcriptOn(String html) => Isolate.run(() => transcriptIn(html));
 
-/// Notes the recording the site has made of article [id], read from [page]:
-/// it is fetched when the reader asks for it. A site's player that keeps it
-/// to itself is asked whether there is one, so none is offered in vain.
-Future<void> _findRecording(LibraryStore store, String id, FetchedPage page, Article article) async {
+/// Looks for the recording of article [entry], whose page is at [url], if
+/// nobody has yet: one saved before the app knew of them. Once, as its page in
+/// the app is opened, and on Wi-Fi, since the site's page is fetched for it.
+Future<void> lookForRecording(LibraryStore store, LibraryEntry entry, Uri url) async {
+  final id = entry.id;
+  if (entry.finished || entry.video != null || xPostOf(url) != null || youtubeVideoOf(url) != null) return;
+  if (store.recordingLookedFor(id) || !_lookingFor.add(id)) return;
   try {
-    var found = await _recordingIn(page.html, article.url, article.suspicious ? null : article.words);
+    if (!await onWifi()) return;
+    final got = await fetchLink(url, incoming: Directory('${store.root.path}/incoming'), legacy: _platformCharset);
+    if (got is FetchedPage) await _noteRecording(store, id, got.html, cleanUrl(got.url), entry.wordCount);
+  } on Object {
+    // Another time, then.
+  } finally {
+    _lookingFor.remove(id);
+  }
+}
+
+final _lookingFor = <String>{};
+
+/// Notes the recording the site has made of article [id], read from [page].
+Future<void> _findRecording(LibraryStore store, String id, FetchedPage page, Article article) =>
+    _noteRecording(store, id, page.html, article.url, article.suspicious ? null : article.words);
+
+/// Notes the recording that the page [html] at [url] has of article [id], of
+/// [words] words, or that it has none: it is fetched when the reader asks for
+/// it. A site's player that keeps it to itself is asked whether there is one,
+/// so none is offered in vain.
+Future<void> _noteRecording(LibraryStore store, String id, String html, Uri url, int? words) async {
+  try {
+    var found = await _recordingIn(html, url, words);
     if (found?.ask case final ask?) {
       final said = await Net.instance.request('$ask',
           headers: {'Accept': 'application/json'}, timeout: const Duration(seconds: 15), maxBytes: 1 << 20);

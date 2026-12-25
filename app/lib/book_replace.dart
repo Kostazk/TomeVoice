@@ -163,12 +163,26 @@ Future<LibraryEntry?> getArticleAgain(BuildContext context, LibraryStore store, 
     final before = await store.loadLayout(old.id);
     final place = await store.cursorFor(old.id);
     if (context.mounted) showSnack(context, 'Fetching the page…');
+    // “Get its words”, of a video: its page at once, and the words once they
+    // are here, with nothing to say yes to before or after.
+    final forWords = old.onlyWatched && old.video!.wordsAt != null;
+    var opened = false;
     final got = await readAgain(
       store,
       old,
       url,
-      preview: (article, problem, at) =>
-          context.mounted ? showArticlePreview(context, article, problem, at) : Future.value(ArticleAction.cancel),
+      preview: (article, problem, at) async {
+        final video = article?.video;
+        if (forWords && video != null && problem == null) {
+          if (video.words) return ArticleAction.save;
+          if (opened) return ArticleAction.cancel;
+          if (video.wordsAt != null) {
+            opened = true;
+            return ArticleAction.browser;
+          }
+        }
+        return context.mounted ? await showArticlePreview(context, article, problem, at) : ArticleAction.cancel;
+      },
       browser: openArticleBrowser,
       downloadImages: images != ArticleImages.off,
       mayDownloadImages: images == ArticleImages.wifi ? articleOnWifi : null,
@@ -180,7 +194,13 @@ Future<LibraryEntry?> getArticleAgain(BuildContext context, LibraryStore store, 
     if (got is! SharedBook) return null;
     final now = await settleArticle(store, old, got.entry, before, place);
     if (context.mounted) {
-      showSnack(context, got.note ?? 'It is as the site has it now. Your place and notes came with it.', long: got.note != null);
+      showSnack(
+          context,
+          got.note ??
+              (forWords && !now.onlyWatched
+                  ? 'Its words are here: Listen reads them.'
+                  : 'It is as the site has it now. Your place and notes came with it.'),
+          long: got.note != null);
     }
     return now;
   } on Object catch (e) {

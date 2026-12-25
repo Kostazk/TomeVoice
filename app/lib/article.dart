@@ -960,6 +960,15 @@ bool _isUnseen(HtmlNode e) =>
     _visible(e.textContent) < 200 &&
     !(e.parent?.children.any((c) => c.isElement && c.attr('aria-hidden')?.trim().toLowerCase() == 'true') ?? false);
 
+/// What says of a picture only the name of its file, which tells whoever
+/// hears the page read nothing: "view-of-the-harbour-564660109", "IMG_2041.jpg".
+final _saysOnlyFile = RegExp(
+    r'^\S+\.(?:jpe?g|png|gif|webp|avif|svg)$'
+    r'|^[^\s\-_]+(?:[\-_][^\s\-_]+){3,}$'
+    r'|^(?:img|dsc[nf]?|image|photo|screenshot)[\-_ ]?\d+$',
+    caseSensitive: false,
+    unicode: true);
+
 /// Signs drawn as pictures in a line of text, as some sites draw emoji, made
 /// the signs they say they are, or taken out: the first one stood over the
 /// article as its picture.
@@ -2973,7 +2982,8 @@ String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
       final key = 'images/article-${images.length}';
       images[key] = src;
       final to = n.attr(_embedHref);
-      out.write('<img src="$key" alt="${_escape(n.attr('alt') ?? '', attr: true)}"'
+      final alt = (n.attr('alt') ?? '').trim();
+      out.write('<img src="$key" alt="${_saysOnlyFile.hasMatch(alt) ? '' : _escape(alt, attr: true)}"'
           '${to == null ? '' : ' data-href="${_escape(to, attr: true)}"'}/>');
       return;
     }

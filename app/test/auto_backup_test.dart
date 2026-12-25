@@ -111,7 +111,7 @@ void main() {
 
     prefs.backupEvery = 'daily';
     expect(await AutoBackup.runIfDue(store), isFalse);
-    expect(AutoBackup.problem.value, contains('Choose a folder'));
+    expect(AutoBackup.problem.value, 'Choose where the backups go.');
     expect(calls.where((c) => c.method == 'backupToFolder'), isEmpty);
   });
 

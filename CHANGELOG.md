@@ -40,11 +40,11 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   it, each a tap away, and go again by themselves.
 
 - **The recording a site has made of its article.** Many sites read their articles out themselves
-  (The New Yorker, Kathimerini, Aeon, Wired). An article saved from now on that has such a recording
-  is read in it, unless you pick a voice; "Get it again from the site" looks for one for those saved
-  before. It is fetched when you press Play, on Wi-Fi, and plays within seconds, while the rest of
-  it is still coming; off Wi-Fi a voice reads, unless you choose the recording. It goes from the
-  phone by itself once the article is finished. A small listener (42 MB, fetched once) works on the
+  (The New Yorker, Kathimerini, Aeon, Wired). An article that has such a recording is read in it,
+  unless you pick a voice; those saved before are looked at once, as you open them on Wi-Fi. It is
+  fetched when you press Play, on Wi-Fi, and plays within seconds, while the rest of it is still
+  coming; off Wi-Fi a voice reads, unless you choose the recording. It goes from the phone by
+  itself once the article is finished. A small listener (42 MB, fetched once) works on the
   phone and finds where in the recording each sentence is, which the sites do not say. So the text
   is lit as it is read, a sentence can be tapped, and speed, skipping and your place are as with a
   voice. One that says something else than the text still plays, the place in it a guess. The
