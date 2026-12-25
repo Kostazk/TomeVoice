@@ -163,12 +163,13 @@ void main() {
     String? voice,
     bool quickStart = true,
     ({Uint8List pcm, int rate, Duration lead})? Function()? opening,
+    double Function()? speed,
   }) =>
       PlaybackScheduler(
         opening: opening,
         service: const SpeechService(),
         units: layout.units,
-        settingsFor: (t) => const PipelineSettings().copyWith(text: t),
+        settingsFor: (t) => const PipelineSettings().copyWith(text: t, speedScale: speed?.call()),
         engineIdOf: () => null,
         voiceNameOf: () => voice,
         pauseAfter: (_) => 100,
@@ -383,6 +384,36 @@ void main() {
       unawaited(player.play(further, opens: true));
       await _until(() => count('playerEnqueue') > queued);
       expect(count('chime'), 1, reason: 'no wait to cover');
+      await player.stop();
+    });
+
+    test('first words held for another place, or made another way, are a wait to cover', () async {
+      final worker = _Worker();
+      NeuralEngine.workerForTests = worker.start;
+      var speed = 1.0;
+      final player = scheduler(voice: 'neural:en_US-kristin-medium', opening: sound, speed: () => speed);
+      addTearDown(player.dispose);
+      unawaited(player.play(4));
+      await _until(() => count('playerEnqueue') > 0);
+      await player.stop();
+
+      // The page was opened here, and scrolled on from.
+      final further = text.indexOf(_long);
+      await player.makeAhead(further);
+      expect(player.madeAheadAt(further), isTrue);
+      var queued = count('playerEnqueue');
+      unawaited(player.play(further + 1, opens: true));
+      await _until(() => count('playerEnqueue') > queued);
+      expect(count('chime'), 1);
+      await player.stop();
+
+      await player.makeAhead(further);
+      expect(player.madeAheadAt(further), isTrue);
+      speed = 1.5;
+      queued = count('playerEnqueue');
+      unawaited(player.play(further, opens: true));
+      await _until(() => count('playerEnqueue') > queued);
+      expect(count('chime'), 2);
       await player.stop();
     });
   });

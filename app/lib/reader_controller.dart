@@ -648,7 +648,7 @@ class ReaderController {
     final state = player.state.value;
     if (play || state == PlayState.playing || state == PlayState.loading) {
       // A move: speech already made for it is played again, not made again.
-      await player.play(next, reuse: true, opens: play && state == PlayState.idle);
+      await player.play(next, reuse: true, opens: play && (state == PlayState.idle || state == PlayState.paused));
     } else if (state == PlayState.paused) {
       // Its voice stops, so Play reads from here; the card stays up, paused
       // at the new place, whichever buttons moved it (the page's own once

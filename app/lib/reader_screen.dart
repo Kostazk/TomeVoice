@@ -819,6 +819,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           unawaited(_reader.togglePlay());
         }
       });
+    } else if (widget.autoplay) {
+      // Its voice taken back: reading on, it is left to; paused, it was
+      // asked to go on (Continue, on the page this opened from).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _player.state.value == PlayState.paused) unawaited(_reader.togglePlay());
+      });
     }
   }
 
