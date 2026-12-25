@@ -187,13 +187,19 @@ VideoPage? readYoutube(String html, String id) {
     return null;
   }
   final more = _map(_map(said?['microformat'])?['playerMicroformatRenderer']);
+  final listed = _map(_map(said?['captions'])?['playerCaptionsTracklistRenderer']);
   final tracks = [
-    for (final t in _list(_map(_map(said?['captions'])?['playerCaptionsTracklistRenderer'])?['captionTracks']))
+    for (final t in _list(listed?['captionTracks']))
       if (_map(t) case final track?) track,
   ];
   final written = tracks.where((t) => t['kind'] != 'asr').toList();
-  // What it is spoken in: the captions a machine heard say so best.
-  final spoken = tracks.where((t) => t['kind'] == 'asr').firstOrNull ?? (written.length == 1 ? written.first : null);
+  // What it is spoken in: the captions a machine heard say so best, those of
+  // its own sound where YouTube has dubbed it as well.
+  final heard = tracks.where((t) => t['kind'] == 'asr').toList();
+  final own = _ownSound(listed);
+  final spoken = heard.where((t) => own != null && _sameTongue(t['languageCode'], own)).firstOrNull ??
+      heard.firstOrNull ??
+      (written.length == 1 ? written.first : null);
   final stills = [
     ..._stills(more?['thumbnail']),
     ..._stills(it['thumbnail']),
@@ -215,6 +221,21 @@ VideoPage? readYoutube(String html, String id) {
     captions: tracks.isEmpty ? Captions.none : (written.isEmpty ? Captions.machine : Captions.written),
   );
 }
+
+/// The language of the sound a video was made with, where it has others
+/// beside it: "en-US" of "en-US.4". Null when it has but one.
+String? _ownSound(Map<String, Object?>? captions) {
+  final all = [
+    for (final t in _list(captions?['audioTracks'])) _text(_map(t)?['audioTrackId']),
+  ];
+  if (all.length < 2) return null;
+  final first = captions?['defaultAudioTrackIndex'];
+  final id = all.where((t) => t != null && t.endsWith('.4')).firstOrNull ??
+      (first is int && first >= 0 && first < all.length ? all[first] : null);
+  return id?.split('.').first;
+}
+
+bool _sameTongue(Object? a, String b) => a is String && a.split('-').first.toLowerCase() == b.split('-').first.toLowerCase();
 
 /// The object a page's script gives [name]: `var name = {…};`. Null when
 /// there is none, or it is cut short.

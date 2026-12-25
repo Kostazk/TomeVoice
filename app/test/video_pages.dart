@@ -7,6 +7,7 @@ String youtubePage({
   int seconds = 1805,
   String about = '',
   List<Map<String, Object?>> captions = const [],
+  List<String> sounds = const [],
   Map<String, Object?>? instead,
 }) {
   final said = instead ??
@@ -30,7 +31,13 @@ String youtubePage({
         },
         if (captions.isNotEmpty)
           'captions': {
-            'playerCaptionsTracklistRenderer': {'captionTracks': captions},
+            'playerCaptionsTracklistRenderer': {
+              'captionTracks': captions,
+              'audioTracks': [
+                for (final id in sounds) {'audioTrackId': id},
+              ],
+              'defaultAudioTrackIndex': 0,
+            },
           },
       };
   return '<html lang="el"><head><title>$title - YouTube</title>'

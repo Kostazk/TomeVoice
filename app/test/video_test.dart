@@ -86,6 +86,19 @@ void main() {
       expect(written.language, 'en', reason: 'what is heard in it');
     });
 
+    test('is in the language it was made in, whatever YouTube has dubbed it into', () {
+      const heard = [
+        {'languageCode': 'en', 'kind': 'asr'},
+        {'languageCode': 'it', 'kind': 'asr'},
+      ];
+      String? language(List<String> sounds) => readYoutube(youtubePage(captions: heard, sounds: sounds), 'abcdefghijk')!.language;
+      expect(language(['en-US.10', 'it.4']), 'it');
+      expect(language(['en-US.4', 'it.10']), 'en');
+      // Not said which: the one it plays first.
+      expect(language(['it.10', 'en-US.10']), 'it');
+      expect(language([]), 'en');
+    });
+
     test('says when it is gone; and nothing when only the asking is refused', () {
       expect(
         () => readYoutube(
