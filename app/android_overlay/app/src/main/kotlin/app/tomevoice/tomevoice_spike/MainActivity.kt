@@ -773,7 +773,7 @@ class MainActivity : FlutterActivity() {
                         it.uri.toString() == tree && it.isWritePermission
                     })
                 }
-                "writeToFolder", "copyToFolder", "listFolder", "deleteFromFolder", "backupToFolder" -> folderCall(call, result)
+                "writeToFolder", "keepInFolder", "copyToFolder", "listFolder", "deleteFromFolder", "backupToFolder" -> folderCall(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -1079,6 +1079,29 @@ class MainActivity : FlutterActivity() {
                             ?: throw IllegalStateException("Android would not open the new file")
                         stream.use { it.write(call.argument<String>("text").orEmpty().toByteArray(Charsets.UTF_8)) }
                         queryDisplayName(doc)
+                    }
+                    // A file written again as what it is made from changes (the
+                    // quotes of an article): over the one there is, or a new
+                    // one when that has been moved or deleted since.
+                    "keepInFolder" -> {
+                        val text = call.argument<String>("text").orEmpty().toByteArray(Charsets.UTF_8)
+                        fun write(doc: Uri) {
+                            val stream = contentResolver.openOutputStream(doc, "wt")
+                                ?: throw IllegalStateException("Android would not open the file")
+                            stream.use { it.write(text) }
+                        }
+                        val old = call.argument<String>("over")?.let { DocumentsContract.buildDocumentUriUsingTree(tree, it) }
+                        val kept = try {
+                            old?.also { write(it) }
+                        } catch (_: Exception) {
+                            null
+                        }
+                        val doc = kept ?: createInFolder(
+                            tree,
+                            call.argument<String>("mime") ?: "text/plain",
+                            call.argument<String>("name") ?: "Quotes.txt"
+                        ).also { write(it) }
+                        mapOf("id" to DocumentsContract.getDocumentId(doc), "name" to queryDisplayName(doc))
                     }
                     // A file the app made (a novel as an EPUB), from its own
                     // storage only. Dart's temporary folder is code_cache:

@@ -95,6 +95,8 @@ chats/                  2.4.0: AI chats, <id>.json each, and notes.json (11.9)
 memory_series.json      2.5.0: the series whose memories are read together (11.9)
 memory_series/<id>.db   2.5.0: a series' All books view, made from its books' memories (11.9)
 kept-memories/<id>/     2.6.0: the AI memory of a removed book, memory.db and kept.json (11.9)
+.quote_files.json       the files the quotes are kept in, in the folder picked for them: which
+                        is whose, and a mark of what it was written from; never backed up
 .restore-journal.json   a library being replaced, until the swap is settled
 .restore-report.txt     what the last restore did, shown once
 incoming/<uuid>/<name>  a file picked or opened from another app, while it is imported;
@@ -133,7 +135,8 @@ tap-log.jsonl           2.6.4: the tap log (About > Tap log; off unless tap-log.
                         it answered, stuck frames; last 3000 notes; shared as a text file;
                         never in a backup
 instapaper.json         whose Instapaper account articles come from, up to when it has been
-                        asked, what waits to be read and could not be, and the ids that came
+                        asked, what waits to be read and could not be, the ids that came, and
+                        which quotes were highlighted there
 .secrets.json           catalogue and sync passwords, this phone's sync id and, from 2.0,
                         the AI keys, and from 2.9.0 the voice services' keys, and the
                         Instapaper token; never backed up

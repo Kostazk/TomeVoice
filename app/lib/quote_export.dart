@@ -8,6 +8,7 @@ import 'journal.dart';
 import 'library_store.dart';
 import 'marks.dart';
 import 'prefs.dart';
+import 'quote_files_sheet.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -95,7 +96,11 @@ String quotesMarkdown(List<BookQuotes> books) => exportText(books);
 /// Markdown, or with [plain] the same words as plain text: no marks, a
 /// quote's words (and a bookmark's) in quotation marks, and each heading a
 /// line of its own.
-String exportText(List<BookQuotes> books, {bool plain = false}) {
+///
+/// [spare], for a file of one article's: nothing is said of what is as usual,
+/// no chapter where there is none and no colour that was not picked. [source]
+/// is where it is from, under who wrote it.
+String exportText(List<BookQuotes> books, {bool plain = false, bool spare = false, ({String site, String address})? source}) {
   final out = StringBuffer();
   String two(int n) => n.toString().padLeft(2, '0');
   // A note or answer of several lines, each after the first under it.
@@ -118,12 +123,16 @@ String exportText(List<BookQuotes> books, {bool plain = false}) {
     final title = _inline(b.title.isEmpty ? 'Untitled' : b.title);
     out.writeln(plain ? title : '# $title');
     if (b.author.trim().isNotEmpty) out.writeln(plain ? _inline(b.author) : '\n*${_inline(b.author.trim())}*');
+    if (source != null) {
+      final site = _inline(source.site);
+      out.writeln(plain ? '$site: ${source.address}' : '\n[$site](${source.address})');
+    }
 
     final quotes = [...b.quotes]..sort(_inBookOrder);
     String? chapter;
     var first = true;
     for (final m in quotes) {
-      if (first || m.chapter != chapter) {
+      if (m.chapter != chapter || (first && !spare)) {
         chapter = m.chapter;
         final c = _inline(chapter ?? 'Without a chapter');
         out.writeln(plain ? '\n$c' : '\n## $c');
@@ -131,11 +140,12 @@ String exportText(List<BookQuotes> books, {bool plain = false}) {
       first = false;
       out.writeln();
       words(m.text);
-      if (!plain) out.writeln();
-      final note = m.note?.trim();
+      final note = m.note?.trim() ?? '';
+      final coloured = !spare || m.colour != MarkColour.accent;
+      if (!plain && (note.isNotEmpty || coloured)) out.writeln();
       final list = plain ? '' : '- ';
-      if (note != null && note.isNotEmpty) out.writeln('${list}Note: ${hang(note)}');
-      out.writeln('${list}Colour: ${m.colour.label}');
+      if (note.isNotEmpty) out.writeln('${list}Note: ${hang(note)}');
+      if (coloured) out.writeln('${list}Colour: ${m.colour.label}');
     }
 
     // The bookmarks: places to come back to, by chapter.
@@ -230,13 +240,15 @@ String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 /// remembered): saved as a file named after [name] in a folder they pick
 /// (remembered too), or copied to paste elsewhere. A book with both quotes
 /// and bookmarks asks which go: it starts on [start] (Saved's tab), both
-/// when none is given.
+/// when none is given. With the [store], keeping the quotes as files that
+/// write themselves is offered too.
 Future<void> exportQuotes(
   BuildContext context,
   List<BookQuotes> books, {
   required String name,
   bool journal = false,
   MarkKind? start,
+  LibraryStore? store,
 }) async {
   int sum(int Function(BookQuotes b) f) => books.fold<int>(0, (n, b) => n + f(b));
   final quotes = journal ? 0 : sum((b) => b.quotes.length);
@@ -315,6 +327,13 @@ Future<void> exportQuotes(
                 detail: 'To paste into notes, a document or an email',
                 onTap: () => Navigator.pop(ctx, 'copy'),
               ),
+              if (store != null && !journal)
+                SheetAction(
+                  icon: Icons.folder_special_outlined,
+                  label: 'Keep them as files',
+                  detail: quoteFilesLine(prefs),
+                  onTap: () => Navigator.pop(ctx, 'files'),
+                ),
               const SizedBox(height: Gap.s),
             ],
           ),
@@ -323,6 +342,7 @@ Future<void> exportQuotes(
     ),
   );
   if (how == null || !context.mounted) return;
+  if (how == 'files') return showQuoteFiles(context, store!);
   if (plain != prefs.exportPlain) {
     prefs.exportPlain = plain;
     prefs.save();
@@ -379,7 +399,7 @@ class ExportQuotesButton extends StatelessWidget {
           final books = await quotesToExport(store, bookId: bookId, journal: journal);
           if (!context.mounted) return;
           final name = bookId != null && books.length == 1 ? books.single.title : 'Anagnost ${_today()}';
-          await exportQuotes(context, books, name: name, journal: journal, start: start);
+          await exportQuotes(context, books, name: name, journal: journal, start: start, store: store);
         },
       );
 

@@ -56,6 +56,21 @@ class Folders {
       }) ??
       name;
 
+  /// Write [text] over file [over] (its id) in [folder], or, with none or when
+  /// that is there no more, to a new file [name]. Which file it is now, and
+  /// what Android calls it.
+  Future<({String id, String name})> keep(PickedFolder folder, String name, String text,
+      {required String mime, String? over}) async {
+    final r = await _channel.invokeMapMethod<String, Object?>('keepInFolder', {
+      'tree': folder.uri,
+      'name': name,
+      'mime': mime,
+      'text': text,
+      if (over != null) 'over': over,
+    });
+    return (id: '${r?['id'] ?? ''}', name: '${r?['name'] ?? name}');
+  }
+
   /// A copy of the file at [path] (one TomeVoice made, in its own storage:
   /// an EPUB) as a new file [name] in [folder]. The name Android gave it.
   Future<String> copyFile(PickedFolder folder, String name, String path, {required String mime}) async =>

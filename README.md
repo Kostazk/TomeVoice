@@ -116,7 +116,7 @@ Android 8 or later. How to install a downloaded APK, step by step: [Install](#in
 | **Library** | shelves; books that appear by themselves from a folder you pick; tags; rename a book; series (found for you); sort by last read, date added, title, author, series or progress; filter by progress, format, language, tag or series; duplicates found; secret shelves; history |
 | **From other apps** | highlights, notes, bookmarks and places from ReadEra and Moon+ Reader; highlights and notes from Kindle, KOReader, Kobo, Play Books, Libby or any highlights spreadsheet |
 | **Catalogues** | Project Gutenberg and Standard Ebooks built in; your Calibre library or any OPDS 1 or OPDS 2 catalogue, with search and sign-in |
-| **Export** | quotes, highlights and bookmarks, with your notes, and the journal, as Markdown or plain text; a chapter or a whole book as an audiobook (M4B with chapters, M4A, MP3 with chapters, or WAV with cue points); a web novel as an EPUB |
+| **Export** | quotes, highlights and bookmarks, with your notes, and the journal, as Markdown or plain text; quotes as a file for each article, kept up to date in a folder of yours; a chapter or a whole book as an audiobook (M4B with chapters, M4A, MP3 with chapters, or WAV with cue points); a web novel as an EPUB |
 | **Sync** | your own WebDAV folder, or a KOReader sync server |
 | **AI, if you want it** | a memory of each book, chat about it, Explain this, name cards: with an API key of your own, nothing sent otherwise |
 

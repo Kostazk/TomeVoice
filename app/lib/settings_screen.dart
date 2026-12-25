@@ -38,6 +38,7 @@ import 'play_update.dart';
 import 'premium.dart';
 import 'prefs.dart';
 import 'problem_report.dart';
+import 'quote_files_sheet.dart';
 import 'relayout.dart';
 import 'rules_screen.dart';
 import 'scene.dart';
@@ -791,6 +792,15 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           title: 'Restore a backup',
                           subtitle: 'From an Anagnost or TomeVoice backup, on this phone or in Drive',
                           onTap: () => runRestore(context, widget.store),
+                        ),
+                        _Link(
+                          icon: Icons.format_quote_rounded,
+                          title: 'Quotes as files',
+                          subtitle: quoteFilesLine(_prefs),
+                          onTap: () async {
+                            await showQuoteFiles(context, widget.store);
+                            if (mounted) setState(() {});
+                          },
                         ),
                         const SizedBox(height: Gap.l),
                         const SectionTitle('Back up automatically', premium: true),
