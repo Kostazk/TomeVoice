@@ -547,6 +547,23 @@ void main() {
         contains('Write to adafield about it.'));
   });
 
+  test('an opening that a page holds twice, as a preview and in full, is read once', () {
+    String para(int i) => 'Paragraph $i says that the garden opens at noon, and that neighbours share vegetables with one another all summer.';
+    Article read(String preview) => extractArticle(
+        '<html><head><title>Garden</title></head><body><article><div id="preview">$preview</div>'
+        '<div id="content">${[for (var i = 0; i < 8; i++) '<p>${para(i)}</p>'].join()}</div></article></body></html>',
+        url: Uri.parse('https://example.org/story'));
+    final once = read('').text;
+    expect(read('<p>${para(0)}</p><p>${para(1)}</p>').text, once);
+    expect(read('<p>${para(0)}</p><p>${para(1).substring(0, 60)}…</p>').text, once, reason: 'cut short');
+    // Nor is a paragraph taken for a copy of the line in it.
+    final spans = extractArticle(
+        '<html><head><title>Garden</title></head><body><article>'
+        '${[for (var i = 0; i < 8; i++) '<p><span>${para(i)}</span></p>'].join()}</article></body></html>',
+        url: Uri.parse('https://example.org/story'));
+    expect(spans.text, once);
+  });
+
   test('a picture that opens larger when tapped is kept with its caption', () {
     final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
     String page(String more) => '<html><head><title>Garden</title></head><body><article><p>$body</p>$more<p>$body</p></article></body></html>';

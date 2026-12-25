@@ -32,6 +32,28 @@ final _dateWord = RegExp(
   r'(ιανουαρ|φεβρουαρ|μαρτ|απριλ|μα|ιουν|ιουλ|αυγούστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)(ίου|ιου|ΐου|ου))$',
 );
 
+/// Where an article's opening stands twice in a row among its paragraphs
+/// ([texts]), as on a page that holds a preview of it before the whole: from
+/// which of them up to which is the first time; null when it stands once.
+/// The last of a preview may be cut short.
+({int from, int to})? repeatedOpening(List<String> texts) {
+  for (var from = 0; from < texts.length && from < 6; from++) {
+    if (countWords(texts[from]) < 20) continue;
+    final to = texts.indexOf(texts[from], from + 1);
+    final n = to - from;
+    if (to < 0 || to + n > texts.length) return null;
+    for (var i = 1; i < n; i++) {
+      final once = texts[from + i], again = texts[to + i];
+      final cut = i == n - 1 && again.startsWith(once.replaceFirst(_cutShort, ''));
+      if (once != again && !cut) return null;
+    }
+    return (from: from, to: to);
+  }
+  return null;
+}
+
+final _cutShort = RegExp(r'\s*(…|\.\.\.)\s*$');
+
 /// The fewest words between two chapter starts. A heading that comes sooner
 /// stays a heading inside the chapter it is in.
 const _chapterWords = 150;
@@ -205,7 +227,7 @@ Book withoutArticleParts(Book book, List<ArticlePart> parts) {
 }
 
 /// The most blocks [mendArticle] takes from the top of an article.
-const _mendedAtMost = 3;
+const _mendedAtMost = 20;
 
 /// The widest and tallest a picture is that is only a face or a sign.
 const _tiny = 120;
@@ -225,7 +247,8 @@ bool isTinyPicture(int? width, int? height) =>
 
 /// Article [book], kept before what stands round an article was told from it
 /// as well as now, without its writer's face, the line that says when it is
-/// from and how long it takes, and the name of their account under it. Its
+/// from and how long it takes, a first copy of how it opens
+/// ([repeatedOpening]), and the name of their account under it. Its
 /// cover, if that was the face, is its first picture now, or none. The book
 /// as it is (the same object) when there is nothing to take off.
 Book mendArticle(Book book) {
@@ -233,8 +256,11 @@ Book mendArticle(Book book) {
   final first = book.sections.first.blocks;
   final off = <Block>{};
   for (final b in first.take(8)) {
-    if (off.length == _mendedAtMost) break;
     if (isDateline(b.text) || (b.isImage && isTinyPicture(b.imageWidth, b.imageHeight))) off.add(b);
+  }
+  final read = [for (final b in first) if (b.speakable && b.role != BlockRole.heading) b];
+  if (repeatedOpening([for (final b in read) b.text]) case (:final from, :final to) when to - from <= _mendedAtMost - 8) {
+    off.addAll(first.sublist(first.indexOf(read[from]), first.indexOf(read[to])));
   }
   final last = book.sections.last.blocks;
   // With the sign of the site the account is on, before it or after.
