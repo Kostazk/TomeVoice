@@ -78,6 +78,7 @@ import 'sources/source_engine.dart';
 import 'scheduler.dart';
 import 'speakers.dart' show Character;
 import 'speech_service.dart';
+import 'set_apart.dart';
 import 'stats.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -4175,12 +4176,17 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           )
         : null;
 
+    // In a list, a quotation or a box: set apart as its writer had it.
+    final apart = apartOf(_l, i, look, MediaQuery.sizeOf(context).width - 2 * look.margin);
+    Widget setApart(Widget words, {TextStyle? style}) =>
+        apart == null ? words : SetApart(apart: apart, look: look, style: style ?? look.text, child: words);
+
     if (item.isImage) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (label != null) label,
-          _picture(context, item.block!),
+          setApart(_picture(context, item.block!)),
         ],
       );
     }
@@ -4199,19 +4205,23 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
 
     if (item.displayOnly) {
-      // A note (or a caption): on the page in smaller type, never read
-      // aloud. Its marker in the text is silent too.
+      // A note, a caption or a table: on the page in smaller type, never
+      // read aloud. Its marker in the text is silent too.
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (label != null) label,
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: LinkedText(
-              text: shownText(item.block!),
-              links: item.block!.links,
-              style: noteStyle(look),
-              onLink: (l) => _onLink(item.block!, l),
+            padding: EdgeInsets.only(bottom: apart == null ? 12 : 0),
+            child: setApart(
+              item.block!.role == BlockRole.grid
+                  ? TableView(block: item.block!, look: look)
+                  : LinkedText(
+                      text: shownText(item.block!),
+                      links: item.block!.links,
+                      style: noteStyle(look),
+                      onLink: (l) => _onLink(item.block!, l),
+                    ),
             ),
           ),
         ],
@@ -4219,7 +4229,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
 
     final heading = item.block!.role == BlockRole.heading;
-    final style = heading ? (chapterStart ? look.chapterHeading : look.heading) : look.text;
+    final boxTitle = apart?.title ?? false;
+    final style = heading
+        ? (chapterStart ? look.chapterHeading : look.heading)
+        : boxTitle
+            ? boxTitleStyle(look)
+            : look.text;
     final indent = _prefs.indent && indentedAt(_l, i)
         ? MediaQuery.textScalerOf(context).scale(_prefs.textSize) * indentEm
         : 0.0;
@@ -4229,10 +4244,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         if (label != null) label,
         Padding(
           padding: EdgeInsets.only(
-            bottom: heading ? 18 : paragraphGap(look),
+            bottom: apart != null ? 0 : (heading ? 18 : paragraphGap(look)),
             top: heading && !chapterStart ? 12 : 0,
           ),
-          child: _ribboned(
+          child: setApart(style: style, _ribboned(
             context,
             item,
             BlockText(
@@ -4249,15 +4264,15 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             // on the washes (see PageStyle).
             headingInk: look.chapterHeading.color,
             heading: heading && !chapterStart,
-            justify: _prefs.justify && !heading,
-            hyphenator: heading ? null : _hyphenator,
+            justify: _prefs.justify && !heading && !boxTitle,
+            hyphenator: heading || boxTitle ? null : _hyphenator,
             onTapUnit: (u) => _reader.goTo(u, play: true),
             onLongPressUnit: _onLongPress,
             highlights: _highlights,
             onTapAt: _onTapText,
             onLink: (l) => _onLink(item.block!, l),
           ),
-          ),
+          )),
         ),
       ],
     );

@@ -49,6 +49,10 @@ enum BlockRole {
   runningHeader,
   figure,
   math,
+
+  /// A table shown in its rows and columns ([BlockLook.cells]). A book's
+  /// [table] is its rows, one after another, read out as text.
+  grid,
 }
 
 /// Roles the speech scheduler skips unless the user turns them back on.
@@ -58,6 +62,7 @@ const Set<BlockRole> defaultSkippedRoles = {
   BlockRole.runningHeader,
   BlockRole.caption,
   BlockRole.figure,
+  BlockRole.grid,
 };
 
 sealed class Anchor {
@@ -189,6 +194,72 @@ List<TextStretch> _stretches(Object? flat) {
   ];
 }
 
+/// How a block is set on the page beyond what its [BlockRole] says: what its
+/// list puts before it, what it stands in, a table's cells. All of it is
+/// shown and none of it said.
+class BlockLook {
+  const BlockLook({
+    this.mark,
+    this.depth = 0,
+    this.quoted = false,
+    this.box = 0,
+    this.boxTitle = false,
+    this.cells = const [],
+    this.heads = 0,
+  });
+
+  static const plain = BlockLook();
+
+  /// What stands before an item of a list: "•", or its number ("3.").
+  final String? mark;
+
+  /// How many lists it is in, one inside another.
+  final int depth;
+
+  /// Whether it is in a quotation, whatever else it is.
+  final bool quoted;
+
+  /// The box it is in, set apart from the text around it: a number from 1,
+  /// the same for all that is in one; 0 for none.
+  final int box;
+
+  /// Whether it is what its box is called ("Key points"): no heading, as it
+  /// heads nothing past the box.
+  final bool boxTitle;
+
+  /// A [BlockRole.grid]'s rows, all as long, and how many of the first are
+  /// what its columns are called.
+  final List<List<String>> cells;
+  final int heads;
+
+  bool get isPlain => mark == null && depth == 0 && !quoted && box == 0 && !boxTitle && cells.isEmpty;
+
+  Map<String, Object?> toJson() => {
+        if (mark != null) 'm': mark,
+        if (depth > 0) 'd': depth,
+        if (quoted) 'q': 1,
+        if (box > 0) 'b': box,
+        if (boxTitle) 't': 1,
+        if (cells.isNotEmpty) 'c': cells,
+        if (heads > 0) 'h': heads,
+      };
+
+  static BlockLook fromJson(Object? json) => json is! Map
+      ? plain
+      : BlockLook(
+          mark: json['m'] as String?,
+          depth: json['d'] as int? ?? 0,
+          quoted: json['q'] == 1,
+          box: json['b'] as int? ?? 0,
+          boxTitle: json['t'] == 1,
+          cells: [
+            for (final row in (json['c'] as List? ?? const []))
+              if (row is List) [for (final cell in row) '$cell'],
+          ],
+          heads: json['h'] as int? ?? 0,
+        );
+}
+
 class Block {
   const Block({
     required this.id,
@@ -201,6 +272,7 @@ class Block {
     this.imageWidth,
     this.imageHeight,
     this.links = const [],
+    this.look = BlockLook.plain,
   });
 
   final String id;
@@ -221,35 +293,34 @@ class Block {
   /// [BlockRole.figure] with one stands for what is there: a video.
   final List<TextLink> links;
 
+  final BlockLook look;
+
   bool get isImage => image != null;
 
   /// This block as a [role] (a first line that repeats its chapter's title
   /// becomes that chapter's heading).
-  Block withRole(BlockRole role) => Block(
-        id: id,
-        role: role,
-        text: text,
-        sentences: sentences,
-        anchor: anchor,
-        language: language,
-        image: image,
-        imageWidth: imageWidth,
-        imageHeight: imageHeight,
-        links: links,
-      );
+  Block withRole(BlockRole role) => _with(role: role);
 
   /// This block with [links] in place of its own.
-  Block withLinks(List<TextLink> links) => Block(
+  Block withLinks(List<TextLink> links) => _with(links: links);
+
+  /// This block set as [look] says.
+  Block withLook(BlockLook look) => _with(look: look);
+
+  Block withImageSize(int width, int height) => _with(imageWidth: width, imageHeight: height);
+
+  Block _with({BlockRole? role, List<TextLink>? links, BlockLook? look, int? imageWidth, int? imageHeight}) => Block(
         id: id,
-        role: role,
+        role: role ?? this.role,
         text: text,
         sentences: sentences,
         anchor: anchor,
         language: language,
         image: image,
-        imageWidth: imageWidth,
-        imageHeight: imageHeight,
-        links: links,
+        imageWidth: imageWidth ?? this.imageWidth,
+        imageHeight: imageHeight ?? this.imageHeight,
+        links: links ?? this.links,
+        look: look ?? this.look,
       );
 
   bool get speakable =>
@@ -274,6 +345,7 @@ class Block {
         if (imageWidth != null) 'iw': imageWidth,
         if (imageHeight != null) 'ih': imageHeight,
         if (links.isNotEmpty) 'ln': [for (final l in links) [l.start, l.end, l.href]],
+        if (!look.isPlain) 'lk': look.toJson(),
       };
 
   static Block fromJson(Map<String, Object?> json) => Block(
@@ -295,19 +367,7 @@ class Block {
           for (final l in (json['ln'] as List? ?? const []))
             if (l is List && l.length == 3) (start: l[0] as int, end: l[1] as int, href: l[2] as String),
         ],
-      );
-
-  Block withImageSize(int width, int height) => Block(
-        id: id,
-        role: role,
-        text: text,
-        sentences: sentences,
-        anchor: anchor,
-        language: language,
-        image: image,
-        imageWidth: width,
-        imageHeight: height,
-        links: links,
+        look: BlockLook.fromJson(json['lk']),
       );
 }
 

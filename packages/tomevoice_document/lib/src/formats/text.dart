@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../build.dart';
@@ -554,6 +555,7 @@ Book _markdown(String id, BookMetadata metadata, String raw, String? filename) {
   String? currentTitle = metadata.title;
   var current = <Block>[];
   final para = <String>[];
+  var quoted = false;
   final body = _withoutFrontMatter(raw);
 
   // Footnotes ("boats.[^tide]", and "[^tide]: The note." below), numbered
@@ -579,16 +581,26 @@ Book _markdown(String id, BookMetadata metadata, String raw, String? filename) {
   void flushPara() {
     if (para.isEmpty) return;
     final joined = joinWrappedLines(para);
+    final indent = para.first.length - para.first.trimLeft().length;
     para.clear();
     // A picture is shown, not described aloud: out of the sentence it sits
     // in, a figure after it, as in HTML.
     final pictures = [for (final m in _picture.allMatches(joined)) inline(m.group(1)!)];
     final text = inline(joined.replaceAll(_picture, ' '));
     if (text.isNotEmpty) {
+      final marker = _listMarker.firstMatch(text)?.group(1);
       current.add(makeBlock(
-        role: _listMarker.hasMatch(text) ? BlockRole.listItem : BlockRole.paragraph,
+        role: marker != null
+            ? BlockRole.listItem
+            : quoted
+                ? BlockRole.quote
+                : BlockRole.paragraph,
         text: text.replaceFirst(_listMarker, ''),
-      ));
+      ).withLook(BlockLook(
+        mark: marker == null || marker.length > 1 ? marker : String.fromCharCode(0x2022),
+        depth: marker == null ? 0 : 1 + math.min(3, (indent + 2) ~/ 4),
+        quoted: quoted,
+      )));
     }
     for (final alt in pictures) {
       if (alt.isNotEmpty) current.add(makeBlock(role: BlockRole.figure, text: alt));
@@ -668,8 +680,13 @@ Book _markdown(String id, BookMetadata metadata, String raw, String? filename) {
       flushPara();
       continue;
     }
-    if (_listLine.hasMatch(line)) flushPara();
-    para.add(line.replaceFirst(RegExp(r'^\s*>\s?'), ''));
+    // What is quoted, its lists and its paragraphs too.
+    final words = line.replaceFirst(_quoteLine, '');
+    final quote = words.length < line.length;
+    if (_listLine.hasMatch(words) || quote && (!quoted || words.trim().isEmpty)) flushPara();
+    if (words.trim().isEmpty) continue;
+    if (para.isEmpty) quoted = quote;
+    para.add(words);
   }
   flushPara();
   if (current.isNotEmpty) sections.add((title: currentTitle, blocks: current));
@@ -694,6 +711,7 @@ String _stripInlineMarkdown(String s) => collapseWhitespace(decodeEntities(s
     .replaceAll(_htmlBreak, ' ')
     .replaceAll(_htmlTag, '')));
 
+final _quoteLine = RegExp(r'^\s*>\s?');
 final _listLine = RegExp(r'^\s*([-*+]|\d+[.)])\s+');
 final _listMarker = RegExp(r'^([-*+]|\d+[.)])\s+');
 final _setextUnderline = RegExp(r'^ {0,3}(=+|-+)[ \t]*$');

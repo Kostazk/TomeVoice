@@ -315,7 +315,7 @@ String articleMetadataText(ReadingLayout layout) => [
 
 /// One paragraph of it, read whole or in parts.
 String saidToModel(Block block) =>
-    block.role == BlockRole.quote ? '$_quotedMark${block.text.trim()}' : block.text.trim();
+    block.role == BlockRole.quote || block.look.quoted ? '$_quotedMark${block.text.trim()}' : block.text.trim();
 
 const _quotedMark = 'Quoted: ';
 

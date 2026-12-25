@@ -414,4 +414,41 @@ void main() {
     );
     expect(ReadingLayout.build(book).units.first.text, startsWith('I would have lived'));
   });
+
+  test('a table is shown and not said, and what a box is called is no chapter', () {
+    final book = ingestString(
+      '<html><body><h1>Mills</h1><p>The stones turn slowly.</p>'
+      '<div data-box=""><p data-box-title="">Key points</p><ul><li>Wind first.</li></ul></div>'
+      '<table data-cells=""><tr><td>Gale</td><td>9</td></tr></table><p>The end of it.</p></body></html>',
+      filename: 'mills.html',
+    );
+    final l = ReadingLayout.build(book, displayOnly: true);
+    expect([for (final u in l.units) u.text], ['Mills', 'The stones turn slowly.', 'Key points', 'Wind first.', 'The end of it.']);
+    expect([for (final i in l.items) if (i.displayOnly) i.block!.role], [BlockRole.grid]);
+    expect(l.chapters, hasLength(1));
+    expect(book.wordCount, 13);
+  });
+
+  test("a Markdown file's lists and quotations are set as such", () {
+    final book = ingestString(
+      '# Mills\n\nBefore the brake goes:\n\n1. look at the sky\n2. set the cloth:\n   - full for a breeze\n   * bare for a gale\n'
+      '3) listen\n\nHe wrote:\n> When they whisper,\n> you have grain.\n>\n> - run\n\nSo he did.\n',
+      filename: 'mills.md',
+    );
+    final point = String.fromCharCode(0x2022);
+    expect([
+      for (final b in book.sections.single.blocks.skip(1)) (b.role, b.text, b.look.mark, b.look.depth, b.look.quoted),
+    ], [
+      (BlockRole.paragraph, 'Before the brake goes:', null, 0, false),
+      (BlockRole.listItem, 'look at the sky', '1.', 1, false),
+      (BlockRole.listItem, 'set the cloth:', '2.', 1, false),
+      (BlockRole.listItem, 'full for a breeze', point, 2, false),
+      (BlockRole.listItem, 'bare for a gale', point, 2, false),
+      (BlockRole.listItem, 'listen', '3)', 1, false),
+      (BlockRole.paragraph, 'He wrote:', null, 0, false),
+      (BlockRole.quote, 'When they whisper, you have grain.', null, 0, true),
+      (BlockRole.listItem, 'run', point, 1, true),
+      (BlockRole.paragraph, 'So he did.', null, 0, false),
+    ]);
+  });
 }

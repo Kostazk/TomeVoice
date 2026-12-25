@@ -44,6 +44,20 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Transcripts pasted.** A transcript copied from YouTube, from another app or out of a file of
   subtitles is laid out in paragraphs, without its times, and without the page it was copied with.
 
+- **Lists, quotations, boxes and tables look like it.** What a writer set apart on the page is set
+  apart here too, always in the same plain way, and not in the site's colours. Lists have their
+  points and numbers, a list within one stands further in, and a quotation has a thin line beside
+  it. A box such as "Key points" has a thin frame and its name in small type, which is no longer
+  taken for a chapter. A small table is shown in its rows and columns, and not read out. Boxes of
+  the site's own (sign up, read more) are still left out, and so are very wide tables. Articles
+  already saved have their lists and quotations at once; for boxes and tables, choose Get it again
+  from the site in the article's menu. Books and Markdown files have their lists and quotations set
+  so too.
+
+- **Words no longer run together, and sources' numbers are not said.** On some sites the space after
+  a word in italics or bold was lost ("The New York Timesturned"), and the number of a source was
+  read out as part of the sentence.
+
 - **A long article seen whole.** From a quarter of an hour's reading up, an article (or a paper in a
   PDF) has an overview at its edge while you scroll by hand: its paragraphs as fine lines, headings
   and pictures where they lie, what you have read darker, and a frame around what is on the screen.

@@ -26,7 +26,7 @@ class OverviewShape {
         null || BlockRole.heading => OverviewMark.heading,
         BlockRole.figure => OverviewMark.picture,
         BlockRole.quote => OverviewMark.quote,
-        BlockRole.caption || BlockRole.footnote || BlockRole.table || BlockRole.code => OverviewMark.small,
+        BlockRole.caption || BlockRole.footnote || BlockRole.table || BlockRole.grid || BlockRole.code => OverviewMark.small,
         _ => OverviewMark.text,
       };
       final letters = (block?.text ?? item.title ?? '').length;

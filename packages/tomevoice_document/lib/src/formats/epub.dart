@@ -800,6 +800,7 @@ List<Section> _measureImages(Archive archive, List<Section> sections) {
                     sentences: b.sentences,
                     anchor: b.anchor,
                     language: b.language,
+                    look: b.look,
                   ),
                 ];
               }

@@ -287,6 +287,23 @@ class _Walker {
   /// Where the links met so far lead, each numbered as its marks are.
   final hrefs = <String>[];
 
+  /// The lists the walk is in, innermost last: what the next item of each is
+  /// numbered, by how much it goes up, and how ("1", "a", "i"); a list of
+  /// points has none.
+  final _lists = <_List>[];
+
+  /// What stands before the item the walk has come to, until its first words
+  /// have it; and how far in they are.
+  String? _mark;
+  int _depth = 0;
+  bool _quoted = false;
+
+  /// The box the walk is in (see the app's article.dart), how many there have
+  /// been, and whether it is at what the box is called.
+  int _box = 0;
+  int _boxes = 0;
+  bool _boxTitle = false;
+
   /// Element id -> the first block at or after it; ids seen since the
   /// last block wait in [pending].
   final anchors = <String, int>{};
@@ -297,7 +314,102 @@ class _Walker {
       anchors.putIfAbsent(id, () => out.length);
     }
     pending.clear();
-    out.add(b);
+    final look = _lookOf(b);
+    out.add(look.isPlain ? b : b.withLook(look));
+  }
+
+  BlockLook _lookOf(Block b) {
+    if (b.look.cells.isNotEmpty) return BlockLook(box: _box, cells: b.look.cells, heads: b.look.heads);
+    switch (b.role) {
+      case BlockRole.figure || BlockRole.caption || BlockRole.pageNumber || BlockRole.runningHeader:
+        return BlockLook(box: _box);
+      case BlockRole.footnote:
+        return BlockLook.plain;
+      default:
+    }
+    // Some write the number or the point themselves.
+    final mark = _writtenMark.hasMatch(b.text) ? null : _mark;
+    _mark = null;
+    return BlockLook(mark: mark, depth: _depth, quoted: _quoted, box: _box, boxTitle: _boxTitle);
+  }
+
+  /// What stands before [li], as its list has it.
+  String _markOf(XmlElement li) {
+    final list = _lists.lastOrNull;
+    if (list == null || !list.numbered) return _bullet;
+    list.next = int.tryParse(li.getAttribute('value') ?? '') ?? list.next;
+    final n = list.next;
+    list.next += list.by;
+    return '${_numbered(n, li.getAttribute('type') ?? list.type)}.';
+  }
+
+  /// [inside], with what [node] says of how it is set.
+  void _set(XmlElement node, String name, void Function() inside) {
+    final mark = _mark;
+    final (depth, quoted, box, boxTitle, lists) = (_depth, _quoted, _box, _boxTitle, _lists.length);
+    switch (name) {
+      case 'ul' || 'ol' || 'menu' || 'dir':
+        _lists.add(_List(node, name));
+        _depth++;
+      case 'li':
+        if (_depth == 0) _depth = 1;
+        final bare = _lists.lastOrNull?.bare ?? false;
+        _mark = bare ? null : _markOf(node);
+        if (bare) _depth--;
+        // An item with a heading of its own is a part of the text, not a
+        // point: its number stands before the heading.
+        if (node.descendants.whereType<XmlElement>().any((d) => _headingTags.contains(d.localName.toLowerCase()))) {
+          if (_mark == _bullet) _mark = null;
+          _depth = _depth > 0 ? _depth - 1 : 0;
+        }
+      case 'dd':
+        _depth++;
+        _mark = null;
+      case 'blockquote':
+        _quoted = true;
+      default:
+    }
+    if (node.getAttribute('data-box') != null && _box == 0) _box = ++_boxes;
+    if (node.getAttribute('data-box-title') != null && _box > 0) _boxTitle = true;
+    inside();
+    _lists.length = lists;
+    // A mark taken by the words within is not there for those after it.
+    _mark = name == 'li' || _mark != null ? mark : null;
+    _depth = depth;
+    _quoted = quoted;
+    _box = box;
+    _boxTitle = boxTitle;
+  }
+
+  /// A table to be shown as one, its cells as the app's article.dart wrote
+  /// them.
+  void _grid(XmlElement table, String? language) {
+    final rows = <List<String>>[];
+    var heads = 0;
+    for (final tr in table.descendants.whereType<XmlElement>().where((e) => e.localName.toLowerCase() == 'tr')) {
+      final cells = tr.childElements.where((e) => const {'td', 'th'}.contains(e.localName.toLowerCase())).toList();
+      if (cells.isEmpty) continue;
+      if (heads == rows.length && cells.every((c) => c.localName.toLowerCase() == 'th')) heads++;
+      rows.add([for (final c in cells) collapseWhitespace(c.innerText)]);
+    }
+    if (rows.isEmpty) return;
+    final wide = rows.fold(0, (n, r) => r.length > n ? r.length : n);
+    for (final r in rows) {
+      while (r.length < wide) {
+        r.add('');
+      }
+    }
+    final text = [for (final r in rows) r.where((c) => c.isNotEmpty).join(' · ')].join('\n');
+    final id = makeBlock(role: BlockRole.grid, text: '').id;
+    _add(Block(
+      id: id,
+      role: BlockRole.grid,
+      text: text,
+      sentences: const [],
+      anchor: href != null ? EpubAnchor(_cfi(href, 'table', out.length)) : OffsetAnchor(0, text.length),
+      language: language,
+      look: BlockLook(cells: rows, heads: heads < rows.length ? heads : 0),
+    ));
   }
 
   /// The id a link points at in this same document, or null.
@@ -377,7 +489,14 @@ class _Walker {
       _images(node, language);
       return;
     }
+    if (name == 'table' && node.getAttribute('data-cells') != null) {
+      _grid(node, language);
+      return;
+    }
+    _set(node, name, () => _text(node, name, language, inherited));
+  }
 
+  void _text(XmlElement node, String name, String? language, BlockRole? inherited) {
     final role = _isNote(node) ? BlockRole.footnote : _roleFor(node, name, inherited);
     if (_isLeaf(node, name)) {
       final text = _inlineText([node], this);
@@ -522,6 +641,61 @@ class _Walker {
     }
   }
 }
+
+/// A list as the walk goes through it.
+class _List {
+  _List(XmlElement list, String tag)
+      : numbered = tag == 'ol',
+        type = list.getAttribute('type') ?? '1',
+        by = list.getAttribute('reversed') == null ? 1 : -1,
+        bare = _bareList.hasMatch(list.getAttribute('style') ?? '') {
+    final items = list.childElements.where((e) => e.localName.toLowerCase() == 'li').length;
+    next = int.tryParse(list.getAttribute('start') ?? '') ?? (by < 0 ? items : 1);
+  }
+
+  final bool numbered;
+  final String type;
+  final int by;
+
+  /// Set with nothing before its items.
+  final bool bare;
+  late int next;
+}
+
+final _bareList = RegExp(r'list-style(-type)?\s*:[^;]*\bnone\b', caseSensitive: false);
+final _bullet = String.fromCharCode(0x2022);
+
+/// A point or a number at the start of an item's own words.
+final _writtenMark = RegExp(r'^([•·▪◦‣●○■□–—*-]|\(?(\d{1,3}|[a-zA-Z])[.)])\s');
+
+/// [n] as a list of [type] numbers its items: 3, c, C, iii or III.
+String _numbered(int n, String type) {
+  if (n < 1) return '$n';
+  switch (type) {
+    case 'a' || 'A':
+      var s = '';
+      for (var i = n; i > 0; i = (i - 1) ~/ 26) {
+        s = String.fromCharCode(0x61 + (i - 1) % 26) + s;
+      }
+      return type == 'a' ? s : s.toUpperCase();
+    case 'i' || 'I' when n < 4000:
+      var left = n;
+      final s = StringBuffer();
+      for (final (value, sign) in _romans) {
+        while (left >= value) {
+          s.write(sign);
+          left -= value;
+        }
+      }
+      return type == 'i' ? '$s' : '$s'.toUpperCase();
+  }
+  return '$n';
+}
+
+const _romans = [
+  (1000, 'm'), (900, 'cm'), (500, 'd'), (400, 'cd'), (100, 'c'), (90, 'xc'), (50, 'l'), (40, 'xl'),
+  (10, 'x'), (9, 'ix'), (5, 'v'), (4, 'iv'), (1, 'i'), //
+];
 
 /// "Transcriber's Notes", "TRANSCRIBERS' NOTE:", "Note from the transcriber":
 /// notes on how an e-text was made from its book.

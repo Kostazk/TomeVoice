@@ -13,6 +13,7 @@ import 'marks.dart';
 import 'page_curl.dart';
 import 'reader_links.dart';
 import 'scheduler.dart';
+import 'set_apart.dart';
 import 'theme.dart';
 
 /// How the book is drawn on a page. Built by the reader from the same prefs
@@ -114,7 +115,9 @@ TextStyle noteStyle(PageLook look) => look.text.copyWith(
 
 /// Whether paragraph [item] of [l] opens with an indent when paragraphs are
 /// indented: not the first of a chapter, nor one after a heading or a
-/// picture, as in a printed book.
+/// picture (or its words), as in a printed book; nor one of a list, or that
+/// begins or comes after a list, a quotation, a box or a table: the space
+/// there tells it already.
 bool indentedAt(ReadingLayout l, int item) {
   final it = l.items[item];
   final b = it.block;
@@ -123,7 +126,10 @@ bool indentedAt(ReadingLayout l, int item) {
   final before = l.items[item - 1];
   if (before.chapter != it.chapter) return false;
   final pb = before.block;
-  return pb != null && !pb.isImage && pb.role != BlockRole.heading;
+  if (b.look.depth > 0 || b.look.boxTitle || b.role == BlockRole.grid) return false;
+  if (pb == null || pb.role == BlockRole.grid || pb.look.boxTitle || pb.look.box != b.look.box) return false;
+  if (pb.look.depth > 0 || isQuoted(pb) != isQuoted(b)) return false;
+  return !pb.isImage && pb.role != BlockRole.heading && pb.role != BlockRole.caption;
 }
 
 /// How a page turns: curling over like paper, sliding, or at once.
@@ -145,17 +151,34 @@ const indentEm = 1.6;
 /// indented (the indent marks the new paragraph).
 double paragraphGap(PageLook look) => look.indent ? 2 : look.textScaler.scale(look.text.fontSize ?? 19) * 0.8;
 
-enum _Kind { label, title, text, picture }
+enum _Kind { label, title, text, picture, table }
 
 /// One piece of a page: a window onto an item's laid-out text from [top]
-/// for [height], or a whole picture, title or chapter label.
+/// for [height], some of a table's rows, or a whole picture, title or
+/// chapter label.
 class _Piece {
-  const _Piece(this.kind, this.item, this.top, this.height, {this.gapAfter = 0});
+  const _Piece(this.kind, this.item, this.top, this.height,
+      {this.gapAfter = 0, this.over = 0, this.inTop = 0, this.inFoot = 0, this.first = true, this.last = true, this.rows});
   final _Kind kind;
   final int item;
   final double top;
   final double height;
   final double gapAfter;
+
+  /// The space round it that how it is set apart asks for ([Apart]), as much
+  /// of it as is on this page.
+  final double over;
+  final double inTop;
+  final double inFoot;
+
+  /// Whether the item's first line is in it, and its last.
+  final bool first;
+  final bool last;
+
+  /// The rows of a table: from, and to.
+  final (int, int)? rows;
+
+  double get all => over + inTop + height + inFoot;
 }
 
 class _Page {
@@ -348,6 +371,7 @@ class _PagedBookState extends State<PagedBook> {
   /// and look, and their paragraphs' painters (see [_trim]).
   final _cut = <int, List<_Page>>{};
   final _laid = <int, _Laid>{};
+  final _tables = <int, LaidTable>{};
   Object? _cutFor;
 
   /// Chapters either side of the one shown whose pages are kept: the row
@@ -449,6 +473,10 @@ class _PagedBookState extends State<PagedBook> {
       l.painter.dispose();
     }
     _laid.clear();
+    for (final t in _tables.values) {
+      t.dispose();
+    }
+    _tables.clear();
   }
 
   void _forget() {
@@ -468,6 +496,11 @@ class _PagedBookState extends State<PagedBook> {
       if (far) laid.painter.dispose();
       return far;
     });
+    _tables.removeWhere((i, table) {
+      final far = (_l.items[i].chapter - c).abs() > _near;
+      if (far) table.dispose();
+      return far;
+    });
   }
 
   Set<int> get _kept => {..._cut.keys, for (final i in _laid.keys) _l.items[i].chapter};
@@ -480,6 +513,11 @@ class _PagedBookState extends State<PagedBook> {
   double get _sideFor => _look.sideInset(_leafWidth, gutter: widget.gutter);
   double get _columnWidth => math.max(1, _leafWidth - 2 * _sideFor);
 
+  /// How item [i] is set apart (a list, a box), and the width its own words
+  /// are left.
+  Apart? _apart(int i) => apartOf(_l, i, _look, _columnWidth);
+  double _widthOf(int i) => _apart(i)?.inside(_columnWidth) ?? _columnWidth;
+
   static const _statusBand = 30.0;
   double get _top => widget.topInset + _statusBand;
   double get _foot => widget.bottomInset + _statusBand;
@@ -489,10 +527,21 @@ class _PagedBookState extends State<PagedBook> {
 
   int _chapterEnd(int c) => c + 1 < _l.chapters.length ? _l.chapterFirstItem[c + 1] : _l.items.length;
 
+  LaidTable _table(int i) =>
+      _tables[i] ??= LaidTable(_l.items[i].block!.look, _look, _widthOf(i), rtl: _rtl);
+
+  bool _isTable(int i) => _l.items[i].block?.role == BlockRole.grid;
+
+  /// Tops of the lines (or the rows) of item [i], and the bottom of the last;
+  /// null for a picture.
+  List<double>? _topsOf(int i) => _l.items[i].isImage ? null : (_isTable(i) ? _table(i).tops : _lay(i).lineTops);
+
   _Laid _lay(int i) => _laid[i] ??= () {
         final look = _look;
         final item = _l.items[i];
         final chapterStart = i == _l.chapterFirstItem[item.chapter];
+        final boxTitle = item.block?.look.boxTitle ?? false;
+        final width = _widthOf(i);
         final TextStyle style;
         String text;
         var shift = 0;
@@ -506,7 +555,11 @@ class _PagedBookState extends State<PagedBook> {
           text = shownText(item.block!);
         } else {
           final heading = item.block!.role == BlockRole.heading;
-          style = heading ? (chapterStart ? look.chapterHeading : look.heading) : look.text;
+          style = heading
+              ? (chapterStart ? look.chapterHeading : look.heading)
+              : boxTitle
+                  ? boxTitleStyle(look)
+                  : look.text;
           text = shownText(item.block!);
           if (look.indent && indentedAt(_l, i)) {
             shift = 1;
@@ -514,7 +567,7 @@ class _PagedBookState extends State<PagedBook> {
           }
         }
         final heading = !item.isTitle && item.block!.role == BlockRole.heading;
-        final justify = look.justify && !heading && !item.isTitle;
+        final justify = look.justify && !heading && !item.isTitle && !boxTitle;
         // Justified body text is hyphenated when the book's language has
         // patterns: set with soft hyphens, a hyphen's width kept free at
         // the lines' ends for the hyphen drawn where one breaks.
@@ -534,7 +587,7 @@ class _PagedBookState extends State<PagedBook> {
               PlaceholderDimensions(size: Size(size, 1), alignment: PlaceholderAlignment.bottom),
             ]);
           }
-          tp.layout(maxWidth: math.max(40, _columnWidth - (hyphen?.width ?? 0)));
+          tp.layout(maxWidth: math.max(40, width - (hyphen?.width ?? 0)));
           return tp;
         }
 
@@ -578,10 +631,11 @@ class _PagedBookState extends State<PagedBook> {
     return unit;
   }
 
-  Size _pictureSize(Block b) {
+  Size _pictureSize(int item) {
+    final b = _l.items[item].block!;
     final iw = (b.imageWidth ?? 1).toDouble(), ih = (b.imageHeight ?? 1).toDouble();
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    var w = math.min(_columnWidth, iw / dpr * 2.2);
+    var w = math.min(_widthOf(item), iw / dpr * 2.2);
     var h = w * ih / iw;
     final most = _pageHeight - 28;
     if (h > most) {
@@ -626,7 +680,7 @@ class _PagedBookState extends State<PagedBook> {
       if (first < 0 && unit >= 0) first = unit;
       if (lastUnit >= 0) last = lastUnit;
       pieces.add(p);
-      y += p.height + p.gapAfter;
+      y += p.all + p.gapAfter;
     }
 
     final from = _l.chapterFirstItem[c], to = _chapterEnd(c);
@@ -636,37 +690,89 @@ class _PagedBookState extends State<PagedBook> {
     if (labelHeight > 0) place(_Piece(_Kind.label, from, 0, labelHeight));
     for (var i = from; i < to; i++) {
       final item = _l.items[i];
+      final apart = _apart(i);
+      // Clear space only between what is on one page, not at its top.
+      double over() => y > 0 ? apart?.over ?? 0 : 0;
+      final inTop = apart?.top ?? 0, inFoot = apart?.bottom ?? 0;
       if (item.isImage) {
-        final size = _pictureSize(item.block!);
+        final size = _pictureSize(i);
         final h = size.height + 28;
-        if (y + h > height && pieces.isNotEmpty) close();
-        place(_Piece(_Kind.picture, i, 0, h), unit: item.firstUnit < _l.units.length ? item.firstUnit : -1);
+        if (y + over() + inTop + h + inFoot > height && pieces.isNotEmpty) close();
+        place(_Piece(_Kind.picture, i, 0, h, over: over(), inTop: inTop, inFoot: inFoot, gapAfter: apart?.gap ?? 0),
+            unit: item.firstUnit < _l.units.length ? item.firstUnit : -1);
+        continue;
+      }
+      if (_isTable(i)) {
+        final tops = _table(i).tops;
+        final rows = tops.length - 1;
+        // Whole on the next page rather than cut, when it fits one and no more
+        // than half of this is left empty.
+        final all = inTop + tops.last + inFoot;
+        if (all <= height && y + over() + all > height && y >= height / 2) close();
+        // Else cut between its rows.
+        for (var a = 0; a < rows;) {
+          final before = a == 0 ? over() + inTop : 0.0;
+          var b = a;
+          while (b < rows && y + before + tops[b + 1] - tops[a] + (b + 1 == rows ? inFoot : 0) <= height) {
+            b++;
+          }
+          // Its headings go with a row under them.
+          if (b < rows && a == 0 && b <= item.block!.look.heads && pieces.isNotEmpty) b = a;
+          if (b == a) {
+            if (pieces.isNotEmpty) {
+              close();
+              continue;
+            }
+            b = a + 1;
+          }
+          final whole = b == rows;
+          place(_Piece(_Kind.table, i, tops[a], tops[b] - tops[a],
+              rows: (a, b),
+              first: a == 0,
+              last: whole,
+              over: a == 0 ? over() : 0,
+              inTop: a == 0 ? inTop : 0,
+              inFoot: whole ? inFoot : 0,
+              gapAfter: whole ? apart?.gap ?? paragraphGap(look) : 0));
+          a = b;
+          if (!whole) close();
+        }
         continue;
       }
       final laid = _lay(i);
+      final width = _widthOf(i);
       final heading = item.isTitle || item.block!.role == BlockRole.heading;
       final chapterStart = i == _l.chapterFirstItem[item.chapter];
       final above = heading && !chapterStart && !item.isTitle ? 12.0 : 0.0;
-      final gap = heading ? 18.0 : paragraphGap(look);
+      final gap = apart?.gap ?? (heading ? 18.0 : paragraphGap(look));
       final tops = laid.lineTops;
       final lines = tops.length - 1;
       if (heading) {
         // A heading stays with what follows it: never last on a page.
         final h = above + tops.last;
-        final next = i + 1 < to && !_l.items[i + 1].isImage ? _lay(i + 1).lineTops : null;
+        final next = i + 1 < to ? _topsOf(i + 1) : null;
         final needs = h + gap + (next != null && next.length > 2 ? next[2] : 0);
         if (y + needs > height && pieces.isNotEmpty) close();
         // Its space above only between paragraphs, not at a page's top.
         final pad = y > 0 ? above : 0.0;
-        place(_Piece(item.isTitle ? _Kind.title : _Kind.text, i, -pad, tops.last + pad, gapAfter: gap),
+        place(
+            _Piece(item.isTitle ? _Kind.title : _Kind.text, i, -pad, tops.last + pad,
+                gapAfter: gap, over: over(), inTop: inTop, inFoot: inFoot),
             unit: item.isTitle ? -1 : item.firstUnit,
             lastUnit: item.isTitle || item.unitCount == 0 ? -1 : item.firstUnit + item.unitCount - 1);
         continue;
       }
+      if (apart != null && apart.title && pieces.isNotEmpty && i + 1 < to) {
+        // Nor is what a box is called, without some of the box.
+        final next = _topsOf(i + 1);
+        final needs = over() + inTop + tops.last + gap + (next == null ? 0 : next[math.min(2, next.length - 1)]);
+        if (y + needs > height) close();
+      }
       var a = 0;
       while (a < lines) {
+        final before = a == 0 ? over() + inTop : 0.0;
         var b = a;
-        while (b < lines && y + (tops[b + 1] - tops[a]) <= height) {
+        while (b < lines && y + before + (tops[b + 1] - tops[a]) + (b + 1 == lines ? inFoot : 0) <= height) {
           b++;
         }
         if (b == a) {
@@ -677,8 +783,8 @@ class _PagedBookState extends State<PagedBook> {
           b = a + 1; // A line taller than the page: it goes alone.
         }
         // A line begins at its left edge, or its right in a right-to-left book.
-        final lineStart = _rtl ? _columnWidth - 1 : 1.0;
-        final lineEnd = _rtl ? 1.0 : _columnWidth - 1;
+        final lineStart = _rtl ? width - 1 : 1.0;
+        final lineEnd = _rtl ? 1.0 : width - 1;
         final at = a == 0 ? 0 : laid.toText(laid.painter.getPositionForOffset(Offset(lineStart, tops[a] + 1)).offset);
         final whole = b == lines;
         // A note holds no sentence: a page of notes claims none.
@@ -690,8 +796,17 @@ class _PagedBookState extends State<PagedBook> {
             : whole
                 ? item.firstUnit + item.unitCount - 1
                 : _unitAt(i, laid.toText(laid.painter.getPositionForOffset(Offset(lineEnd, tops[b] - 1)).offset));
-        place(_Piece(_Kind.text, i, tops[a], tops[b] - tops[a], gapAfter: whole ? gap : 0),
-            unit: unit, lastUnit: ends, at: at);
+        place(
+            _Piece(_Kind.text, i, tops[a], tops[b] - tops[a],
+                gapAfter: whole ? gap : 0,
+                first: a == 0,
+                last: whole,
+                over: a == 0 ? over() : 0,
+                inTop: a == 0 ? inTop : 0,
+                inFoot: whole ? inFoot : 0),
+            unit: unit,
+            lastUnit: ends,
+            at: at);
         a = b;
         if (!whole) close();
       }
@@ -1054,13 +1169,50 @@ class _PagedBookState extends State<PagedBook> {
   /// painted, and read out only the chapter's name and the page count.
   String _sliceText(_Piece p, _Laid laid) {
     final text = laid.painter.plainText;
-    final first = Offset(_rtl ? _columnWidth : 0, p.top + 1);
-    final last = Offset(_rtl ? 0 : _columnWidth, p.top + p.height - 1);
+    final width = _widthOf(p.item);
+    final first = Offset(_rtl ? width : 0, p.top + 1);
+    final last = Offset(_rtl ? 0 : width, p.top + p.height - 1);
     final s = laid.painter.getPositionForOffset(first).offset.clamp(0, text.length);
     final e = laid.painter.getPositionForOffset(last).offset.clamp(s, text.length);
     // The indent is a placeholder in the painter's text; a hyphenated
     // paragraph's soft hyphens are not the book's.
-    return withoutSoftHyphens(text.substring(s, e).replaceAll(String.fromCharCode(0xFFFC), '')).trim();
+    final said = withoutSoftHyphens(text.substring(s, e).replaceAll(String.fromCharCode(0xFFFC), '')).trim();
+    final mark = p.first ? _l.items[p.item].block?.look.mark : null;
+    return mark == null ? said : '$mark $said';
+  }
+
+  /// [words], a piece as [_widthOf] has it, with what is drawn beside it and
+  /// round it, and the gap after it ([last] on the page has none).
+  Widget _setApart(_Piece p, Widget words, {required bool last}) {
+    final apart = _apart(p.item);
+    final gap = last ? 0.0 : p.gapAfter;
+    if (apart == null) return Padding(padding: EdgeInsets.only(bottom: gap), child: words);
+    final within = apart.runsOn ? gap : 0.0;
+    final style = _l.items[p.item].displayOnly || p.kind != _Kind.text ? _look.text : _lay(p.item).painter.text!.style!;
+    return Padding(
+      padding: EdgeInsets.only(bottom: gap - within),
+      child: CustomPaint(
+        painter: ApartPainter(
+          apart: apart,
+          look: _look,
+          style: style,
+          rtl: _rtl,
+          over: p.over,
+          top: p.inTop,
+          bottom: p.inFoot,
+          gap: within,
+          first: p.first,
+          last: p.last,
+        ),
+        child: SizedBox(
+          width: _columnWidth,
+          child: Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(apart.start, p.over + p.inTop, apart.end, p.inFoot + within),
+            child: Align(alignment: AlignmentDirectional.topStart, heightFactor: 1, child: words),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _leafView(BuildContext context, int index, int side) {
@@ -1174,10 +1326,25 @@ class _PagedBookState extends State<PagedBook> {
         );
       case _Kind.picture:
         final b = _l.items[p.item].block!;
-        return SizedBox(
-          height: p.height,
-          width: _columnWidth,
-          child: Center(child: widget.pictureOf(b, _pictureSize(b))),
+        return _setApart(
+          p,
+          last: last,
+          SizedBox(
+            height: p.height,
+            width: _widthOf(p.item),
+            child: Center(child: widget.pictureOf(b, _pictureSize(p.item))),
+          ),
+        );
+      case _Kind.table:
+        final (from, to) = p.rows!;
+        final table = _table(p.item);
+        return _setApart(
+          p,
+          last: last,
+          Semantics(
+            label: tableSaid(_l.items[p.item].block!.look, from, to),
+            child: CustomPaint(size: Size(table.width, p.height), painter: TablePainter(table, from, to)),
+          ),
         );
       case _Kind.title:
       case _Kind.text:
@@ -1196,9 +1363,10 @@ class _PagedBookState extends State<PagedBook> {
                 onLink: (l) => onLink?.call(block!, l),
                 child: page,
               );
-        return Padding(
-          padding: EdgeInsets.only(bottom: last ? 0 : p.gapAfter),
-          child: Semantics(
+        return _setApart(
+          p,
+          last: last,
+          Semantics(
             label: _sliceText(p, laid),
             child: GestureDetector(
             onLongPressStart: p.kind == _Kind.title || _l.items[p.item].displayOnly
@@ -1208,7 +1376,7 @@ class _PagedBookState extends State<PagedBook> {
                     widget.onHold(p.item, laid.toText(at));
                   },
             child: slice(CustomPaint(
-              size: Size(_columnWidth, p.height),
+              size: Size(_widthOf(p.item), p.height),
               painter: _SlicePainter(
                 laid: laid,
                 top: p.top,

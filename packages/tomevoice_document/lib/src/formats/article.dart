@@ -212,8 +212,9 @@ List<ArticlePart> articleParts(Book book, {bool article = false}) {
   var before = 0;
   for (var i = 0; i < blocks.length && starts.length < wanted; i++) {
     // A line on its own (a caption, a break, a quotation's source) is no
-    // place to start.
-    if (before >= total * starts.length / wanted && counts[i] >= 25 && blocks[i].role != BlockRole.heading) {
+    // place to start; nor is the middle of a box.
+    if (blocks[i].look.box == 0 &&
+        before >= total * starts.length / wanted && counts[i] >= 25 && blocks[i].role != BlockRole.heading) {
       // With the heading over it, if it has one.
       var at = i;
       while (at > starts.last + 1 && blocks[at - 1].role == BlockRole.heading) {
