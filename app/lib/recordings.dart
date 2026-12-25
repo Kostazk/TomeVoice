@@ -1114,7 +1114,7 @@ Future<void> _hearOut((SendPort, _Task) job) async {
     void tell() => out.send((following: at.following, share: heard.share, done: at.done));
     if (at.done || heard.share > 0) tell();
     for (var turn = 1; !at.done; turn++) {
-      await at.step();
+      await at.step(early: (now) => out.send((following: now, share: heard.share, done: false)));
       if (stopped) break;
       if (measured case final seconds? when seconds != heard.seconds) {
         heard = heard.at(seconds);

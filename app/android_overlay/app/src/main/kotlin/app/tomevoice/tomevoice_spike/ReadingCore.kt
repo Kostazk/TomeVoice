@@ -285,7 +285,12 @@ object ReadingCore {
                 if (pcm == null) {
                     result.error("NO_PCM", "No audio", null)
                 } else {
-                    if (!player.isActive) requestFocus()
+                    // Not when paused before the first of it was made: another
+                    // app may have the audio. For a moment only, as a message's
+                    // sound does, and asked for then it was given at once: the
+                    // word that it is back, which reading waits for to go on,
+                    // never came.
+                    if (!player.isActive && !player.isPaused && !audioMayReturn()) requestFocus()
                     try {
                         result.success(player.enqueue(pcm, rate))
                     } catch (e: Exception) {

@@ -2720,7 +2720,26 @@ String _withoutSite(String title, String site, String host) {
     ..._hostNames(host),
   };
   bool isSite(String p) => names.contains(_norm(p));
-  if (isSite(parts.last)) return title.substring(0, title.length - parts.last.length).replaceAll(RegExp(r'\s+[|\-–—·:•»]\s*$'), '').trim();
+  // Its name with a part of it beside it: "Aeon Essays", "Opinion The Pier".
+  // No sentence that begins with the same word: "Medium is the message".
+  bool isPartOfSite(String p) {
+    final words = p.trim().split(' ');
+    for (var own = 1; own < words.length && words.length < 7; own++) {
+      for (final (name, rest) in [
+        (words.take(own), words.skip(own)),
+        (words.skip(words.length - own), words.take(words.length - own)),
+      ]) {
+        if (rest.length <= 2 &&
+            isSite(name.join(' ')) &&
+            rest.every((w) => w == '&' || RegExp(r'^\p{Lu}', unicode: true).hasMatch(w))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  if (isSite(parts.last) || isPartOfSite(parts.last)) return title.substring(0, title.length - parts.last.length).replaceAll(RegExp(r'\s+[|\-–—·:•»]\s*$'), '').trim();
   if (isSite(parts.first)) return title.substring(parts.first.length).replaceFirst(RegExp(r'^\s*[|\-–—·:•»]\s+'), '').trim();
   return title;
 }
