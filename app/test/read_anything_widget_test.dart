@@ -364,6 +364,30 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a transcript copied is laid out in paragraphs, without its times', (tester) async {
+    phone(tester);
+    const said = 'the miller was an old man by then and slept badly in the winter.';
+    _clipboard = ['The mill by the river', for (var i = 0; i < 10; i++) '0:${'${i * 5}'.padLeft(2, '0')}\n$said'].join('\n');
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPaste(tester);
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(const Key('paste-title'))).controller!.text, 'The mill by the river');
+    expect(field(tester), List.filled(10, said).join(' '));
+    expect(find.text('A transcript of 140 words, in paragraphs, without its times.'), findsOneWidget);
+    expect(find.text('Keep everything'), findsNothing, reason: 'nothing was left out but the times');
+    await tester.ensureVisible(find.text('Add'));
+    await tester.tap(find.text('Add'));
+    await settle(tester, () => added('The mill by the river'));
+    final entry = (await books(tester)).single;
+    await tester.runAsync(() async {
+      final layout = await LibraryStore(_tmp).loadLayout(entry.id);
+      expect(layout.units.map((u) => u.text).join(' '), 'The mill by the river ${List.filled(10, said).join(' ')}');
+    });
+    await finish(tester);
+  });
+
   testWidgets('a link copied is offered on coming to the library, once, and read only when it is wanted', (tester) async {
     phone(tester);
     _clipboard = 'https://news.example/b';

@@ -6,16 +6,20 @@ import 'package:flutter/services.dart' show Clipboard;
 import 'package:tomevoice_document/tomevoice_document.dart' show countWords;
 
 import 'formed_text.dart';
+import 'punctuation.dart';
 import 'shared_text.dart';
 import 'speech_service.dart';
 import 'theme.dart';
+import 'transcript.dart';
 import 'ui.dart';
+import 'video.dart';
 
 // Paste a link or text: what was copied, in a field to look at and change
 // (a link with a word too many, a passage with a line to drop) before it
 // goes in. A link opens as its page; anything else becomes an article. A
 // whole page copied is put right first: its headline found, and its menus
-// and lists of other stories left out (formed_text.dart).
+// and lists of other stories left out (formed_text.dart). A transcript loses
+// its times, and its lines are put together (transcript.dart).
 
 /// What was copied: its words, and its HTML when it came with a look.
 typedef Copied = ({String text, String? html});
@@ -61,7 +65,7 @@ Future<Copied?> clipboardCopy() async {
 }
 
 /// What the words in the paste sheet will become, said under the field.
-String pasteNote(String text, {required bool keepsLook}) {
+String pasteNote(String text, {required bool keepsLook, bool transcript = false}) {
   final t = tidyShared(text);
   if (t.isEmpty) return 'Paste a link to a web page, or any words to read.';
   final link = sharedLink(t);
@@ -71,6 +75,7 @@ String pasteNote(String text, {required bool keepsLook}) {
   }
   final words = countWords(t);
   final n = words == 1 ? '1 word' : '$words words';
+  if (transcript) return 'A transcript of $n, in paragraphs, without its times.';
   return keepsLook
       ? 'An article of $n, with the headings, bold and lists it was copied with.'
       : 'An article of $n, to read or listen to.';
@@ -109,8 +114,11 @@ class _PasteSheetState extends State<PasteSheet> {
   Copied? _whole;
   int _left = 0;
 
-  /// A long page is being looked through.
-  bool _finding = false;
+  /// The words are a transcript's, laid out.
+  bool _said = false;
+
+  /// What takes a moment: a long page is being looked through, say.
+  String? _doing;
 
   @override
   void initState() {
@@ -136,16 +144,28 @@ class _PasteSheetState extends State<PasteSheet> {
     _whole = null;
     _left = 0;
     _source = null;
+    _said = false;
     if (sharedLink(tidyShared(c.text)) != null) return _put(c.text, c.html);
+    final spoken = transcriptInWords(c.text);
+    if (spoken != null) {
+      if (wantsPunctuation(spoken.lines)) setState(() => _doing = 'Adding full stops…');
+      final body = transcriptHtml(await punctuated(spoken.lines));
+      if (!mounted) return;
+      _doing = null;
+      _leaveOut(spoken.left, c);
+      _title.text = spoken.title ?? '';
+      _said = true;
+      return _put(wordsOfTranscript(body), body);
+    }
     final html = c.html;
     FormedPage? page;
     if (html != null) {
       // Off the screen's own thread when it is a big one.
       final big = html.length > 60000;
-      if (big) setState(() => _finding = true);
+      if (big) setState(() => _doing = 'Finding the article…');
       page = big ? await _articleIn(html) : articleInCopy(html);
       if (!mounted) return;
-      _finding = false;
+      _doing = null;
     }
     if (page != null) {
       _leaveOut(page.left, c);
@@ -175,6 +195,7 @@ class _PasteSheetState extends State<PasteSheet> {
     if (c == null) return;
     _whole = null;
     _left = 0;
+    _said = false;
     _title.clear();
     _put(c.text, c.html);
     setState(() {});
@@ -298,10 +319,9 @@ class _PasteSheetState extends State<PasteSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.m, Gap.xl, 0),
                 child: Text(
-                  _finding
-                      ? 'Finding the article…'
-                      : [
-                          pasteNote(text, keepsLook: _keepsLook),
+                  _doing ??
+                      [
+                          pasteNote(text, keepsLook: _keepsLook, transcript: _said && _keepsLook),
                           if (edited) 'Changed here, so it goes in as plain words.',
                           if (_whole != null) 'The page round it is left out ($_left ${_left == 1 ? 'word' : 'words'}).',
                         ].join(' '),

@@ -565,6 +565,40 @@ void main() {
       expect(picked, 'who');
     });
 
+    testWidgets('the sentence menu offers the video there, only for what is said in one', (tester) async {
+      String? picked;
+      String? at;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => picked = await showSentenceActions(
+                context,
+                sentence: 'Then the mill stood still.',
+                word: 'mill',
+                web: false,
+                watchAt: at,
+                onSaveAsAudio: () {},
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Watch from here'), findsNothing);
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      at = '14:20';
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('At 14:20, on YouTube'), findsOneWidget);
+      await tester.tap(find.text('Watch from here'));
+      await tester.pumpAndSettle();
+      expect(picked, 'watch');
+    });
+
     // The menu for "guild", held: the memory's yes given once the sheet is
     // up, on a screen [height] tall. More is shut: not one row moves, the
     // name is lit in the sentence, and the row waits under More.

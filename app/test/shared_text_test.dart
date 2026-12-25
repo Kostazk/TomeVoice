@@ -20,6 +20,7 @@ import 'package:tomevoice_spike/recordings.dart';
 import 'package:tomevoice_spike/shared_text.dart';
 import 'package:tomevoice_spike/sources/bridge.dart';
 import 'package:tomevoice_spike/sources/net.dart';
+import 'package:tomevoice_spike/transcript.dart';
 import 'package:tomevoice_spike/video.dart';
 import 'package:tomevoice_spike/x_thread.dart';
 
@@ -440,6 +441,20 @@ void main() {
       final said = [for (final u in (await store.loadLayout(e.id)).units) u.text];
       expect(said, containsAll(['And now the mill.', 'It still turns.']));
       expect(said, isNot(contains('A walk to the mill.')));
+      // When each was said is kept with it.
+      final times = await SaidTimes.kept(now.sourcePath);
+      expect((times!.when('It still turns.'), times.when('And now the mill.')), (4, 0));
+    });
+
+    test('shared as a transcript is laid out, unless it is wanted as it is', () async {
+      final copy = [for (var i = 0; i < 6; i++) '0:${'${i * 9}'.padLeft(2, '0')} the miller walked down to the river, day $i.'].join('\n');
+      final got = await readShared(store, copy) as SharedBook;
+      String all(List<Speakable> units) => [for (final u in units) u.text].join(' ');
+      expect(all((await store.loadLayout(got.entry.id)).units),
+          [for (var i = 0; i < 6; i++) 'the miller walked down to the river, day $i.'].join(' '));
+      await store.remove(got.entry.id);
+      final whole = await readShared(store, copy, asTheyAre: true) as SharedBook;
+      expect(all((await store.loadLayout(whole.entry.id)).units), contains('0:09'));
     });
 
     test('is still kept when its words cannot be had', () async {

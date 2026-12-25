@@ -564,7 +564,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// shown as an opened file is, on its shelf and with its page open.
   /// With [quietly], nothing is opened when it was here already: a book is
   /// being read over the shelf.
-  Future<void> _readShared(String text, {String? subject, String? html, String? title, Uri? source, bool quietly = false, FoundVia? via}) async {
+  Future<void> _readShared(String text, {String? subject, String? html, String? title, Uri? source, bool asTheyAre = false, bool quietly = false, FoundVia? via}) async {
     final link = sharedLink(tidyShared(text));
     final job = _Importing(shareName(text), note: link == null ? null : 'Fetching the page…');
     setState(() => _importing = job);
@@ -593,7 +593,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     try {
       final images = _prefs.articleImages;
       got = await readShared(
-        _store, text, subject: subject, html: html, title: title, source: source,
+        _store, text, subject: subject, html: html, title: title, source: source, asTheyAre: asTheyAre,
         preview: (article, problem, url) => mounted
             ? showArticlePreview(context, article, problem, url)
             : Future.value(ArticleAction.cancel),
@@ -754,7 +754,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   Future<void> _paste() async {
     final got = await askPaste(context);
     if (got == null || !mounted) return;
-    await _readShared(got.text, html: got.html, title: got.title, source: got.source);
+    await _readShared(got.text, html: got.html, title: got.title, source: got.source, asTheyAre: true);
   }
 
   // ------------------------------------------------------- a link copied

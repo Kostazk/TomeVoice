@@ -106,6 +106,10 @@ flutter:
     # The natural voices on offer, by language, with each one's licence
     # (tools/voice_catalog.py makes it; see neural_voices.dart).
     - assets/voices/catalog.json
+    # The model that puts full stops in captions that have none, for English
+    # (see punctuation.dart; its licence in assets/licenses/third_party.txt).
+    - assets/punctuation/en.onnx
+    - assets/punctuation/en.vocab
 
   # Bundled, not fetched at runtime: the app is offline-first, and a reading
   # app whose type disappears without a network is not offline-first.
