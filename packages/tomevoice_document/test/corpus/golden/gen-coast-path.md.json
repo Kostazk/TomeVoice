@@ -19,8 +19,9 @@
   "notRead": [],
   "blocks": {
     "heading": 4,
-    "paragraph": 7,
+    "paragraph": 6,
     "listItem": 6,
+    "quote": 1,
     "footnote": 1,
     "table": 4,
     "figure": 1
