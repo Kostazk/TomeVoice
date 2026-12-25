@@ -635,6 +635,8 @@ void _dropPullQuotes(HtmlNode root) {
     for (var up = 0; up < 4 && p != null && p.isElement && !identical(p, root); up++, p = p.parent) {
       final name = '${p.attr('class') ?? ''} ${p.attr('id') ?? ''}'.toLowerCase();
       if (name.contains('pull') && name.contains('quote')) pulled.add(i);
+      // In a box that is called nothing.
+      if (p.tag == _boxTag && !p.elements.any((d) => d.attrs.containsKey(_boxTitle))) pulled.add(i);
     }
   }
   if (pulled.isEmpty && quoted.isEmpty) return;
@@ -646,6 +648,260 @@ void _dropPullQuotes(HtmlNode root) {
       top = up;
     }
     top.remove();
+  }
+}
+
+/// What [_markBoxes] and [_markTables] make of the boxes and the tables they
+/// find: tags no page has, so nothing else takes them for a block of its own.
+/// A table's cells are kept in [_cells], out of the way of what is said.
+const _boxTag = 'tv-box';
+const _tableTag = 'tv-table';
+const _boxTitle = 'data-tv-title';
+final _cells = Expando<({List<List<String>> rows, int heads})>();
+
+/// What those who make pages call a box in the text, and what they call one
+/// only as often as anything else.
+final _boxName = RegExp(
+  r'(?<![a-z])(call-?outs?|admonition|(key-?)?take-?aways?|key-?(points?|facts?|findings?)|fact-?(box|file)|fast-?facts?|'
+  r'(info|note|tip|highlight|summary|text|explainer|definition|side|key)-?box|did-?you-?know|short-definition|tl-?dr|'
+  r'markdown-alert|what-?(you-?)?(need-?)?to-?know|whatyouneedtoknow|at-a-glance)(?![a-z])',
+);
+final _maybeBoxName = RegExp(
+  r'(?<![a-z])(note|tip|warning|alert|important|highlights?|panel|definition|explainer|box|in-?brief|has-background)(?![a-z])',
+);
+
+/// And what they call the site's own.
+final _siteBox = RegExp(
+  r'(?<![a-z])(cta|call-to-action|authors?|bio|quote|pull-?quote|faqs?|accordion|tabs?|gallery|player|embed|donate|donation|'
+  r'support|member|paywall|promo|toc|table-of-contents|contents|card)(?![a-z])',
+);
+
+/// What a box is called, on a page whose names say nothing.
+final _boxTitles = RegExp(
+  r'^(the )?(key (points?|takeaways?|facts?|findings?)|(main |quick )?takeaways?|at a glance|in brief|in a nutshell|(fast|quick) facts?|'
+  r'did you know|tl;?dr|(what )?(you )?need to know|what (you should|to) know|good to know|(story )?highlights|'
+  r'(τα )?(βασικά|κύρια) σημεία|με μια ματιά|εν συντομία|συνοπτικά|(ήξερες|ξέρατε|γνωρίζατε|το ξέρατε)( ότι)?|'
+  r'en bref|à retenir|l.essentiel|les points clés|auf einen blick|das wichtigste( in kürze)?|kurz (und|&) knapp|'
+  r'en resumen|(las )?claves|puntos clave|de un vistazo|in breve|punti chiave|em resumo|pontos-chave)\s*[:?;.…]*$',
+  caseSensitive: false,
+  unicode: true,
+);
+final _asks = RegExp(
+  r'\b(sign up|subscrib\w+|newsletters?|donat\w+|support us|follow us|become a member|join (us|our)|advertis\w+)\b|εγγραφ|συνδρομ|στηρίξ|ακολουθήστε',
+  caseSensitive: false,
+);
+
+/// Whether [e] is a box its writer set apart from the text around it ("Key
+/// points", a definition, a note in passing), and what it is called, if
+/// anything. A page is full of blocks with a border: most are the site's
+/// own, so it takes what the page calls it or what is written over it.
+({HtmlNode? title})? _boxOf(HtmlNode e) {
+  if (!const {'div', 'section', 'aside'}.contains(e.tag)) return null;
+  final name = '${e.attr('class') ?? ''} ${e.attr('id') ?? ''}'.toLowerCase();
+  final named = _boxName.hasMatch(name) || e.attr('role') == 'note';
+  if (_siteBox.hasMatch(name) || _nameWords(e).any(_isJunkWord)) return null;
+  final raw = _clean(e.textContent);
+  if (raw.length > 3000) return null;
+  final words = countWords(raw);
+  if (words < 6 || words > 400) return null;
+  if (e.elements.any((d) => const {'form', 'input', 'article', 'h1', 'iframe', 'video', 'pre'}.contains(d.tag))) return null;
+  var linked = 0;
+  for (final a in e.elements.where((d) => d.tag == 'a' && d.attrs.containsKey('href'))) {
+    linked += countWords(a.textContent);
+  }
+  if (linked * 5 > words * 2 || (words < 90 && _asks.hasMatch(raw))) return null;
+
+  // The first of its blocks that says anything.
+  bool block(HtmlNode d) => _blockTags.contains(d.tag) && _clean(d.textContent).isNotEmpty;
+  final first = e.elements.where((d) => block(d) && !d.elements.any(block)).firstOrNull;
+  final says = first == null ? '' : _clean(first.textContent);
+  final titled = first != null &&
+      says.length < raw.length &&
+      raw.startsWith(says) &&
+      countWords(says) <= 10 &&
+      !RegExp(r'[.,;]$').hasMatch(says) &&
+      !const {'li', 'dt', 'dd', 'td', 'th', 'blockquote', 'figcaption'}.contains(first.tag);
+  if (titled) {
+    final known = _boxTitles.hasMatch(says);
+    final set = _headingTags.contains(first.tag) ||
+        RegExp(r'title|label|head|kicker').hasMatch((first.attr('class') ?? '').toLowerCase()) ||
+        _inBold(first);
+    if ((named || _maybeBoxName.hasMatch(name)) && (set || known)) return (title: first);
+    // With nothing to go by but what it is called, it has to stand among
+    // plain paragraphs: a part of an article can be called so too.
+    if (known && (e.parent?.children.where((d) => d.tag == 'p' && _visible(d.textContent) > 80).length ?? 0) >= 2) {
+      return (title: first);
+    }
+  }
+  final opens = _maybeBoxName.hasMatch(name) && _noteWords.hasMatch(raw);
+  return (named || opens) && words >= 8 ? (title: null) : null;
+}
+
+/// How a box that is a note says so in its first words.
+final _noteWords = RegExp(
+  r'^(note|nb|n\.b\.|tip|warning|caution|important|hint|remember|σημείωση|προσοχή|συμβουλή)\s*[:.!—–-]',
+  caseSensitive: false,
+);
+
+/// Boxes that stand right over the text, beside the block it is in ("Definition"):
+/// its first words, and left out with all else that is not in that block.
+void _takeBoxesOver(HtmlNode root) {
+  final beside = root.parent?.children;
+  if (beside == null) return;
+  for (var i = beside.indexOf(root) - 1; i >= 0; i--) {
+    final box = beside[i];
+    if (_clean(box.textContent).isEmpty) continue;
+    if (!box.isElement || _boxOf(box) == null) return;
+    beside.removeAt(i);
+    box.parent = root;
+    root.children.insert(0, box);
+  }
+}
+
+/// The boxes of [root] ([_boxOf]) made one kind, their headings no headings
+/// of the article's. None where they would hold much of it: that is how the
+/// page is laid out.
+void _markBoxes(HtmlNode root, bool Function(HtmlNode e) kept) {
+  final found = <(HtmlNode, HtmlNode?)>[];
+  for (final e in root.elements) {
+    if (kept(e) || (found.isNotEmpty && found.last.$1.contains(e))) continue;
+    if (_boxOf(e) case (:final title)) found.add((e, title));
+  }
+  final held = found.fold(0, (n, b) => n + countWords(b.$1.textContent));
+  if (found.isEmpty || held * 5 > countWords(root.textContent) * 2) return;
+  for (final (box, title) in found) {
+    for (final h in box.elements.where((d) => identical(d, title) || _headingTags.contains(d.tag)).toList()) {
+      final says = _clean(h.textContent).replaceFirst(RegExp(r'\s*:$'), '');
+      if (says.isEmpty) continue;
+      _replace(h, HtmlNode.element('p', {_boxTitle: ''}), [HtmlNode.text(says)]);
+    }
+    _replace(box, HtmlNode.element(_boxTag), box.children);
+  }
+}
+
+/// Boxes with nothing left in them but what they are called.
+void _dropEmptyBoxes(HtmlNode root) {
+  for (final box in root.elements.where((e) => e.tag == _boxTag).toList()) {
+    final titles = box.elements.where((e) => e.attrs.containsKey(_boxTitle)).fold(0, (n, e) => n + _norm(e.textContent).length);
+    if (_norm(box.textContent).length <= titles && !box.elements.any((e) => e.tag == _tableTag || e.tag == 'img')) box.remove();
+  }
+}
+
+/// The widest and the longest a table is shown.
+const _mostColumns = 8, _mostRows = 40;
+
+/// What a page calls a table that is none of the article's.
+final _siteTable = RegExp(r'infobox|navbox|sidebar|metadata|mbox|\btoc|calendar|vcard|sister|highlight|diff|footnote|reference');
+
+/// The tables of data in [root] kept as their cells, to be shown in rows and
+/// columns. Not one laid out to hold text or pictures, one of links, one too
+/// wide for a page, nor Wikipedia's box of facts.
+void _markTables(HtmlNode root, bool Function(HtmlNode e) kept) {
+  for (final t in root.elements.where((e) => e.tag == 'table').toList()) {
+    if (!root.contains(t) || kept(t) || _siteTable.hasMatch('${t.attr('class') ?? ''} ${t.attr('id') ?? ''}'.toLowerCase())) continue;
+    if (const {'presentation', 'none'}.contains(t.attr('role'))) continue;
+    const others = {'table', 'img', 'pre', 'form', 'input', 'h1', 'h2', 'h3', 'blockquote'};
+    if (t.elements.any((d) => others.contains(d.tag))) continue;
+    final read = _rowsOf(t);
+    if (read == null) continue;
+    final linked = t.elements.where((d) => d.tag == 'a').fold(0, (n, a) => n + _visible(a.textContent));
+    if (linked * 2 > _visible(t.textContent)) continue;
+    final caption = t.elements.where((d) => d.tag == 'caption').firstOrNull;
+    final table = HtmlNode.element(_tableTag);
+    _cells[table] = read;
+    _replace(t, table, const []);
+    if (caption != null && _clean(caption.textContent).isNotEmpty) {
+      caption.remove();
+      final words = HtmlNode.element('figcaption')..parent = table.parent;
+      for (final c in caption.children) {
+        words.append(c);
+      }
+      table.parent!.children.insert(table.parent!.children.indexOf(table) + 1, words);
+    }
+  }
+}
+
+/// The rows of [table], each as long as the others, and how many of the
+/// first name its columns; null when it is no table of data to show.
+({List<List<String>> rows, int heads})? _rowsOf(HtmlNode table) {
+  final rows = <List<String>>[];
+  var heads = 0;
+  // Cells that reach down into rows to come, by column.
+  final down = <int, int>{};
+  for (final tr in table.elements.where((d) => d.tag == 'tr')) {
+    if (rows.length > _mostRows) return null;
+    final row = <String>[];
+    void reach() {
+      while ((down[row.length] ?? 0) > 0) {
+        down[row.length] = down[row.length]! - 1;
+        row.add('');
+      }
+    }
+
+    var bold = true;
+    for (final c in tr.children.where((d) => d.tag == 'td' || d.tag == 'th')) {
+      reach();
+      for (final mark in c.elements.where((d) => d.tag == 'sup' && _mark.hasMatch(_clean(d.textContent))).toList()) {
+        mark.remove();
+      }
+      final says = _plainText(c).replaceAll('\n', ' ');
+      if (says.length > 160) return null;
+      if (says.isNotEmpty && c.tag != 'th' && !_inBold(c)) bold = false;
+      final tall = int.tryParse(c.attr('rowspan') ?? '') ?? 1;
+      final wide = (int.tryParse(c.attr('colspan') ?? '') ?? 1).clamp(1, 60);
+      for (var i = 0; i < wide; i++) {
+        if (tall > 1) down[row.length] = math.min(tall, _mostRows) - 1;
+        row.add(i == 0 ? says : '');
+      }
+    }
+    reach();
+    if (row.every((c) => c.isEmpty)) continue;
+    if (heads == rows.length && (tr.parent?.tag == 'thead' || bold)) heads++;
+    rows.add(row);
+  }
+  final wide = rows.fold(0, (n, r) => math.max(n, r.length));
+  for (final r in rows) {
+    r.addAll(List.filled(wide - r.length, ''));
+  }
+  final empty = [for (var c = 0; c < wide; c++) if (rows.every((r) => r[c].isEmpty)) c];
+  for (final c in empty.reversed) {
+    for (final r in rows) {
+      r.removeAt(c);
+    }
+  }
+  final columns = wide - empty.length;
+  if (rows.length < 2 || rows.length > _mostRows || columns < 2 || columns > _mostColumns) return null;
+  // Most of its cells say something, and briefly: else it is a layout.
+  final said = [for (final r in rows) ...r.where((c) => c.isNotEmpty)];
+  if (said.length * 2 < rows.length * columns || said.fold(0, (n, c) => n + c.length) > said.length * 60) return null;
+  // Words over columns of numbers are what the columns are called.
+  final digit = RegExp(r'\d');
+  if (heads == 0 &&
+      !rows.first.any((c) => c.isEmpty || digit.hasMatch(c)) &&
+      [for (var c = 0; c < columns; c++) c].any((c) => rows.skip(1).every((r) => digit.hasMatch(r[c])))) {
+    heads = 1;
+  }
+  return (rows: rows, heads: heads < rows.length ? math.min(heads, 3) : 0);
+}
+
+/// What the numbers of sources and notes are called, where a page sets them
+/// in small type and says so only in its style sheet.
+final _markName = RegExp(r'citation|(foot|end)-?note|note-?ref|fn-?ref|reference');
+
+/// Numbers of sources and notes stuck to a sentence made marks above the
+/// line, which are seen and not said: "higher risk.1 Basic".
+void _raiseMarks(HtmlNode root) {
+  for (final e in root.elements.where((e) => const {'span', 'a', 'cite', 'small', 'b'}.contains(e.tag)).toList()) {
+    if (!root.contains(e) || !_markName.hasMatch('${e.attr('class') ?? ''} ${e.attr('id') ?? ''}'.toLowerCase())) continue;
+    if (!_mark.hasMatch(_clean(e.textContent)) || _inside(e, 'sup') || e.elements.any((d) => d.tag == 'sup')) continue;
+    final sup = HtmlNode.element('sup');
+    if (e.tag == 'a') {
+      final parent = e.parent!;
+      parent.children[parent.children.indexOf(e)] = sup..parent = parent;
+      sup.append(e);
+    } else {
+      _replace(e, sup, e.children);
+    }
   }
 }
 
@@ -1163,6 +1419,7 @@ Article extractArticle(String page, {
   _prune(doc, (e) => _isJunk(e, fair) && (densest == null || !e.contains(densest)));
   final scores = _Scores(doc, fair);
   var root = scores.content(doc);
+  _takeBoxesOver(root);
   _tidy(root, meta, fair, canonical, keep: scores.best);
   dropBareLinks(root);
   _linkAddresses(root);
@@ -1334,7 +1591,7 @@ bool _isJunk(HtmlNode e, Set<String> fair) =>
 
 bool _isJunkFor(HtmlNode e, Set<String> fair) {
   if (_hidden(e)) return true;
-  if (_junkTags.contains(e.tag) && !fair.contains('<${e.tag}>')) return true;
+  if (_junkTags.contains(e.tag) && !fair.contains('<${e.tag}>') && !(e.tag == 'aside' && _boxOf(e) != null)) return true;
   final role = e.attr('role')?.trim().toLowerCase();
   if (role != null && _junkRoles.contains(role)) return true;
   final words = _nameWords(e);
@@ -1547,7 +1804,7 @@ const _blockTags = {
   'p', 'div', 'section', 'article', 'aside', 'header', 'footer', 'nav', 'main', 'ul', 'ol', 'dl', 'li', 'dt', 'dd',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4',
   'h5', 'h6', 'figure', 'figcaption', 'form', 'fieldset', 'hr', 'address', 'details', 'summary', 'hgroup',
-  'center', 'menu',
+  'center', 'menu', _boxTag,
 };
 
 const _headingTags = {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'};
@@ -1947,6 +2204,9 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep
   _prune(root, (e) => (e.attr('lang') ?? '').toLowerCase().contains('fonipa') || (e.tag == 'sup' && e.textContent.trim() == 'ⓘ'));
   _dropBackMatter(root);
   _dropStoryBoxes(root, url, meta.site, kept);
+  _raiseMarks(root);
+  _markTables(root, kept);
+  _markBoxes(root, kept);
 
   // From the innermost blocks out, so each is judged by what is left in it.
   final stats = _Stats(root);
@@ -1959,6 +2219,11 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep
   }
   for (final e in root.elements.toList().reversed) {
     if (kept(e) || !_drop(e, stats, byline)) continue;
+    // A space alone in bold still stands between two words.
+    if (!_blockTags.contains(e.tag) && e.textContent.contains(RegExp(r'\s')) && _visible(e.textContent) == 0) {
+      _replace(e, HtmlNode.text(' '), const []);
+      continue;
+    }
     stats.subtract(e);
     e.remove();
   }
@@ -1979,6 +2244,7 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep
   _markPosts(root);
   _markCredits(root);
   _dropPullQuotes(root);
+  _dropEmptyBoxes(root);
   for (final h in root.elements.where((e) => _headingTags.contains(e.tag) && isPassage(_clean(e.textContent))).toList()) {
     _replace(h, HtmlNode.element('p'), h.children);
   }
@@ -2013,7 +2279,7 @@ bool _boldHeadings(HtmlNode root) {
     if (RegExp(r'[.,:;!…]["”’»)]*$').hasMatch(raw)) continue;
     if (p.elements.any((e) => e.tag == 'img' || e.tag == 'br')) continue;
     if (const {'li', 'td', 'th', 'blockquote', 'figcaption', 'figure'}.contains(p.parent?.tag)) continue;
-    if (!_inBold(p)) continue;
+    if (!_inBold(p) || _inside(p, _boxTag)) continue;
     // A heading heads something: a paragraph, be it one short sentence, and
     // not another bold line.
     final next = _clean(all[i + 1].textContent);
@@ -2145,8 +2411,9 @@ void _dropBackMatter(HtmlNode root) {
 /// Whether [e], inside the article, is not part of it (see [_tidy]).
 bool _drop(HtmlNode e, _Stats stats, String? byline) {
   final len = stats.text[e] ?? 0;
-  // Preserve the short wrappers that hold an illustration.
-  if (e.tag == 'img' || (len < 25 && e.elements.any((n) => n.tag == 'img'))) return false;
+  // Preserve the short wrappers that hold an illustration, or a table.
+  if (e.tag == 'img' || e.tag == _tableTag) return false;
+  if (len < 25 && e.elements.any((n) => n.tag == 'img' || n.tag == _tableTag)) return false;
   if (len == 0) return e.tag != 'br' && e.tag != 'hr';
   // A link of the site's own asking, loose between the paragraphs. In a box
   // that asks as a whole, the box goes, with what explains the link.
@@ -2167,9 +2434,9 @@ bool _drop(HtmlNode e, _Stats stats, String? byline) {
   }
   if (_isPlug(e, len)) return true;
   if (stats.linkDensity(e) > 0.5 && _linkBlocks.contains(e.tag) && !(e.tag == 'p' && _saysMore(e))) return true;
-  if (e.tag == 'figure' && !e.elements.any((d) => d.tag == 'figcaption' || d.tag == 'img')) return true;
-  // A table of data (an infobox) is not read; one laid out to hold the
-  // page's text is read for its text.
+  if (e.tag == 'figure' && !e.elements.any((d) => const {'figcaption', 'img', _tableTag}.contains(d.tag))) return true;
+  // A table of data that is not shown as one ([_markTables]: an infobox, one
+  // too wide) goes; one laid out to hold the page's text is read for it.
   if (e.tag == 'table' && !_holdsText(e)) return true;
   return len < 25 && _wrappers.contains(e.tag) && !e.elements.any((d) => _textBlocks.contains(d.tag));
 }
@@ -2241,7 +2508,7 @@ void _dropBareHeadings(HtmlNode root) {
   for (final e in root.elements) {
     if (_headingTags.contains(e.tag)) {
       items.add(e);
-    } else if (_hasOwnText(e)) {
+    } else if (_hasOwnText(e) || e.tag == _tableTag) {
       items.add(e);
     }
   }
@@ -2932,7 +3199,7 @@ const _keptInline = {
 const _renamed = {
   'section': 'div', 'article': 'div', 'main': 'div', 'center': 'div', 'address': 'div', 'details': 'div',
   'summary': 'div', 'hgroup': 'div', 'header': 'div', 'footer': 'div', 'font': 'span', 'big': 'span',
-  'tt': 'code', 'strike': 's', 'acronym': 'abbr', 'nobr': 'span',
+  'tt': 'code', 'strike': 's', 'acronym': 'abbr', 'nobr': 'span', _boxTag: 'div',
 };
 
 /// [root]'s content as XHTML: only the elements kept above, ids and
@@ -2976,7 +3243,7 @@ String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
   /// table or some code.
   bool pictured(HtmlNode n) =>
       _clean(n.textContent).length <= _longestCaption &&
-      !n.elements.any((d) => const {'pre', 'blockquote', 'table', 'ul', 'ol', 'h1', 'h2', 'h3'}.contains(d.tag));
+      !n.elements.any((d) => const {'pre', 'blockquote', 'table', _tableTag, 'ul', 'ol', 'h1', 'h2', 'h3'}.contains(d.tag));
 
   walk = (HtmlNode n) {
     if (n.isText) {
@@ -3010,6 +3277,15 @@ String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
           '${to == null ? '' : ' data-href="${_escape(to, attr: true)}"'}/>');
       return;
     }
+    if (_cells[n] case (:final rows, :final heads)) {
+      out.write('<table data-cells="">');
+      for (final (i, row) in rows.indexed) {
+        final cell = i < heads ? 'th' : 'td';
+        out.write('<tr>${[for (final c in row) '<$cell>${_escape(c)}</$cell>'].join()}</tr>');
+      }
+      out.write('</table>');
+      return;
+    }
     if (tag == 'table') {
       // Only tables laid out to hold text are left (see _drop): each cell
       // is a block of its own.
@@ -3025,13 +3301,14 @@ String _xhtml(HtmlNode root, Uri url, {Map<String, Uri>? images}) {
       n.children.forEach(walk);
       return;
     }
+    final set = tag == _boxTag ? ' data-box=""' : (tag == 'p' && n.attrs.containsKey(_boxTitle) ? ' data-box-title=""' : '');
     tag = _renamed[tag] ?? tag;
     if (!_keptBlocks.contains(tag) && !_keptInline.contains(tag)) {
       // Anything else (custom elements, wrappers): its content stays.
       n.children.forEach(walk);
       return;
     }
-    final attrs = StringBuffer();
+    final attrs = StringBuffer(set);
     final id = n.attr('id') ?? (tag == 'a' ? n.attr('name') : null);
     if (id != null && id.trim().isNotEmpty) attrs.write(' id="${_escape(id.trim(), attr: true)}"');
     final lang = n.attr('lang') ?? n.attr('xml:lang');

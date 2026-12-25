@@ -322,4 +322,57 @@ void main() {
     expect([for (final b in blocks) if (b.role == BlockRole.caption) b.text], ['The bridge.', 'The river.']);
     expect(blocks.last.role, BlockRole.paragraph);
   });
+
+  group('how a block is set:', () {
+    List<String?> marks(String html) => [for (final b in blocksFromHtml('<html><body>$html</body></html>')) b.look.mark];
+    final point = String.fromCharCode(0x2022);
+
+    test('a list numbers its items as it says', () {
+      expect(marks('<ul><li>a b</li><li><p>c d</p><p>more of it</p></li></ul>'), [point, point, null]);
+      expect(marks('<ol><li>a b</li><li>c d</li></ol>'), ['1.', '2.']);
+      expect(marks('<ol start="9"><li>a b</li><li>c d</li><li value="20">e f</li><li>g h</li></ol>'), ['9.', '10.', '20.', '21.']);
+      expect(marks('<ol type="a" start="26"><li>a b</li><li>c d</li></ol>'), ['z.', 'aa.']);
+      expect(marks('<ol type="I" start="8"><li>a b</li><li>c d</li></ol>'), ['VIII.', 'IX.']);
+      expect(marks('<ol reversed><li>a b</li><li>c d</li></ol>'), ['2.', '1.']);
+    });
+
+    test('one that writes its marks itself, or has none, is given none', () {
+      expect(marks('<ul><li>1. first</li><li>• second</li><li>(a) third</li></ul>'), [null, null, null]);
+      expect(marks('<ul style="margin:0; list-style-type: none"><li>a b</li></ul>'), [null]);
+      expect(marks('<ul><li>A mill</li></ul>'), [point], reason: 'an article is no mark');
+    });
+
+    test('a list in a list goes on where it was', () {
+      final blocks = blocksFromHtml('<html><body><ol><li>One<ul><li>Within</li></ul></li><li>Two</li></ol><p>After</p></body></html>');
+      expect([for (final b in blocks) (b.look.mark, b.look.depth)], [('1.', 1), (point, 2), ('2.', 1), (null, 0)]);
+    });
+
+    test('a list in a quotation is quoted, and what a term means stands in from it', () {
+      final blocks = blocksFromHtml('<html><body><blockquote><p>He said:</p><ul><li>go home</li></ul></blockquote>'
+          '<dl><dt>Hopper</dt><dd>Where the grain goes in.</dd></dl></body></html>');
+      expect([for (final b in blocks) (b.look.quoted, b.look.depth)], [(true, 0), (true, 1), (false, 0), (false, 1)]);
+      expect(blocks[1].role, BlockRole.listItem);
+    });
+
+    test('boxes are told apart, and a table marked to be shown is one block of cells', () {
+      final blocks = blocksFromHtml('<html><body><p>Before.</p><div data-box=""><p data-box-title="">Key points</p><p>One thing.</p></div>'
+          '<div data-box=""><p>Another.</p></div>'
+          '<table data-cells=""><tr><th>Wind</th><th>Sacks</th></tr><tr><td>Gale</td><td>9</td></tr><tr><td>None</td></tr></table>'
+          '<table><tr><td>Read</td><td>out</td></tr></table></body></html>');
+      expect([for (final b in blocks) b.look.box], [0, 1, 1, 2, 0, 0]);
+      expect([for (final b in blocks) b.look.boxTitle], [false, true, false, false, false, false]);
+      final table = blocks[4];
+      expect(table.role, BlockRole.grid);
+      expect(table.look.cells, [['Wind', 'Sacks'], ['Gale', '9'], ['None', '']]);
+      expect(table.look.heads, 1);
+      expect(table.speakable, isFalse);
+      expect(blocks[5].role, BlockRole.table, reason: "a book's own is read a row at a time");
+      for (final b in blocks) {
+        final kept = Block.fromJson(Map<String, Object?>.from(jsonDecode(jsonEncode(b.toJson())) as Map));
+        expect(kept.look.toJson(), b.look.toJson());
+        expect(kept.withRole(BlockRole.caption).withImageSize(3, 4).withLinks(const []).look.toJson(), b.look.toJson());
+      }
+      expect(blocks.first.toJson().containsKey('lk'), isFalse, reason: 'a plain paragraph is kept as it was');
+    });
+  });
 }

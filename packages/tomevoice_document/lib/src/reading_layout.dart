@@ -167,7 +167,7 @@ class LayoutItem {
   final int unitCount;
 
   /// A block shown but never spoken (a footnote, a caption, a picture's
-  /// text): it has no units. Only in layouts built with displayOnly.
+  /// text, a table): it has no units. Only in layouts built with displayOnly.
   final bool displayOnly;
 
   bool get isTitle => block == null;
@@ -339,8 +339,8 @@ class ReadingLayout {
   static final _notLetterOrDigit = RegExp(r'[^\p{L}\p{N}]', unicode: true);
 
   /// Roles whose text [build] can show without speaking: notes, captions,
-  /// a picture's words.
-  static const displayOnlyRoles = {BlockRole.footnote, BlockRole.caption, BlockRole.figure};
+  /// a picture's words, a table.
+  static const displayOnlyRoles = {BlockRole.footnote, BlockRole.caption, BlockRole.figure, BlockRole.grid};
 
   /// The layout of [book]. With [displayOnly], blocks of [displayOnlyRoles]
   /// that the voice skips are items too, with no units, where they stand

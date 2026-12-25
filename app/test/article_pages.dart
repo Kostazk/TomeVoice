@@ -185,6 +185,43 @@ const mediumPage = r'''<!doctype html><html lang="en"><head><title>The quiet joy
 </div></div></div></body></html>
 ''';
 
+/// A page that says things in more ways than paragraphs: lists, a quotation,
+/// boxes, tables, numbers for its sources; and that has boxes of its site's
+/// own among them. All of it is made up.
+const millsPage = r'''<!DOCTYPE html><html lang="en"><head><title>How a windmill turns wind into flour | Millers' Almanac</title>
+<meta property="og:site_name" content="Millers' Almanac"><meta name="author" content="Ada Stone"></head><body>
+<nav><ul><li><a href="/a">Mills</a></li><li><a href="/b">Rivers</a></li></ul></nav>
+<main><h1>How a windmill turns wind into flour</h1>
+<div class="page"><div class="short-definition"><div class="short-definition__label">Definition</div>
+<div class="short-definition__text"><p>A windmill is a machine that takes the push of the wind and turns it into work.</p></div></div>
+<div class="page-body">
+<div class="c-callout c-callout--points"><h3 class="c-callout__heading">Key points</h3><div class="c-callout__body"><ul>
+<li>The sails face the wind, and the miller keeps them there.</li><li>Two stones do the grinding, and only the upper one turns.</li>
+<li>A mill stops for want of grain more often than for want of wind.</li></ul></div></div>
+<h2>From the sails to the stones</h2>
+<p>The sails turn a long shaft set at a slight slope, and the shaft carries a great wheel with wooden teeth.<span class="inline-citation"><span>1</span></span> The teeth meet a second wheel that stands upright, and so the turning goes from the roof down to the floor where the stones lie.</p>
+<div class="ad-slot">Advertisement</div>
+<p>Old millers liked wood for the teeth because a broken one could be cut again by evening. Iron ran more quietly, but a mill that lost an iron tooth stood still until the smith had time for it.</p>
+<div class="callout newsletter-callout"><h3>Never miss a mill</h3><p>Sign up for our newsletter and get the best of the almanac every Friday morning.</p></div>
+<p>A good miller did four things before letting the brake go:</p>
+<ol start="1"><li>looked at the sky, and at the smoke of the village;</li><li>set the cloth on the sails to suit the wind:<ul><li>full cloth for a breeze</li><li>bare frames for a gale</li></ul></li><li>filled the hopper;</li><li>listened.</li></ol>
+<div class="c-callout"><h3 class="c-callout__heading">Did you know?</h3><p>A mill left with its sails set as an upright cross was at rest, and one set as a slanted cross was closed for longer.</p></div>
+<h2>What the miller heard</h2>
+<p>The sound of the stones said more than any gauge, as one of them wrote to his daughter:</p>
+<blockquote><p>When they whisper, you have grain. When they ring, you have none, and you had better run.</p><p>I have run many times, and I was late only once.</p></blockquote>
+<aside class="pull-quote"><p>A mill that lost an iron tooth stood still until the smith had time for it.</p></aside>
+<ul><li><strong>Low and even</strong>:<strong> </strong>the grain is running and the gap is right.</li><li><strong>High and thin</strong>:<strong> </strong>the hopper is nearly empty.</li></ul>
+<div class="notecard note"><p><strong>Note:</strong> None of this can be learned from a book, which is why the almanac says so little about it.</p></div>
+<h2>How much flour a mill makes</h2>
+<p>The figures below come from a single mill over one dry autumn, and another mill in another year would have its own.</p>
+<table class="data"><caption>Flour ground in a day, in sacks</caption><thead><tr><th>Wind</th><th>Sails</th><th>Sacks</th></tr></thead>
+<tbody><tr><td>Breeze</td><td>Full cloth</td><td>4</td></tr><tr><td>Fresh wind</td><td>Half cloth</td><td>11</td></tr><tr><td>Gale</td><td>Bare frames</td><td>9.5</td></tr></tbody></table>
+<table class="more"><tr><td><a href="/x">Watermills of the north</a></td><td><a href="/y">The last horse mill</a></td></tr><tr><td><a href="/z">Tide mills</a></td><td><a href="/w">Hand mills</a></td></tr></table>
+<table><tr><th>Mill</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th><th>All</th></tr><tr><td>North</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>28</td></tr></table>
+<p>A gale fills fewer sacks than a fresh wind, since half the day goes on holding the mill back. The best days were the dull ones, when nothing had to be done in a hurry and the stones ran from dawn until the light went.</p>
+<div class="related-box"><h3>Key facts</h3><p>More about mills and the people who kept them, from the same pages of the almanac.</p></div>
+</div></div></main></body></html>''';
+
 const shopPage = r'''<!DOCTYPE html><html><head><title>Example Store - Home</title><meta property="og:site_name" content="Example Store"></head>
 <body>
 <header><nav><ul><li><a href="/men">Men</a></li><li><a href="/women">Women</a></li><li><a href="/kids">Kids</a></li><li><a href="/sale">Sale</a></li></ul></nav></header>

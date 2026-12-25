@@ -258,7 +258,8 @@ int wordCountOf(Book book) {
   var n = 0;
   for (final s in book.sections) {
     for (final b in s.blocks) {
-      n += countWords(b.text);
+      // A table is looked at, not read.
+      if (b.role != BlockRole.grid) n += countWords(b.text);
     }
   }
   return n;

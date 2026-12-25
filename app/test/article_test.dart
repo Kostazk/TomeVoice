@@ -661,6 +661,102 @@ void main() {
     expect(title('A summer by the sea: The Pier Essays'), 'A summer by the sea: The Pier Essays');
   });
 
+  group('what its writer set apart stays so, in our own plain way:', () {
+    final article = extractArticle(millsPage, url: Uri.parse('https://almanac.example/mills'));
+    final book = parseTextString(article.html, id: 'mills', filename: 'mills.html', kind: SourceKind.html);
+    final blocks = [for (final s in book.sections) ...s.blocks];
+    Block of(String start) => blocks.firstWhere((b) => b.text.startsWith(start));
+
+    test('lists have their points, their numbers and their lists within', () {
+      expect(of('The sails face').look.mark, String.fromCharCode(0x2022));
+      expect([for (final b in blocks) if (b.look.mark?.endsWith('.') ?? false) b.look.mark], ['1.', '2.', '3.', '4.']);
+      expect(of('full cloth for').look.depth, 2);
+      expect(of('filled the hopper').look.depth, 1);
+      expect(of('Low and even').text, 'Low and even: the grain is running and the gap is right.',
+          reason: 'a space that stood alone in bold is still a space');
+    });
+
+    test('a quotation is one, and a sentence of the text in large letters is not there twice', () {
+      expect([for (final b in blocks) if (b.look.quoted) b.text], [startsWith('When they whisper'), startsWith('I have run')]);
+      expect(article.html.split('until the smith had time').length, 2);
+    });
+
+    test('a box has its name, which heads nothing else', () {
+      final names = [for (final b in blocks) if (b.look.boxTitle) b];
+      expect([for (final b in names) b.text], ['Definition', 'Key points', 'Did you know?']);
+      expect([for (final b in names) b.role], everyElement(BlockRole.paragraph));
+      expect(of('The sails face').look.box, names[1].look.box);
+      expect(of('A mill left with').look.box, names[2].look.box);
+      expect([for (final b in blocks) if (b.role == BlockRole.heading) b.text], [
+        'How a windmill turns wind into flour',
+        'From the sails to the stones',
+        'What the miller heard',
+        'How much flour a mill makes',
+      ]);
+      final note = of('Note: None');
+      expect(note.look.box, greaterThan(0), reason: 'one that only its first word names');
+      expect(note.look.boxTitle, isFalse);
+      expect(of('The sails turn').look.box, 0);
+    });
+
+    test("a site's own box is none of the article, called so or not", () {
+      expect(article.text, isNot(contains('newsletter')));
+      expect(article.text, isNot(contains('More about mills')));
+    });
+
+    test('a table of data is shown, with its caption; one of links or too wide for a page is not', () {
+      final table = blocks.singleWhere((b) => b.role == BlockRole.grid);
+      expect(table.look.cells, [
+        ['Wind', 'Sails', 'Sacks'],
+        ['Breeze', 'Full cloth', '4'],
+        ['Fresh wind', 'Half cloth', '11'],
+        ['Gale', 'Bare frames', '9.5'],
+      ]);
+      expect(table.look.heads, 1);
+      final after = blocks[blocks.indexOf(table) + 1];
+      expect((after.role, after.text), (BlockRole.caption, 'Flour ground in a day, in sacks'));
+      final spoken = flattenSpeakable(book).map((u) => u.text).join(' ');
+      expect(spoken, isNot(contains('Half cloth')));
+      expect(article.text, isNot(contains('Half cloth')), reason: 'nor is it counted with the words');
+      expect(article.html, isNot(contains('Watermills of the north')));
+      expect(article.html, isNot(contains('North')));
+    });
+
+    test("a source's number is seen and not said", () {
+      final said = flattenSpeakable(book).firstWhere((u) => u.text.startsWith('The sails turn'));
+      expect(said.text, endsWith('teeth.1'));
+      expect(said.silent, hasLength(1));
+    });
+
+    test('a page laid out in boxes has none, and a part of an article called so is a part', () {
+      String page(String body) => '<html><head><title>T</title></head><body><article>$body</article></body></html>';
+      const words = 'The river falls four metres here, and three mills once stood on its left bank, one above the other.';
+      final all = extractArticle(
+        page([for (var i = 0; i < 6; i++) '<div class="text-box"><h2>Part $i</h2><p>$words Now $i.</p><p>$words Then $i.</p></div>'].join()),
+        url: Uri.parse('https://a.example/x'),
+      );
+      expect(all.html, isNot(contains('data-box')));
+      expect(all.html, contains('<h2>Part 3</h2>'));
+      final part = extractArticle(
+        page([
+          for (final h in ['The river', 'The mills', 'Key takeaways']) '<section><h2>$h</h2><p>$words $h.</p><p>$words It is $h.</p></section>',
+        ].join()),
+        url: Uri.parse('https://a.example/y'),
+      );
+      expect(part.html, contains('<h2>Key takeaways</h2>'));
+    });
+
+    test('a box with nothing in its name is known by what it is called, among plain paragraphs', () {
+      const words = 'The river falls four metres here, and three mills once stood on its left bank, one above the other.';
+      final a = extractArticle(
+        '<html lang="el"><head><title>T</title></head><body><article><p>$words</p><div class="x7f2"><p><b>Με μια ματιά</b></p>'
+        '<ul><li>Τρεις μύλοι στην όχθη</li><li>Τέσσερα μέτρα πτώση</li></ul></div><p>Again: $words</p><p>And so on: $words</p></article></body></html>',
+        url: Uri.parse('https://a.example/z'),
+      );
+      expect(a.html, contains('<p data-box-title="">Με μια ματιά</p>'));
+    });
+  });
+
   test('a site is called by its name, not by all it says of itself', () {
     String site(String head, String url) => extractArticle(
           '<html><head>$head</head><body><article><h1>The harbour garden</h1>'

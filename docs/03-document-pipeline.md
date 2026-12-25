@@ -96,15 +96,22 @@ element-to-role mapping does most of the classification:
 |---|---|
 | `h1`–`h6` | `heading` |
 | `p`, `div` with text | `paragraph` |
-| `li` | `listItem` |
+| `li`, `dt`, `dd` | `listItem` |
 | `blockquote` | `quote` |
 | `figcaption`, `epub:type="caption"` | `caption` |
 | `epub:type="footnote" \| "rearnote" \| "note"`, `role="doc-footnote"` | `footnote` |
 | `epub:type="pagebreak"` | `pageNumber` |
 | `table` | `table` |
+| `table` with `data-cells` (the app's own articles) | `grid` |
 | `pre`, `code` | `code` |
 | `math`, MathML | `math` |
 | `img` | `figure`: the picture stored under `books/<id>/img/` and shown in the text, never spoken |
+
+**How a block is set.** A block's `BlockLook` says what stands round it beyond its role: the mark
+its list puts before it (from `start`, `type`, `value` and `reversed`; none where the item writes its
+own), how many lists it is in, whether it is quoted, which box it is in and whether it is what that
+box is called, and a `grid`'s cells. It is drawn and never said, by `set_apart.dart` for the scroll
+and the pages alike.
 
 **What is not read.** Covers, picture-only sections, contents pages, copyright pages,
 Project Gutenberg's header and licence, and transcribers' notes are found and passed over
@@ -588,6 +595,16 @@ for the cover of one with no picture (`article_images.dart`). Pasted words bring
 copied with them. An article of 1,200 words or more has its own headings as chapters
 (`articleChapters` in the documents package); one saved before is cut as it is opened, its
 place carried across.
+
+What a page sets apart is kept in the app's own plain way, never in the page's. Lists and quotations
+are what their tags say. Boxes and tables are told once, as the article is made, and written into its
+document as `data-box`, `data-box-title` and `data-cells`, so that a book's own tables are still read
+a row at a time. Nearly every block with a frame on the web is the site's own, so a box is one only by
+what its makers call it ("callout", "admonition") together with a name set over it, or by a name such
+as "Key points" where it stands among plain paragraphs (`_boxOf`); never one that asks for something,
+is mostly links, or holds much of the article. When in doubt it stays paragraphs, and nothing is lost.
+Its name is a paragraph, not a heading, so it is no chapter. A table is shown when its cells are short
+and it is at most eight columns wide and forty rows long (`_rowsOf`); it is not read aloud nor counted.
 
 A post on X is read as its whole thread (`x_thread.dart`). X shows threads only on its own pages, so
 they come from FxTwitter's public API, which is sent the post's number; when that fails, X's own
