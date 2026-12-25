@@ -1264,6 +1264,41 @@ void main() {
       expect(BackgroundReading.current.value, isNull);
       await finish(tester);
     });
+
+    testWidgets('left paused, Read opens it paused and Continue reads on', (tester) async {
+      withSound();
+      final store = LibraryStore(_tmp);
+      final layout = ReadingLayout.build(chaptered);
+      final nav = await pumpShelf(tester);
+      Future<void> open({bool play = false}) async {
+        unawaited(nav.push(MaterialPageRoute<void>(
+          builder: (_) => ReaderScreen(layout: layout, store: store, autoplay: play),
+        )));
+        // Playing, the voice's glow never settles: frames enough for a page.
+        for (var i = 0; i < 16; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await open(play: true);
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await nav.maybePop();
+      await tester.pumpAndSettle();
+      expect(BackgroundReading.current.value?.playing, isFalse);
+
+      await open();
+      expect(find.byTooltip('Play'), findsOneWidget);
+      await nav.maybePop();
+      await tester.pumpAndSettle();
+      expect(BackgroundReading.current.value?.playing, isFalse);
+
+      await open(play: true);
+      expect(find.byTooltip('Pause'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await finish(tester);
+    });
   });
 
   group('listening controls', () {

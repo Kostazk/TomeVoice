@@ -318,11 +318,24 @@ class PlaybackScheduler {
   /// The voice, ready before the sound was, comes in no sooner than this.
   DateTime? _notBefore;
 
+  /// Whether that sound was left out, for first words held for this sentence:
+  /// it comes after all if they were made another way than it is said now.
+  bool _unopened = false;
+
   void _open() {
     // Its first words made already: at the very start of something they wait
-    // for the sound, and anywhere else they come at once, without it.
-    final ready = _startAhead != null;
-    if (ready && _next > 0) return;
+    // for the sound, and anywhere else they come at once, without it. Those
+    // of another sentence, where the reader was before scrolling on, are no
+    // help to this one.
+    final ready = _startAhead?.unit == _next;
+    if (ready && _next > 0) {
+      _unopened = true;
+      return;
+    }
+    _ring(ready: ready);
+  }
+
+  void _ring({required bool ready}) {
     final sound = opening?.call();
     if (sound == null) return;
     _opened = true;
@@ -332,6 +345,7 @@ class PlaybackScheduler {
 
   void _hush() {
     _notBefore = null;
+    _unopened = false;
     if (!_opened) return;
     _opened = false;
     unawaited(service.hush());
@@ -885,7 +899,11 @@ class PlaybackScheduler {
   RenderedSpeech? _takeAhead(int i, String key) {
     final ahead = _startAhead;
     _startAhead = null;
-    if (ahead == null || ahead.unit != i || ahead.key != key || _levelDb != null) return null;
+    if (ahead == null || ahead.unit != i || ahead.key != key || _levelDb != null) {
+      if (_unopened) _ring(ready: false);
+      _unopened = false;
+      return null;
+    }
     VoiceLog.instance.note('first part made ahead', {'unit': i});
     return ahead.speech;
   }
