@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'article.dart' show dateLabel;
 import 'instapaper.dart';
 import 'library_store.dart';
 import 'speech_service.dart';
@@ -189,6 +190,15 @@ class _InstapaperScreenState extends State<InstapaperScreen> {
         padding: EdgeInsets.zero,
         onChanged: (v) => unawaited(_paper.archiveFinished(widget.store, on: v)),
       ),
+      SwitchRow(
+        title: 'Highlight there what you quote here',
+        subtitle: 'In articles that came from Instapaper. It takes five a month from a free account',
+        value: _paper.highlights,
+        padding: EdgeInsets.zero,
+        onChanged: (v) => unawaited(_paper.highlightQuotes(widget.store, on: v)),
+      ),
+      if (_paper.highlights && _paper.waiting > 0)
+        Text(_waiting(_paper.waiting, _paper.resting), style: faint),
       if (_paper.before > 0) ...[
         const SizedBox(height: Gap.xl),
         const SectionTitle('Saved there before'),
@@ -243,6 +253,14 @@ class _InstapaperScreenState extends State<InstapaperScreen> {
           ),
       ],
     ];
+  }
+
+  /// How many quotes wait to be highlighted there, and for what.
+  static String _waiting(int n, DateTime? until) {
+    final quotes = n == 1 ? 'One quote waits' : '$n quotes wait';
+    if (until == null) return '$quotes to be sent.';
+    final day = dateLabel((year: until.year, month: until.month, day: until.day));
+    return 'This month’s are used up. $quotes for $day.';
   }
 
   static String _ago(DateTime? at) {

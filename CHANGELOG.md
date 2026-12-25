@@ -135,7 +135,14 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   under Instapaper, with an access token for your own account. The app says when one could not be
   read. Those saved before it was connected come 20 at a time, when you ask, and one you removed
   here comes again if you save it again. There is a switch to archive in Instapaper what you finish
-  here; it is off until you turn it on.
+  here; it is off until you turn it on. What you quote in an article that came from there is
+  highlighted there too, with your note, unless you turn that off. Instapaper takes five a month
+  from a free account; the rest wait for the next month, and the app says how many.
+
+- **Your quotes as files.** In Settings, under Quotes as files, pick a folder, and each article or
+  book you quote from has a file of its own there, with your notes, where it is from and its
+  address, as Markdown or plain text. It is written again when its quotes change, and removed when
+  the last is. Those of a secret shelf are never written.
 
 - **The voice starts sooner, and does not stop for a summary.** A summary being written gives way
   while a sentence is made to be read aloud. On a phone with 12 GB of memory or more the voice of

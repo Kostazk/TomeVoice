@@ -46,6 +46,7 @@ import 'neural_voices.dart';
 import 'own_fonts.dart';
 import 'prefs.dart';
 import 'premium_store.dart';
+import 'quote_files.dart';
 import 'reader_screen.dart';
 import 'reading_rules.dart';
 import 'saved_screen.dart';
@@ -615,6 +616,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       BookSync.instance.start(store);
       // Articles saved to Instapaper since.
       Instapaper.instance.start(store);
+      // The quotes as files, where the reader keeps them so.
+      QuoteFiles.instance.start(store);
       store.placeChanges.addListener(_scheduleSync);
       // The recordings of articles finished since (or as the app closed).
       store.placeChanges.addListener(_scheduleClear);

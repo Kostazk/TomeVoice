@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/instapaper.dart';
 import 'package:tomevoice_spike/library_store.dart';
+import 'package:tomevoice_spike/marks.dart';
 import 'package:tomevoice_spike/safe_file.dart';
 
 import 'article_pages.dart';
@@ -31,6 +32,11 @@ class _Site {
   /// Its own text of some, by id.
   final copies = <int, String>{};
   var token = _token;
+
+  /// Highlighted from here: which article, what and the note; and how many
+  /// more it takes this month.
+  final lit = <(int, String, String?)>[];
+  var room = 5;
 
   String get base => 'http://127.0.0.1:${server.port}';
   Uri get api => Uri.parse('$base/api/2/');
@@ -85,6 +91,21 @@ class _Site {
           } else {
             archived.add(id);
             json(marks.firstWhere((m) => m['id'] == id)..['archived'] = true);
+          }
+        } else if (path.endsWith('/highlights')) {
+          final id = int.parse(req.uri.pathSegments[3]);
+          final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map;
+          final text = body['text'] as String;
+          if (lit.any((l) => l.$1 == id && l.$2 == text)) {
+            res.statusCode = 400;
+            json({'error': {'code': 400, 'message': 'Duplicate highlight'}});
+          } else if (room == 0) {
+            res.statusCode = 403;
+            json({'error': {'code': 403, 'message': 'Non-subscribers are limited to 5 highlights per month'}});
+          } else {
+            room--;
+            lit.add((id, text, body['note'] as String?));
+            json({'id': lit.length, 'bookmark_id': id, 'text': text, 'position': 0, 'time': 0});
           }
         } else {
           final copy = copies[int.parse(req.uri.pathSegments[3])];
@@ -207,6 +228,53 @@ void main() {
       ..gone = [];
     await again.syncNow(store);
     expect((again.problem, site.archived.length), (null, 1));
+  });
+
+  test('what is quoted here is highlighted there, as many a month as it takes', () async {
+    MarkStore.instance.reset();
+    addTearDown(MarkStore.instance.reset);
+    await paper.connect(store, _token);
+    site.save(7, '/news', title: 'News');
+    await paper.syncNow(store);
+    final entry = (await books()).single;
+    Future<Mark> quote(String text, {String? note, String? book, MarkKind kind = MarkKind.quote}) => MarkStore.instance
+        .add(bookId: book ?? entry.id, bookTitle: entry.title, kind: kind, at: ReadingCursor.zero, text: text, note: note);
+
+    await quote('Rice came first. ', note: 'So it did.');
+    await quote('Not from there.', book: '00000000000000c1');
+    await quote('A place.', kind: MarkKind.bookmark);
+    await paper.sendHighlights(store);
+    expect(site.lit, [(7, 'Rice came first.', 'So it did.')]);
+    await paper.syncNow(store);
+    expect(site.lit, hasLength(1), reason: 'sent once');
+
+    // Out of room: the rest wait for the next month, and are not asked about
+    // at every look until then.
+    site.room = 1;
+    await quote('Second.');
+    await quote('Third.');
+    await quote('Fourth.');
+    final december = DateTime.utc(2026, 12, 25);
+    await paper.sendHighlights(store, now: december);
+    expect([for (final l in site.lit) l.$2], ['Rice came first.', 'Second.']);
+    expect((paper.waiting, paper.resting, paper.problem), (2, DateTime.utc(2027), null));
+    final asked = site.asked.length;
+    final again = Instapaper.forTests(site.api);
+    await again.sendHighlights(store, now: december.add(const Duration(days: 2)));
+    expect((site.asked.length, again.waiting), (asked, 2));
+
+    site.room = 5;
+    await again.sendHighlights(store, now: DateTime.utc(2027, 1, 1, 8));
+    expect([for (final l in site.lit) l.$2], ['Rice came first.', 'Second.', 'Third.', 'Fourth.']);
+    expect((again.waiting, again.resting), (0, null));
+
+    // Not wanted: nothing is sent, nor what was made meanwhile once it is again.
+    await again.highlightQuotes(store, on: false);
+    await quote('Fifth.');
+    await again.sendHighlights(store);
+    await again.highlightQuotes(store, on: true);
+    await again.sendHighlights(store);
+    expect(site.lit, hasLength(4));
   });
 
   test('one removed here and saved there again comes again', () async {

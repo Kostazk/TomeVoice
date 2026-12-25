@@ -149,6 +149,7 @@ class ListeningPrefs {
     this.naturalVoices,
     this.exportFolder,
     this.exportPlain = false,
+    this.quoteFolder,
     this.backupEvery = 'off',
     this.backupFolder,
     this.backupChapters = false,
@@ -726,6 +727,10 @@ class ListeningPrefs {
   /// Whether they were last exported as plain text, not Markdown.
   bool exportPlain;
 
+  /// Where the quotes are kept as files, one for each article or book, written
+  /// by themselves (quote_files.dart); null while they are not.
+  PickedFolder? quoteFolder;
+
   /// Automatic backups: off, daily or weekly (see BackupEvery), into
   /// [backupFolder], with downloaded chapters only if [backupChapters].
   String backupEvery;
@@ -929,6 +934,7 @@ class ListeningPrefs {
         if (naturalVoices != null) 'naturalVoices': naturalVoices,
         if (exportFolder != null) 'exportFolder': exportFolder!.toJson(),
         if (exportPlain) 'exportPlain': true,
+        if (quoteFolder != null) 'quoteFolder': quoteFolder!.toJson(),
         if (backupEvery != 'off') 'backupEvery': backupEvery,
         if (backupFolder != null) 'backupFolder': backupFolder!.toJson(),
         if (backupChapters) 'backupChapters': true,
@@ -1102,6 +1108,7 @@ class ListeningPrefs {
         naturalVoices: json['naturalVoices'] as bool?,
         exportFolder: PickedFolder.fromJson(json['exportFolder']),
         exportPlain: json['exportPlain'] == true,
+        quoteFolder: PickedFolder.fromJson(json['quoteFolder']),
         backupEvery: json['backupEvery'] as String? ?? 'off',
         backupFolder: PickedFolder.fromJson(json['backupFolder']),
         backupChapters: json['backupChapters'] == true,

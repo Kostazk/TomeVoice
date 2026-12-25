@@ -3,8 +3,9 @@
 // asked what is new since the last time. It is asked in the reader's own
 // name, with an access token they made on its site for their own account
 // (https://www.instapaper.com/developers), kept with the app's passwords.
-// Nothing there is changed, but for what is finished here being archived
-// there, for a reader who has asked for that.
+// What is quoted here is highlighted there, unless the reader would rather
+// not; nothing else there is changed, but for what is finished here being
+// archived there, for a reader who has asked for that.
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,8 +19,10 @@ import 'article_browser.dart' show articleOnWifi;
 import 'article_metadata.dart';
 import 'html_tree.dart';
 import 'library_store.dart';
+import 'marks.dart';
 import 'picture_words.dart';
 import 'prefs.dart';
+import 'quote_files.dart' show openlyKept;
 import 'safe_file.dart';
 import 'secrets.dart';
 import 'shared_text.dart';
@@ -117,6 +120,7 @@ class Instapaper extends ChangeNotifier {
   LibraryStore? _store;
   AppLifecycleListener? _life;
   Timer? _soon;
+  Timer? _marked;
   Future<void>? _running;
   bool _read = false;
 
@@ -128,6 +132,14 @@ class Instapaper extends ChangeNotifier {
 
   /// Whether what is finished here is archived there.
   bool archives = false;
+
+  /// Whether what is quoted here is highlighted there.
+  bool highlights = true;
+
+  /// How many quotes wait to be highlighted there, and until when they do:
+  /// an account that is not paid for may highlight five a month.
+  int waiting = 0;
+  DateTime? resting;
 
   /// When it last answered.
   DateTime? checked;
@@ -151,6 +163,15 @@ class Instapaper extends ChangeNotifier {
   /// Those that are articles here, by the article's id: to be archived there
   /// once finished.
   final _here = <int, String>{};
+
+  /// Each article here that came from there, or was there too, by its id here:
+  /// kept on once it is archived, as it can still be highlighted.
+  final _there = <String, int>{};
+
+  /// The quotes highlighted there, or that it would not take. Those made
+  /// before [_lit], as this was turned on, are not sent.
+  final _sent = <String>{};
+  DateTime _lit = DateTime.now().toUtc();
 
   /// Those that could not be read here.
   List<Kept> get missed => [for (final k in _queue.values) if (k.tries > 0) k];
@@ -193,6 +214,18 @@ class Instapaper extends ChangeNotifier {
             if ((int.tryParse('$key'), value) case (final int id, final String entry)) id: entry,
         });
       }
+      // Before they were kept: those still to be archived.
+      _there.addAll({for (final MapEntry(:key, :value) in _here.entries) value: key});
+      if (raw['there'] case final Map<Object?, Object?> there) {
+        _there.addAll({
+          for (final MapEntry(:key, :value) in there.entries)
+            if (value is int) '$key': value,
+        });
+      }
+      highlights = raw['highlights'] != false;
+      _sent.addAll([...(raw['sent'] as List? ?? const []).whereType<String>()]);
+      _lit = DateTime.tryParse('${raw['lit']}')?.toUtc() ?? _lit;
+      resting = DateTime.tryParse('${raw['resting']}')?.toUtc();
     } on Object {
       // Not connected yet.
     }
@@ -205,7 +238,7 @@ class Instapaper extends ChangeNotifier {
     final store = _store;
     if (store == null || RestoreGate.shut) return;
     // Enough to know again what a look back a minute may list twice.
-    for (final Map<int, Object> old in [_done, _here]) {
+    for (final Map<Object, Object> old in [_done, _here, _there]) {
       while (old.length > 2000) {
         old.remove(old.keys.first);
       }
@@ -222,6 +255,11 @@ class Instapaper extends ChangeNotifier {
         'queue': [for (final k in _queue.values) k.toJson()],
         'done': {for (final e in _done.entries) '${e.key}': e.value},
         'here': {for (final e in _here.entries) '${e.key}': e.value},
+        'there': _there,
+        if (!highlights) 'highlights': false,
+        if (_sent.isNotEmpty) 'sent': [..._sent],
+        'lit': _lit.toIso8601String(),
+        if (resting case final until?) 'resting': until.toIso8601String(),
       }),
     );
   }
@@ -231,6 +269,12 @@ class Instapaper extends ChangeNotifier {
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     unawaited(open(store));
     Timer(const Duration(seconds: 5), () => unawaited(_look()));
+    // A while after it is made: it may be undone, or have a note coming.
+    MarkStore.instance.changes.addListener(() {
+      _marked?.cancel();
+      if (account == null || !highlights) return;
+      _marked = Timer(const Duration(seconds: 20), () => unawaited(sendHighlights(store)));
+    });
     _life ??= AppLifecycleListener(onResume: () {
       final last = checked;
       if (last != null && DateTime.now().difference(last).abs() < const Duration(minutes: 2)) return;
@@ -262,7 +306,13 @@ class Instapaper extends ChangeNotifier {
     _queue.clear();
     _done.clear();
     _here.clear();
+    _there.clear();
+    _sent.clear();
     archives = false;
+    highlights = true;
+    _lit = DateTime.now().toUtc();
+    resting = null;
+    waiting = 0;
     problem = null;
     checked = DateTime.now();
     await _keep();
@@ -279,6 +329,9 @@ class Instapaper extends ChangeNotifier {
     archives = false;
     _queue.clear();
     _here.clear();
+    _there.clear();
+    waiting = 0;
+    resting = null;
     await _keep();
     notifyListeners();
   }
@@ -291,6 +344,68 @@ class Instapaper extends ChangeNotifier {
     await _keep();
     notifyListeners();
     if (on) await syncNow(store);
+  }
+
+  /// Highlight there what is quoted here from now on, or no longer.
+  Future<void> highlightQuotes(LibraryStore store, {required bool on}) async {
+    await open(store);
+    if (highlights == on) return;
+    highlights = on;
+    if (on) _lit = DateTime.now().toUtc();
+    waiting = 0;
+    await _keep();
+    notifyListeners();
+  }
+
+  Future<void>? _sending;
+
+  /// The quotes made since it was asked for, of articles that are there too,
+  /// highlighted there, the first made first. Never throws: what it would not
+  /// take now is sent at a later look. [now] is a test's.
+  Future<void> sendHighlights(LibraryStore store, {DateTime? now}) =>
+      _sending ??= _sendHighlights(store, (now ?? DateTime.now()).toUtc()).whenComplete(() {
+        _sending = null;
+        notifyListeners();
+      });
+
+  Future<void> _sendHighlights(LibraryStore store, DateTime now) async {
+    await open(store);
+    if (account == null || !highlights || RestoreGate.shut) return;
+    final may = await openlyKept(store);
+    final quotes = [
+      for (final m in MarkStore.instance.all.reversed)
+        if (m.kind == MarkKind.quote && m.created.isAfter(_lit) && _there.containsKey(m.bookId) && !_sent.contains(m.id) &&
+            m.text.trim().isNotEmpty && may(m))
+          m,
+    ];
+    waiting = quotes.length;
+    if (resting case final until?) {
+      if (now.isBefore(until)) return;
+      resting = null;
+    }
+    for (final m in quotes) {
+      if (account == null || !highlights) return;
+      try {
+        await _ask('bookmarks/${_there[m.bookId]}/highlights', body: {
+          'text': m.text.trim(),
+          if (m.note case final note? when note.trim().isNotEmpty) 'note': note.trim(),
+        });
+      } on InstapaperProblem catch (e) {
+        if (e.status == HttpStatus.forbidden) {
+          // This month's are used up: from the first of the next.
+          resting = DateTime.utc(now.year, now.month + 1);
+          await _keep();
+          return;
+        }
+        // It has that one, or not the article any more: never to be sent.
+        if (e.status != HttpStatus.badRequest && e.status != HttpStatus.notFound) return;
+      } on Object {
+        return;
+      }
+      _sent.add(m.id);
+      waiting--;
+      await _keep();
+    }
   }
 
   /// The [most] saved last of those that were there before it was connected
@@ -352,6 +467,7 @@ class Instapaper extends ChangeNotifier {
       problem = _words(e);
       return;
     }
+    await sendHighlights(store);
     await _archive(store);
     await _readQueue(store, again);
   }
@@ -392,6 +508,7 @@ class Instapaper extends ChangeNotifier {
         for (final id in gone) {
           _queue.remove(id);
           _here.remove(id);
+          _there.removeWhere((_, there) => there == id);
         }
       }
       final got = (marks is List ? marks.length : 0) + (gone is List ? gone.length : 0);
@@ -439,6 +556,7 @@ class Instapaper extends ChangeNotifier {
           case SharedBook(:final entry, :final existing):
             // Saved again once finished: it is to be read again, not put away.
             if (!entry.finished) _here[k.id] = entry.id;
+            _there[entry.id] = k.id;
             if (!existing) {
               for (final tag in k.tags) {
                 await store.tagBooks({entry.id}, tag);
