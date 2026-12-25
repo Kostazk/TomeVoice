@@ -10,6 +10,7 @@ import 'prefs.dart';
 import 'scheduler.dart';
 import 'speech_service.dart';
 import 'stats.dart';
+import 'transcript.dart';
 
 const _svc = SpeechService();
 
@@ -270,6 +271,9 @@ class ReaderController {
   /// This book in the library (web source, author), once looked up.
   LibraryEntry? entry;
 
+  /// When each of its words is said in the video it is of.
+  SaidTimes? said;
+
   /// Reading time: counted every 15 seconds as listening (playing) or
   /// reading (scrolled in the last minute), from the time actually passed.
   Timer? _statsTimer;
@@ -381,8 +385,9 @@ class ReaderController {
       cover = found?.shownCover;
       view.changed();
       _updateSession(force: true);
+      if (found?.video?.words ?? false) said = await SaidTimes.kept(found!.sourcePath);
     } on Object {
-      // The card goes without a picture.
+      // The card goes without a picture, the video without its times.
     }
   }
 

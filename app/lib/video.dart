@@ -104,6 +104,19 @@ String? youtubeVideoOf(Uri url) {
 /// Where a video on YouTube plays, however its address was written.
 Uri youtubeAddress(String id) => Uri.https('www.youtube.com', '/watch', {'v': id});
 
+/// Video [url] from [seconds] in; null when its site has no such address.
+Uri? videoFrom(Uri url, int seconds) {
+  final id = youtubeVideoOf(url);
+  return id == null ? null : youtubeAddress(id).replace(queryParameters: {'v': id, if (seconds > 0) 't': '${seconds}s'});
+}
+
+/// [seconds] into a video, as its player shows it.
+String clockTime(int seconds) {
+  String two(int n) => '$n'.padLeft(2, '0');
+  final minutes = seconds ~/ 60;
+  return minutes < 60 ? '$minutes:${two(seconds % 60)}' : '${minutes ~/ 60}:${two(minutes % 60)}:${two(seconds % 60)}';
+}
+
 /// Where a site says, in a few words, what the video at [url] is: YouTube's
 /// answer for a page that shows one.
 Uri youtubeCard(String id) => Uri.https('www.youtube.com', '/oembed', {'format': 'json', 'url': '${youtubeAddress(id)}'});
@@ -303,22 +316,27 @@ final _ended = RegExp(r'[.!?…;·]["”’»)\]]*$');
 
 /// [lines] as paragraphs of XHTML. Captions are cut to fit under a picture,
 /// not where anything ends: a paragraph ends with a sentence once it is long
-/// enough, where someone else speaks, and where nobody has for a while.
+/// enough, where someone else speaks, and where nobody has for a while. Each
+/// keeps when its words are said, which nothing shows: "0:683 12:690", from
+/// its first word at 683 seconds, from its thirteenth at 690 (see SaidTimes).
 String transcriptHtml(List<VideoLine> lines) {
   final out = StringBuffer();
   final said = <String>[];
+  final marks = <String>[];
   var words = 0;
   void end() {
     if (said.isEmpty) return;
-    out.write('<p>${escapeHtml(said.join(' '))}</p>\n');
+    out.write('<p data-at="${marks.join(' ')}">${escapeHtml(said.join(' '))}</p>\n');
     said.clear();
+    marks.clear();
     words = 0;
   }
 
   for (final (i, l) in lines.indexed) {
     if (l.heading) {
       end();
-      out.write('<h2>${escapeHtml(l.text.replaceFirst(_numbered, ''))}</h2>\n');
+      final at = lines.skip(i + 1).where((n) => !n.heading).firstOrNull?.at ?? l.at;
+      out.write('<h2 data-at="0:$at">${escapeHtml(l.text.replaceFirst(_numbered, ''))}</h2>\n');
       continue;
     }
     if (l.at < 15 && _credits.hasMatch(l.text)) continue;
@@ -329,6 +347,7 @@ String transcriptHtml(List<VideoLine> lines) {
       final text = part.replaceAll(RegExp(r'\s+'), ' ').trim();
       if (text.isEmpty) continue;
       said.add(text);
+      marks.add('$words:${l.at}');
       final these = text.split(' ').length;
       words += these;
       count += these;
@@ -350,11 +369,14 @@ final _numbered = RegExp(
     caseSensitive: false,
     unicode: true);
 
+/// Whether [line] is the name of a part, as YouTube writes it.
+bool isChapterLine(String line) => line.length <= 200 && _numbered.hasMatch(line);
+
 /// [v] as an article: with [said], what is said in it is its text; without,
 /// what its maker wrote of it.
 Article videoArticle(VideoPage v, {List<VideoLine> said = const []}) {
   final spoken = transcriptHtml(said);
-  final words = spoken.contains('<p>');
+  final words = spoken.contains('<p ');
   final to = escapeHtml('${v.url}').replaceAll('"', '&quot;');
   final where = 'Watch on ${escapeHtml(v.site)}';
   final length = videoLength(v.seconds);

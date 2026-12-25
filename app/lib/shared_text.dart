@@ -18,10 +18,12 @@ import 'formed_text.dart';
 import 'found_via.dart';
 import 'library_groups.dart' show shortWords;
 import 'library_store.dart';
+import 'punctuation.dart';
 import 'recordings.dart' show EarModel;
 import 'safe_file.dart';
 import 'sources/net.dart';
 import 'speech_service.dart' show PickedFile;
+import 'transcript.dart';
 import 'video.dart';
 import 'x_thread.dart';
 
@@ -140,7 +142,8 @@ void resetShareQueue() => _queue = Future<void>.value();
 /// [html] is the same words as copied with their look (headings, bold,
 /// lists): words that are not a link become a book of it, kept as they
 /// were. [title] is what they are to be called and [source] the page they
-/// are from, where these are known. [via] is where the link was found, and
+/// are from, where these are known. A transcript is laid out as one, without
+/// its times, unless the words are to go in [asTheyAre]. [via] is where the link was found, and
 /// [words] reads the pictures of a thread; how far it has come is told to
 /// [progress].
 ///
@@ -153,6 +156,7 @@ Future<SharedOutcome> readShared(
   String? html,
   String? title,
   Uri? source,
+  bool asTheyAre = false,
   CharsetDecoder? legacy,
   ArticlePreview? preview,
   ArticleBrowser? browser,
@@ -162,7 +166,7 @@ Future<SharedOutcome> readShared(
   PictureReader? words,
   void Function(String said)? progress,
 }) {
-  final run = _queue.then((_) => _read(store, text, via: via, words: words, progress: progress, subject: subject, html: html, title: title, source: source, legacy: legacy ?? _platformCharset,
+  final run = _queue.then((_) => _read(store, text, via: via, words: words, progress: progress, subject: subject, html: html, title: title, source: source, asTheyAre: asTheyAre, legacy: legacy ?? _platformCharset,
       preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
@@ -216,6 +220,7 @@ Future<SharedOutcome> _read(
   String? html,
   String? title,
   Uri? source,
+  bool asTheyAre = false,
   required CharsetDecoder legacy,
   ArticlePreview? preview,
   ArticleBrowser? browser,
@@ -230,7 +235,7 @@ Future<SharedOutcome> _read(
   final link = sharedLink(text);
   return link == null
       ? _readText(store, text,
-          html: html, given: title, from: source, legacy: legacy, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages)
+          html: html, given: title, from: source, asTheyAre: asTheyAre, legacy: legacy, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages)
       : _readLink(store, link, via: via, words: words, progress: progress, subject: subject, legacy: legacy, preview: preview, browser: browser, downloadImages: downloadImages, mayDownloadImages: mayDownloadImages);
 }
 
@@ -247,6 +252,7 @@ Future<SharedOutcome> _readText(
   String? html,
   String? given,
   Uri? from,
+  bool asTheyAre = false,
   required CharsetDecoder legacy,
   required bool downloadImages,
   Future<bool> Function()? mayDownloadImages,
@@ -255,8 +261,14 @@ Future<SharedOutcome> _readText(
   final known = await _known(store, id);
   if (known != null) return SharedBook(known, existing: true);
   final words = withoutBareLinks(text);
+  final said = html == null && !asTheyAre ? transcriptInWords(text) : null;
+  if (said != null) {
+    html = transcriptHtml(await punctuated(said.lines));
+    given ??= said.title;
+  }
+  final plain = said != null ? wordsOfTranscript(html!) : (words.text.isEmpty ? text : words.text);
   final named = given?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
-  var title = named.isEmpty ? titleOfText(words.text.isEmpty ? text : words.text) : bookTitle(named);
+  var title = named.isEmpty ? titleOfText(plain) : bookTitle(named);
   var look = html;
   if (named.isNotEmpty) {
     final body = html ?? bodyOfText(words.text);
@@ -285,7 +297,7 @@ Future<SharedOutcome> _readText(
     entry = await store.importMade(
       id: id,
       name: '$title.txt',
-      bytes: Uint8List.fromList(utf8.encode(words.text.isEmpty ? text : words.text)),
+      bytes: Uint8List.fromList(utf8.encode(plain)),
       details: details,
     );
   }
@@ -576,10 +588,12 @@ Future<SharedOutcome> _readLink(
         return const SharedCancelled();
       }
       if (youtubeVideoOf(rendered.url) case final id?) {
-        final said = await _transcriptOn(rendered.html);
+        var said = await _transcriptOn(rendered.html);
         if (said.isEmpty) throw const ArticleProblem('YouTube showed no transcript of this video. It can still be kept, to watch.');
         final shown = video != null && video!.url == youtubeAddress(id) ? video! : await _youtubeAt(id, legacy, store);
         video = shown;
+        if (wantsPunctuation(said)) progress?.call('Adding full stops…');
+        said = await punctuated(said);
         article = videoArticle(shown, said: said);
         address = article!.url;
         problem = null;

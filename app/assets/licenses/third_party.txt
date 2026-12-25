@@ -103,6 +103,14 @@ https://huggingface.co/openai/whisper-tiny
 https://huggingface.co/onnx-community/whisper-tiny_timestamped
 
 ------------------------------------------------------------------------
+Edge-Punct-Casing (full stops and capitals for captions without them),
+Apache License 2.0
+https://github.com/frankyoujian/Edge-Punct-Casing
+assets/punctuation/en.onnx and en.vocab are model.int8.onnx and bpe.vocab of
+sherpa-onnx-online-punct-en-2024-08-06, unchanged, from
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/punctuation-models
+
+------------------------------------------------------------------------
 Tesseract4Android (reading scanned pages, OCR), Apache License 2.0
 https://github.com/adaptech-cz/Tesseract4Android
 Includes Tesseract OCR 5.5.1 (Apache License 2.0), Leptonica 1.85.0

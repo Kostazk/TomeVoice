@@ -81,6 +81,7 @@ import 'speech_service.dart';
 import 'stats.dart';
 import 'theme.dart';
 import 'ui.dart';
+import 'video.dart' show clockTime, videoFrom;
 import 'voice_glow.dart';
 import 'vocabulary.dart';
 import 'voices.dart';
@@ -2081,6 +2082,18 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
   }
 
+  /// Where in its video [unit] is said, when this is what is said in one.
+  ({String at, Uri url})? _videoFrom(int unit) {
+    final video = _reader.entry?.video;
+    final said = _reader.said;
+    if (video == null || said == null) return null;
+    // A few sentences on, for one as short as "Yes.".
+    final words = [for (var i = unit; i < math.min(_l.units.length, unit + 6); i++) _l.units[i].text].join(' ');
+    final seconds = said.when(words, through: unit / _l.units.length);
+    final url = seconds == null ? null : videoFrom(video.url, seconds);
+    return url == null ? null : (at: clockTime(seconds!), url: url);
+  }
+
   /// Press and hold on the text: what can be done with that sentence.
   Future<void> _onLongPress(int unit, String word) async {
     if (!mounted || _l.isEmpty) return;
@@ -2103,6 +2116,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // A word that looks like no name may still be one the memory knows
     // ("the guild"): the menu opens at once, its index is asked meanwhile,
     // and the row comes in if so.
+    final watch = _videoFrom(unit);
     final ask = NameAsk(memoryPath != null &&
             memory &&
             word.isNotEmpty &&
@@ -2118,6 +2132,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       memory: memory,
       around: around,
       known: ask.known,
+      watchAt: watch?.at,
       onSaveAsAudio: () => unawaited(showSaveAsAudio(
         context,
         layout: _l,
@@ -2136,6 +2151,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     switch (picked) {
       case 'read':
         await _reader.goTo(unit, play: true);
+      case 'watch':
+        await _player.stop();
+        if (mounted) await openOriginal(context, '${watch!.url}');
       case 'explain':
         await _talk(first: 'Explain this, as it stands in the story here: "$sentence"');
       case 'who':

@@ -32,6 +32,14 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   app and takes the transcript shown there, in the language of the video (its own, where YouTube has
   dubbed it), in paragraphs with its chapters as headings; it is then read by your voice like any
   article. The sound itself stays on YouTube, whose rules let no other app take it.
+  The transcript is known by its shape, a list of rising times with words beside them, so it is
+  still found when YouTube renames the parts of its page; if its button is not found, tap it on
+  the page yourself and the words are taken. English captions without full stops (most that a
+  machine wrote) get them, with capitals, from a small model inside the app: the words stay as
+  they were. Hold a sentence and "Watch from here" opens the video at that moment.
+
+- **Transcripts pasted.** A transcript copied from YouTube, from another app or out of a file of
+  subtitles is laid out in paragraphs, without its times, and without the page it was copied with.
 
 - **A long article seen whole.** From a quarter of an hour's reading up, an article (or a paper in a
   PDF) has an overview at its edge while you scroll by hand: its paragraphs as fine lines, headings

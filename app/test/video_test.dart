@@ -146,7 +146,7 @@ void main() {
 
   group('a transcript', () {
     List<String> paragraphs(List<(String, String)> lines) => [
-          for (final m in RegExp(r'<(p|h2)>(.*?)</\1>').allMatches(transcriptHtml(transcriptIn(transcriptPage(lines)))))
+          for (final m in RegExp(r'<(p|h2) data-at="[\d: ]+">(.*?)</\1>').allMatches(transcriptHtml(transcriptIn(transcriptPage(lines)))))
             m[1] == 'h2' ? '# ${m[2]}' : m[2]!,
         ];
 
@@ -191,7 +191,7 @@ void main() {
       expect(transcriptIn('<html><body><p data-at="0:00">Not this</p></body></html>'), isEmpty);
       final a = videoArticle(readYoutube(youtubePage(about: 'A walk.'), 'abcdefghijk')!,
           said: transcriptIn(transcriptPage([('0:00', 'And now the mill.')])));
-      expect(a.html, allOf(contains('<p>And now the mill.</p>'), isNot(contains('A walk.'))));
+      expect(a.html, allOf(contains('<p data-at="0:0">And now the mill.</p>'), isNot(contains('A walk.'))));
       expect(a.video!.words, isTrue);
       expect(a.about, contains('for your voice to read'));
       // Only music: nothing is said in it.

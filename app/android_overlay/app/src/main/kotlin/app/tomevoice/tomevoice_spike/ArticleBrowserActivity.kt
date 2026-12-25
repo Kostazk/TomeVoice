@@ -38,6 +38,7 @@ class ArticleBrowserActivity : Activity() {
         // once it has been asked to show it.
         private const val TRANSCRIPT_WAIT = 700L
         private const val TRANSCRIPT_LOOKS = 14
+        private const val TRANSCRIPT_WATCH = 94
     }
 
     private lateinit var root: LinearLayout
@@ -49,6 +50,12 @@ class ArticleBrowserActivity : Activity() {
     private var current = ""
     private var recoveries = 0
     private var loadFailed = false
+
+    // The tap on “Get its words” that is being answered.
+    private var asking = 0L
+    private val transcript by lazy {
+        assets.open("transcript/transcript.js").bufferedReader().use { it.readText() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -228,43 +235,14 @@ class ArticleBrowserActivity : Activity() {
         page.loadUrl(url, mapOf("Accept-Language" to "el,en;q=0.9"))
     }
 
-    // What is said in the video: the page is asked to show its transcript,
-    // as a tap on its own button does, and that is read once it is there.
-    // [asking] is one tap here: the button is clicked once for it on each
-    // page, which may be another by now, after YouTube's question on cookies.
-    private fun takeTranscript(page: WebView, look: Int, asking: Long = System.nanoTime()) {
-        val script = """
-            (function() {
-              const lines = 'transcript-segment-view-model, ytd-transcript-segment-renderer';
-              const heads = 'timeline-chapter-view-model h3, ytd-transcript-section-header-renderer';
-              if (!document.querySelector(lines)) {
-                const ask = document.querySelector('ytd-video-description-transcript-section-renderer button');
-                if (ask && window.tvAsking !== '$asking') {
-                  window.tvAsking = '$asking';
-                  ask.click();
-                }
-                return JSON.stringify({asked: !!ask});
-              }
-              document.querySelectorAll('video').forEach(v => v.pause());
-              const out = document.implementation.createHTMLDocument(document.title);
-              const body = out.createElement('article');
-              body.setAttribute('data-tv-transcript', '');
-              document.querySelectorAll(lines + ', ' + heads).forEach(e => {
-                const head = e.matches(heads);
-                const said = head ? e : e.querySelector('.segment-text, [role="text"]');
-                const at = e.querySelector('.segment-timestamp, [class*="Timestamp"]:not([class*="A11y"])');
-                if (!said || !said.textContent.trim()) return;
-                const p = out.createElement(head ? 'h2' : 'p');
-                p.setAttribute('data-at', at ? at.textContent.trim() : '');
-                p.textContent = said.textContent.trim();
-                body.appendChild(p);
-              });
-              out.body.appendChild(body);
-              return JSON.stringify({url: location.href, html: out.documentElement.outerHTML});
-            })()
-        """.trimIndent()
-        page.evaluateJavascript(script) { result ->
-            if (web !== page || isFinishing || isDestroyed) return@evaluateJavascript
+    // What is said in the video: the page is asked to show its transcript, as
+    // a tap on its own button does, and that is read once it is there (see
+    // assets/transcript). When the button is not found, or shows nothing, the
+    // reader can press it: the page is looked at for a while longer.
+    private fun takeTranscript(page: WebView, look: Int, tap: Long) {
+        val ask = if (look <= TRANSCRIPT_LOOKS) "'$tap'" else "null"
+        page.evaluateJavascript("(function() {\n$transcript\nreturn tvLook($ask);\n})()") { result ->
+            if (web !== page || asking != tap || isFinishing || isDestroyed) return@evaluateJavascript
             val json = try {
                 JSONTokener(result).nextValue() as? String
             } catch (_: Exception) {
@@ -275,19 +253,23 @@ class ArticleBrowserActivity : Activity() {
             } catch (_: Exception) {
                 null
             }
-            when {
-                said != null && said.has("html") -> give(json!!)
-                look < TRANSCRIPT_LOOKS -> page.postDelayed({
-                    if (web === page && !isFinishing && !isDestroyed) takeTranscript(page, look + 1, asking)
-                }, TRANSCRIPT_WAIT)
-                else -> {
-                    status.text = if (said?.optBoolean("asked") == true) {
-                        "YouTube has not shown the transcript yet. Try again in a moment."
-                    } else {
-                        "There is no transcript on this page. Wait until the video shows and try again; some videos have none."
-                    }
-                    extract.isEnabled = true
+            if (said != null && said.has("html")) {
+                give(json!!)
+                return@evaluateJavascript
+            }
+            if (look == TRANSCRIPT_LOOKS) {
+                status.text = if (said?.optBoolean("asked") == true) {
+                    "YouTube has not shown the transcript yet. If “Show transcript” is on the page, tap it there; the words are taken once they show."
+                } else {
+                    "Find “Show transcript” on the page, under what is written of the video, and tap it: the words are taken once they show. Some videos have none."
                 }
+                extract.isEnabled = true
+            }
+            val waiting = look >= TRANSCRIPT_LOOKS
+            if (look < TRANSCRIPT_WATCH && (!waiting || isVideo(page.url ?: current))) {
+                page.postDelayed({
+                    if (web === page && asking == tap && !isFinishing && !isDestroyed) takeTranscript(page, look + 1, tap)
+                }, if (waiting) 2 * TRANSCRIPT_WAIT else TRANSCRIPT_WAIT)
             }
         }
     }
@@ -312,7 +294,8 @@ class ArticleBrowserActivity : Activity() {
         extract.isEnabled = false
         if (isVideo(page.url ?: current)) {
             status.text = "Asking YouTube for the transcript…"
-            takeTranscript(page, 0)
+            asking = System.nanoTime()
+            takeTranscript(page, 0, asking)
             return
         }
         status.text = "Finding the article…"

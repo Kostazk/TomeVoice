@@ -31,7 +31,8 @@ import 'motion.dart' show OriginReveal, TapOrigin;
 /// quote, Bookmark here, Copy. The rest, which want a moment's attention
 /// (the AI, the dictionary, pronunciations, what is not read), wait under
 /// More, which opens out in its place; so the four are a short reach from
-/// the thumb, and a late answer from the memory moves none of them.
+/// the thumb, and a late answer from the memory moves none of them. What is
+/// said in a video can be watched too, from [watchAt], a time in it.
 Future<String?> showSentenceActions(
   BuildContext context, {
   required String sentence,
@@ -42,6 +43,7 @@ Future<String?> showSentenceActions(
   bool memory = false,
   Iterable<String> around = const [],
   ValueListenable<bool>? known,
+  String? watchAt,
 }) {
   final guess = guessPhrase(sentence, word);
   final looks = word.isNotEmpty && namesSomething(guess, around: around);
@@ -97,6 +99,13 @@ Future<String?> showSentenceActions(
                     ),
                   ),
                   SheetAction(icon: Icons.play_arrow_rounded, label: 'Read from here', onTap: () => Navigator.pop(ctx, 'read')),
+                  if (watchAt != null)
+                    SheetAction(
+                      icon: Icons.smart_display_outlined,
+                      label: 'Watch from here',
+                      detail: 'At $watchAt, on YouTube',
+                      onTap: () => Navigator.pop(ctx, 'watch'),
+                    ),
                   SheetAction(
                     icon: Icons.format_quote_rounded,
                     label: 'Save as a quote',
