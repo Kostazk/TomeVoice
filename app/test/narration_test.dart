@@ -434,6 +434,8 @@ void main() {
       expect(find.text('READS WHEN THE RECORDING CANNOT'), findsOneWidget);
       here.chooseVoice('en-us-x-sfg-local');
       expect(here.narrated, isFalse);
+      // The choice is written down a moment later.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('offered with no voice of the book\'s language on the phone too', (tester) async {

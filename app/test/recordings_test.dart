@@ -227,8 +227,8 @@ void main() {
       await expectLater(get('/gone', to), throwsA(isA<RecordingProblem>()));
       await expectLater(get('/a.mp3', to, hash: 'not it'), throwsA(isA<RecordingProblem>()));
       expect(to.existsSync(), isFalse);
-      var turns = 0;
-      await expectLater(get('/a.mp3', to, cancelled: () => turns++ > 0), throwsA(isA<FetchCancelled>()));
+      await expectLater(get('/a.mp3', to, cancelled: () => true), throwsA(isA<FetchCancelled>()));
+      expect(to.existsSync(), isFalse);
       await get('/a.mp3', to, bytes: body.length);
       expect(to.readAsBytesSync(), body);
     });
