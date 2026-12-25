@@ -29,9 +29,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 - **Videos.** A link to a video on YouTube, or to a page that is there to show one (TED, Vimeo), is
   saved as one: its title, who made it, its picture and how long it is, in a group of its own.
   Watch opens it where it plays. If it has captions, "Get its words" opens YouTube's page inside the
-  app and takes the transcript shown there, in the language of the video, in paragraphs with its
-  chapters as headings; it is then read by your voice like any article. The sound itself stays on YouTube, whose rules let no
-  other app take it.
+  app and takes the transcript shown there, in the language of the video (its own, where YouTube has
+  dubbed it), in paragraphs with its chapters as headings; it is then read by your voice like any
+  article. The sound itself stays on YouTube, whose rules let no other app take it.
 
 - **A long article seen whole.** From a quarter of an hour's reading up, an article (or a paper in a
   PDF) has an overview at its edge while you scroll by hand: its paragraphs as fine lines, headings

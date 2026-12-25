@@ -230,14 +230,19 @@ class ArticleBrowserActivity : Activity() {
 
     // What is said in the video: the page is asked to show its transcript,
     // as a tap on its own button does, and that is read once it is there.
-    private fun takeTranscript(page: WebView, look: Int) {
+    // [asking] is one tap here: the button is clicked once for it on each
+    // page, which may be another by now, after YouTube's question on cookies.
+    private fun takeTranscript(page: WebView, look: Int, asking: Long = System.nanoTime()) {
         val script = """
             (function() {
               const lines = 'transcript-segment-view-model, ytd-transcript-segment-renderer';
               const heads = 'timeline-chapter-view-model h3, ytd-transcript-section-header-renderer';
               if (!document.querySelector(lines)) {
                 const ask = document.querySelector('ytd-video-description-transcript-section-renderer button');
-                if (${look == 0} && ask) ask.click();
+                if (ask && window.tvAsking !== '$asking') {
+                  window.tvAsking = '$asking';
+                  ask.click();
+                }
                 return JSON.stringify({asked: !!ask});
               }
               document.querySelectorAll('video').forEach(v => v.pause());
@@ -273,7 +278,7 @@ class ArticleBrowserActivity : Activity() {
             when {
                 said != null && said.has("html") -> give(json!!)
                 look < TRANSCRIPT_LOOKS -> page.postDelayed({
-                    if (web === page && !isFinishing && !isDestroyed) takeTranscript(page, look + 1)
+                    if (web === page && !isFinishing && !isDestroyed) takeTranscript(page, look + 1, asking)
                 }, TRANSCRIPT_WAIT)
                 else -> {
                     status.text = if (said?.optBoolean("asked") == true) {
