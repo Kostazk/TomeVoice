@@ -537,6 +537,18 @@ void main() {
       expect((now.onlyWatched, now.video!.words), (false, true));
       expect([for (final u in (await store.loadLayout(e.id)).units) u.text], containsAll(['And now the mill.', 'It still turns.']));
 
+      // Or it was an article all along, which its page shows only in a browser.
+      site.answers['/essay'] = talkPage();
+      final taken = await kept((await readShared(store, '${site.base}/essay') as SharedBook).entry.id);
+      await readAgain(store, taken, taken.video!.url,
+          browser: (url, {words = false}) async => FetchedPage(
+              url: url,
+              html: '<html><head><title>On mills</title></head><body><article>'
+                  '${'<p>The mill turned slowly all that winter, and nobody in the village minded it at all.</p>' * 30}'
+                  '</article></body></html>'),
+          preview: (a, problem, url) async => a!.video == null ? ArticleAction.save : ArticleAction.browser);
+      expect((await kept(taken.id)).video, isNull);
+
       // One that has it all written out needs no looking for.
       site.answers['/said'] = talkPage(said: 'The mill turned slowly, and nobody minded that at all. ' * 50);
       final whole = await readShared(store, '${site.base}/said') as SharedBook;

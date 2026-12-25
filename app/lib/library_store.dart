@@ -1772,7 +1772,9 @@ class LibraryStore {
                 category: previous.category,
               )
               .withCover(previous.coverMode, previous.customCover)
-              .organisedAs(previous);
+              .organisedAs(previous)
+              // One saved as a video may be an article after all.
+              .copyWith(clearVideo: video == null);
       return [
         merged,
         for (final e in existing)
@@ -4796,6 +4798,7 @@ class LibraryEntry {
     bool? paper,
     SaveKind? kind,
     bool clearKind = false,
+    bool clearVideo = false,
     SavedVideo? video,
   }) =>
       LibraryEntry(
@@ -4837,7 +4840,7 @@ class LibraryEntry {
         anthology: anthology ?? this.anthology,
         paper: paper ?? this.paper,
         kind: clearKind ? null : (kind ?? this.kind),
-        video: video ?? this.video,
+        video: clearVideo ? null : (video ?? this.video),
       );
 
   Map<String, Object?> toJson() => {
