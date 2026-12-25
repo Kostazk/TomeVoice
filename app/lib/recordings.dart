@@ -680,8 +680,7 @@ class SiteRecording extends ChangeNotifier {
     _layout = null;
     _sentences = null;
     _problem = null;
-    final dir = Directory('$_dir/$folder');
-    if (await dir.exists()) await dir.delete(recursive: true);
+    await deleteFolder(Directory('$_dir/$folder'));
     notifyListeners();
   }
 
