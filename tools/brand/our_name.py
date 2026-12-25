@@ -33,7 +33,8 @@ KEPT = re.compile(
     r"|TomeVoice/(books|stats|')|a folder called TomeVoice"  # the sync folder
     r"|# TomeVoice pronunciations"  # the first line of a shared list
     r"|github\.com/|github\.io/|Kostazk/TomeVoice"
-    r"|Anagnost or TomeVoice|or from TomeVoice|[Mm]ade from TomeVoice|TomeVoice’s"  # where TomeVoice itself is meant
+    r"|Anagnost or TomeVoice|or from TomeVoice|[Mm]ade from TomeVoice|TomeVoice’s"
+    r"|var home = 'TomeVoice'|TomeVoice\\?'s (numbers|folder)"  # where TomeVoice itself is meant
 )
 
 

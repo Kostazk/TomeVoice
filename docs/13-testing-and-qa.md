@@ -561,7 +561,7 @@ both overlays.
 ```bash
 gh workflow run build.yml --ref <branch> -f variant=test
 gh run download <run-id> -n tomevoice-test-apk
-adb install -r TomeVoice-test.apk
+adb install -r Anagnost-test.apk
 ```
 
 A 64-bit APK of a separate app, `app.tomevoice.test` ("TomeVoice Test"), signed with the
