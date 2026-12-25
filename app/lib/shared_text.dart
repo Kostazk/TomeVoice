@@ -588,6 +588,10 @@ Future<SharedOutcome> _readLink(
         return const SharedCancelled();
       }
       if (youtubeVideoOf(rendered.url) case final id?) {
+        // Its page had gone on to another, whose words are not this one's.
+        if (youtubeVideoOf(link) case final own? when renew != null && own != id) {
+          throw const ArticleProblem('The page was showing another video by then. Try again, and stay on this one.');
+        }
         var said = await _transcriptOn(rendered.html);
         if (said.isEmpty) throw const ArticleProblem('YouTube showed no transcript of this video. It can still be kept, to watch.');
         final shown = video != null && video!.url == youtubeAddress(id) ? video! : await _youtubeAt(id, legacy, store);

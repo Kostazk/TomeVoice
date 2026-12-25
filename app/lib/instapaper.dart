@@ -122,7 +122,7 @@ class Instapaper extends ChangeNotifier {
   Timer? _soon;
   Timer? _marked;
   Future<void>? _running;
-  bool _read = false;
+  Future<void>? _opened;
 
   /// Whose account it is, as Instapaper calls them; null with none.
   String? account;
@@ -183,10 +183,15 @@ class Instapaper extends ChangeNotifier {
 
   File _file(LibraryStore store) => File('${store.root.path}/instapaper.json');
 
-  Future<void> open(LibraryStore store) async {
-    if (_read && identical(_store, store)) return;
+  /// What was kept of [store], read once: whoever asks meanwhile waits for
+  /// it, and does not write over it.
+  Future<void> open(LibraryStore store) {
+    if (_opened case final had? when identical(_store, store)) return had;
     _store = store;
-    _read = true;
+    return _opened = _open(store);
+  }
+
+  Future<void> _open(LibraryStore store) async {
     try {
       final raw = jsonDecode(await _file(store).readAsString()) as Map;
       final checkedAt = raw['checked'];

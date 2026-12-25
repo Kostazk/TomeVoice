@@ -23,7 +23,6 @@ Future<List<VideoLine>> punctuated(List<VideoLine> said) async {
       final data = await rootBundle.load('assets/punctuation/$file');
       await File('${to.path}/$file').writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
     }
-    rootBundle.evict('assets/punctuation/en.onnx');
     return await _inIsolate(said, to.path);
   } on Object {
     return said;
@@ -61,8 +60,10 @@ final _ended = RegExp(r'[.?!…]["”’)\]]*$');
 final _marked = RegExp(r'[.,?!…:;]["”’)\]]*$');
 final _notItsWords = RegExp(r"[^\p{L}\p{N}']", unicode: true);
 
-/// What is not said, in captions: "[Music]", ">>", "♪".
-bool _isSpoken(String word) => !RegExp(r'^[\[(]|[\])]$').hasMatch(word) && _plain(word).isNotEmpty;
+/// Not what is not said, in captions: "[Music]", ">>", "♪"; nor an address,
+/// whose one word may be more than the model takes in at once.
+bool _isSpoken(String word) =>
+    !RegExp(r'^[\[(]|[\])]$').hasMatch(word) && _plain(word).isNotEmpty && _plain(word).length <= 40;
 
 String _plain(String word) => word.replaceAll('’', "'").replaceAll(_notItsWords, '').toLowerCase();
 

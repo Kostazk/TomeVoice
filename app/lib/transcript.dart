@@ -48,7 +48,7 @@ class _Row {
   int get last => _on.lastOrNull ?? first;
 
   void add(String words, int line) {
-    said.add(words);
+    said.add(words.replaceAll(RegExp(r'<[^>]{1,40}>'), '').trim());
     _on.add(line);
   }
 
@@ -63,13 +63,15 @@ class _Row {
     _on.length = n;
   }
 
-  String get text => said.join(' ').replaceAll(RegExp(r'<[^>]{1,40}>'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  String get text => said.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
 /// The transcript in [copied]; null when there is none: an article, a list
 /// with times in it, the hours of a day.
 CopiedTranscript? transcriptInWords(String copied) {
+  final subtitles = RegExp(r'\d\s*-->\s*\d').hasMatch(copied);
   final lines = [for (final l in copied.replaceAll('\r', '').split('\n')) l.trim()];
+  if (subtitles) _dropNotes(lines);
   int words(List<_Row> rows) => rows.fold(0, (n, r) => n + countWords(r.text));
   var run = <_Row>[];
   var best = <_Row>[];
@@ -79,7 +81,7 @@ CopiedTranscript? transcriptInWords(String copied) {
       final most = [for (final r in run.take(run.length - 1)) r.said.length]..sort();
       run.last.end(most[most.length ~/ 2]);
     }
-    if (_spoken(run, words(run)) && words(run) > words(best)) best = run;
+    if (_spoken(run, words(run), subtitles: subtitles) && words(run) > words(best)) best = run;
     run = [];
   }
 
@@ -105,11 +107,9 @@ CopiedTranscript? transcriptInWords(String copied) {
   if (over.isNotEmpty && isChapterLine(over.last)) {
     out.add((at: best.first.at, text: over.removeLast(), heading: true));
   }
-  final subtitles = copied.contains('-->');
+  if (subtitles) _plainRows(best);
   final label = _Label.of(best);
   for (final (i, r) in best.indexed) {
-    // The number of the next one, in a file of subtitles.
-    if (subtitles && r.said.isNotEmpty && RegExp(r'^\d+$').hasMatch(r.said.last)) r.said.removeLast();
     final chapter = r.said.length > 1 && isChapterLine(r.said.last) ? r.said.removeLast() : null;
     final text = label == null ? r.text : label.off(r.text, r.at);
     if (text.isNotEmpty) out.add((at: r.at, text: text, heading: false));
@@ -124,6 +124,36 @@ CopiedTranscript? transcriptInWords(String copied) {
   final kept = count(lines.getRange(best.first.first, best.last.last + 1)) + countWords(title ?? '');
   final left = count(lines) - kept - (out.first.heading ? countWords(out.first.text) : 0);
   return (title: title, lines: out, left: math.max(0, left));
+}
+
+/// Empties what a file of subtitles says of itself, among its [lines]: a
+/// block that begins with NOTE, STYLE or REGION, to the next empty line.
+void _dropNotes(List<String> lines) {
+  var note = false;
+  for (final (i, l) in lines.indexed) {
+    if (l.isEmpty) note = false;
+    if (RegExp(r'^(NOTE|STYLE|REGION)\b').hasMatch(l) && (i == 0 || lines[i - 1].isEmpty)) note = true;
+    if (note) lines[i] = '';
+  }
+}
+
+/// The [rows] of a file of subtitles without the number of the next one. And
+/// each line once: a machine's captions come in under the last line and move
+/// up, and are kept so, every line twice. A person's that say a thing twice
+/// mean it.
+void _plainRows(List<_Row> rows) {
+  final again = <_Row>[];
+  String? before;
+  for (final r in rows) {
+    if (r.said.isNotEmpty && RegExp(r'^\d+$').hasMatch(r.said.last)) r.said.removeLast();
+    if (r.said.isEmpty) continue;
+    if (r.said.first == before) again.add(r);
+    before = r.said.last;
+  }
+  if (again.length * 2 <= rows.length) return;
+  for (final r in again) {
+    r.said.removeAt(0);
+  }
 }
 
 /// [rows] without the few at either end that are far from the others: how long
@@ -142,13 +172,16 @@ List<_Row> _withoutStrays(List<_Row> rows) {
 /// Whether [rows], with so many [words], go as speech does: from the start,
 /// and with enough said in each minute. The hours of a day begin later, and
 /// the parts of a video have few words to them.
-bool _spoken(List<_Row> rows, int words) {
-  if (rows.length < _leastLines || rows.first.at > 120) return false;
+bool _spoken(List<_Row> rows, int words, {required bool subtitles}) {
+  if (rows.length < _leastLines) return false;
+  // Nothing else is written so, however little is said.
+  if (subtitles) return true;
+  if (rows.first.at > 120) return false;
   final steps = [for (var i = 1; i < rows.length; i++) rows[i].at - rows[i - 1].at]..sort();
   final minutes = math.max(1, (rows.last.at - rows.first.at) / 60);
   // Nobody says four hundred words in one: those are the verses of a book.
   final seconds = math.max(1, rows.last.at - rows.first.at);
-  return steps[steps.length ~/ 2] <= 120 && words / minutes >= 20 && (seconds < 20 || words / seconds * 60 <= 400);
+  return steps[steps.length ~/ 2] <= 120 && words / minutes >= 40 && (seconds < 20 || words / seconds * 60 <= 400);
 }
 
 /// The words of [html], as transcriptHtml makes it, a paragraph to a line.

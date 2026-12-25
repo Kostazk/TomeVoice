@@ -296,14 +296,21 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
   /// Whether the start is over, and what comes can be looked at as it comes.
   bool _settled = false;
   bool _noting = false;
+  bool _noteAgain = false;
 
   /// What has come since the last time is looked at for whether it is a
   /// paper, which decides its group.
   Future<void> _notePapers() async {
-    if (!_settled || _noting) return;
+    if (!_settled) return;
+    // Come while the rest were looked at: after them.
+    _noteAgain = true;
+    if (_noting) return;
     _noting = true;
     try {
-      await _store.notePapers();
+      while (_noteAgain) {
+        _noteAgain = false;
+        await _store.notePapers();
+      }
     } on Object {
       // Looked at with the next that comes, or at the next start.
     } finally {

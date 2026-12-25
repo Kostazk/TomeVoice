@@ -446,6 +446,22 @@ void main() {
       expect((times!.when('It still turns.'), times.when('And now the mill.')), (4, 0));
     });
 
+    test('asked for its words, it does not take those of another its page has gone on to', () async {
+      site.answers['/video/abcdefghijk'] = youtubePage(captions: captions);
+      final e = await kept((await readShared(store, link) as SharedBook).entry.id);
+      final problems = <String?>[];
+      await readAgain(store, e, e.video!.url,
+          preview: (a, problem, url) async {
+            problems.add(problem);
+            return problems.length == 1 ? ArticleAction.browser : ArticleAction.cancel;
+          },
+          browser: (url) async => FetchedPage(
+              url: Uri.parse('https://www.youtube.com/watch?v=bbbbbbbbbbb'),
+              html: transcriptPage([('0:00', 'Another altogether.'), ('0:04', 'And more of it.')])));
+      expect(problems, [null, contains('another video')]);
+      expect((await kept(e.id)).onlyWatched, isTrue);
+    });
+
     test('shared as a transcript is laid out, unless it is wanted as it is', () async {
       final copy = [for (var i = 0; i < 6; i++) '0:${'${i * 9}'.padLeft(2, '0')} the miller walked down to the river, day $i.'].join('\n');
       final got = await readShared(store, copy) as SharedBook;

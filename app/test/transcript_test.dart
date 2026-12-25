@@ -45,6 +45,27 @@ void main() {
       expect(found(vtt), plain);
     });
 
+    test('is a file of subtitles without its notes, and with nothing twice', () {
+      final notes = 'WEBVTT\n\nNOTE made by Ada\nfor the mill\n\nSTYLE\n::cue { color: lime }\n\n${[
+        for (final (i, s) in said.indexed) '00:${two(times[i])}.000 --> 00:${two(times[i] + 8)}.000\n$s\n',
+      ].join('\n')}\nNOTE the end';
+      expect(found(notes), plain);
+      // As a machine's captions roll: each line comes in below the last.
+      final rolling = 'WEBVTT\n\n${[
+        for (final (i, s) in said.indexed)
+          '00:00:${two(times[i])}.120 --> 00:00:${two(times[i] + 8)}.900 align:start position:0%\n'
+              '${i == 0 ? ' ' : said[i - 1]}\n${s.split(' ').first}<00:00:${two(times[i] + 1)}.000><c>${s.substring(s.indexOf(' '))}</c>\n\n'
+              '00:00:${two(times[i] + 8)}.900 --> 00:00:${two(times[i] + 8)}.910 align:start position:0%\n$s\n \n',
+      ].join('\n')}';
+      expect(found(rolling), plain);
+      // A person's, who has one say the same again.
+      final twice = [
+        for (final (i, s) in [...said, 'no', 'no'].indexed)
+          '${i + 1}\n00:00:${two(i * 5)},000 --> 00:00:${two(i * 5 + 4)},000\n$s\n',
+      ].join('\n');
+      expect(found(twice)!.skip(6), ['30 no', '35 no']);
+    });
+
     test("loses YouTube's times in words, run together with what is said", () {
       final copied = [
         'Chapter 1: The mill',
@@ -95,6 +116,7 @@ void main() {
         [for (var h = 1; h < 8; h++) '$h:00 pm ${said[h % 6]}'].join('\n'),
         [for (var h = 9; h < 18; h++) '$h:30 ${said[h % 6]}, ${said[(h + 1) % 6]}'].join('\n'),
         [for (var v = 10; v < 32; v++) '1:$v ${said[v % 6]} ${said[(v + 1) % 6]}'].join('\n'),
+        [for (var i = 0; i < 12; i++) '${clock(i * 25)} a part of it, called number $i, and what is in it'].join('\n'),
         '${said.join('. ')}. At 0:45 he stood up.\nAt 1:10 he sat down.',
         said.join('\n'),
         '',

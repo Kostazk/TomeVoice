@@ -347,7 +347,9 @@ class Recordings {
   }
 
   /// Article [id] has gone.
-  void forget(String id) => _open.remove(id)?.recording?._close();
+  void forget(String id) => _open.remove(id)?.recording
+    ?.._gone = true
+    .._close();
 
   /// Takes the recordings of the articles [finished] (their ids, and their
   /// folders) off the phone. Whether one was left for later, somebody having
@@ -432,6 +434,14 @@ class SiteRecording extends ChangeNotifier {
   bool _fetching = false;
   bool _cancelled = false;
 
+  /// Asked for again after it was stopped, before that had come to an end:
+  /// the site may keep it waiting for a while.
+  bool _anew = false;
+
+  /// Whether its article has gone, or has another by now: nothing more is
+  /// fetched into its folder.
+  bool _gone = false;
+
   /// How much of its sound can be read already, and of how much (0: the site
   /// does not say).
   int _have = 0;
@@ -466,7 +476,7 @@ class SiteRecording extends ChangeNotifier {
   }
 
   /// Whether it is on its way, how far, and what of it.
-  bool get fetching => _fetching;
+  bool get fetching => _fetching && !_cancelled;
   double? get progress => _progress;
   String get phase => _phase;
   double? _progress;
@@ -527,9 +537,15 @@ class SiteRecording extends ChangeNotifier {
   /// Fetches what listens to it, when that is not here yet, and then it: it
   /// can be played as it comes. It says itself what went wrong.
   Future<void> fetch() async {
-    if (_fetching) return;
+    if (_gone) return;
+    if (_fetching) {
+      if (!_cancelled) return;
+      _anew = true;
+      _problem = null;
+      return _changed();
+    }
     _fetching = true;
-    _cancelled = false;
+    _cancelled = _anew = false;
     _problem = null;
     _progress = null;
     _have = _whole = 0;
@@ -557,6 +573,7 @@ class SiteRecording extends ChangeNotifier {
       _fetching = false;
       _progress = null;
       if (_listener == null) LongJobs.instance.end(_job);
+      if (_anew) unawaited(fetch());
       _changed();
       _wake();
     }
@@ -670,6 +687,7 @@ class SiteRecording extends ChangeNotifier {
 
   void _close() {
     _cancelled = true;
+    _anew = false;
     _listener?.stop();
     _listener = null;
     LongJobs.instance.end(_job);
@@ -706,6 +724,7 @@ class SiteRecording extends ChangeNotifier {
     _passing = passing;
     _leftAt = DateTime.now();
     _cancelled = true;
+    _anew = false;
     _listener?.stop();
     _listener = null;
     LongJobs.instance.end(_job);
@@ -746,6 +765,7 @@ class SiteRecording extends ChangeNotifier {
   Future<Following?> _settled(ReadingLayout layout, int unit, bool Function()? stale) async {
     while (_problem == null && (!_isOf(layout) || (_listener == null && !(_following?.all ?? false) && !_knows(unit)))) {
       if (stale?.call() ?? false) return null;
+      if (_gone) throw const RecordingProblem('The article has no recording any more.');
       if (!_fetching && await wanting) {
         if (_fetching) continue;
         if (await mayFetch()) {
@@ -810,7 +830,7 @@ class SiteRecording extends ChangeNotifier {
           'What lines up the text is not on the phone. Choose the recording again to fetch it.');
     }
     // Taken off the phone, or another text asked for, meanwhile.
-    if (!identical(sentences, _sentences) || _problem != null) return;
+    if (!identical(sentences, _sentences) || _problem != null || _gone) return;
     _begin();
     final listener = _listener = _Listener(
       onSound: _sound,
