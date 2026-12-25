@@ -37,9 +37,10 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **An article's own picture, not its writer's.** On some sites (UnHerd was one) the small portrait
   beside the byline was taken for the article's picture. It is passed over now, as are a site's
-  signs, dividers and placeholders, and articles already saved are put right by themselves. The line
-  with the date and the minutes, which stood in Contents as a chapter, goes too, from those as well,
-  and so does a preview of the opening that had it read twice.
+  signs, dividers and placeholders, and articles already saved are put right by themselves. A picture
+  that two articles from one site both come with is the site's: each gets one of its own, if its page
+  has any. The line with the date and the minutes, which stood in Contents as a chapter, goes too,
+  from those as well, and so does a preview of the opening that had it read twice.
 
 - **Written chapters for long articles only.** One with no headings of its own is given chapters
   from a quarter of an hour's reading up, and not from seven minutes; shorter ones that were given
@@ -90,7 +91,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
 
 - **Less that is not the article, read aloud.** Notes that some sites hide inside a sentence are
   shown under their paragraph with their number and passed over, as are credits for pictures and the
-  name and date under a post. The number of a note is raised, and a web address written out in an
+  name and date under a post. Boxes of other stories, appeals for the site and words meant only for
+  screen readers are left out, told by how they are made and not by the site they are on. The number
+  of a note is raised, and a web address written out in an
   article can be tapped. A sentence set large beside the text is no longer read a second time, and
   emoji are not read out by name.
 

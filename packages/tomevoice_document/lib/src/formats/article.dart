@@ -14,23 +14,87 @@ const articlePartsWords = 2500;
 /// Whether [text] is nothing but how long an article takes to read, with or
 /// without its date ("4 Dec 2025 - 12:03am 7 mins"). Some sites set it as a
 /// heading; it heads nothing.
-bool isDateline(String text) {
-  if (text.length > 80 || !_minutes.hasMatch(text)) return false;
-  return text
-      .toLowerCase()
-      .replaceAll(_minutes, ' ')
-      .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
-      .every((w) => w.isEmpty || _dateWord.hasMatch(w));
+bool isDateline(String text) =>
+    text.length <= 80 && _minutes.hasMatch(text) && _dateWords(text.toLowerCase().replaceAll(_minutes, ' ')).every(_ofDate);
+
+/// Which of [texts], the lines and paragraphs of an article in order, are
+/// nothing but its date ("23 December 2026, 02:16 GMT"), over the text on
+/// many sites. Only as it opens, a day and not a month or a year, which can
+/// be what a part is about; and none of a diary's, which has more of them.
+Set<int> openingDates(List<String> texts) {
+  final found = <int>{};
+  for (var i = 0; i < texts.length && i < 8; i++) {
+    if (_isDay(texts[i])) {
+      found.add(i);
+    } else if (countWords(texts[i]) >= 20) {
+      break;
+    }
+  }
+  if (found.isEmpty || texts.skip(found.last + 1).any(_isDay)) return const {};
+  return found;
 }
 
-final _minutes = RegExp(r'\b\d{1,3}[\s-]*(min(ute)?s?|λεπτ(ά|ό|α))(?![\p{L}\p{N}])', caseSensitive: false, unicode: true);
-final _dateWord = RegExp(
-  r'^(\d{1,4}(st|nd|rd|th|am|pm)?|am|pm|gmt|utc|bst|est|edt|pst|pdt|cet|on|at|of|to|a|read|reading|listen|time|long|'
-  r'updated|published|posted|last|modified|'
-  r'(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)|may|january|february|march|april|june|july|august|september|october|'
-  r'november|december|(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?|ανάγνωση|ανάγνωσης|χρόνος|'
-  r'(ιανουαρ|φεβρουαρ|μαρτ|απριλ|μα|ιουν|ιουλ|αυγούστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)(ίου|ιου|ΐου|ου))$',
+bool _isDay(String text) {
+  if (text.length > 80 || !_year.hasMatch(text)) return false;
+  final words = _dateWords(text.toLowerCase()).toList();
+  if (!words.every(_ofDate)) return false;
+  return _numericDay.hasMatch(text) || (words.any(_isMonth) && words.any(_dayOfMonth.hasMatch));
+}
+
+Iterable<String> _dateWords(String text) => text.split(RegExp(r'[^\p{L}\p{N}]+', unicode: true)).where((w) => w.isNotEmpty);
+
+bool _ofDate(String word) => _number.hasMatch(word) || _aroundDates.contains(word) || _isMonth(word);
+
+bool _isMonth(String word) => _months.contains(word) || _greekMonth.hasMatch(word);
+
+final _minutes = RegExp(
+  r'\b\d{1,3}[\s-]*(min(ute)?s?|minuten|minutos|minuti|λεπτ(ά|ό|α))(?![\p{L}\p{N}])',
+  caseSensitive: false,
+  unicode: true,
 );
+final _year = RegExp(r'(?<!\d)(19|20)\d\d(?!\d)');
+final _number = RegExp(r'^\d{1,4}(st|nd|rd|th|er|η|ης|am|pm)?$');
+final _dayOfMonth = RegExp(r'^(0?[1-9]|[12]\d|3[01])(st|nd|rd|th|er|η|ης)?$');
+final _numericDay = RegExp(r'(?<!\d)(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}[./-]\d{1,2}[./-]\d{1,2})(?!\d)');
+final _greekMonth = RegExp(
+  r'^((ιανουαρ|φεβρουαρ|μαρτ|απριλ|μα|ιουν|ιουλ|αυγούστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)(ίου|ιου|ΐου|ου)|'
+  r'ιαν|φεβ|μαρ|μάρ|απρ|μαΐ|μάι|ιουν|ιούν|ιουλ|ιούλ|αυγ|αύγ|σεπ|οκτ|νοε|νοέ|δεκ)$',
+);
+
+/// The months in English, French, German, Spanish, Italian and Portuguese.
+final _months = {
+  ...'jan feb mar apr may jun jul aug sep sept oct nov dec january february march april june july august september'
+          ' october november december'
+      .split(' '),
+  ...'janvier février fevrier mars avril mai juin juillet août aout septembre octobre novembre décembre decembre'.split(' '),
+  ...'januar februar märz juni juli oktober dezember'.split(' '),
+  ...'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' '),
+  ...'gennaio febbraio aprile maggio giugno luglio settembre ottobre dicembre'.split(' '),
+  ...'janeiro fevereiro março maio junho julho setembro outubro novembro dezembro'.split(' '),
+};
+
+/// What stands round a date, in those languages and Greek.
+final _aroundDates = {
+  ...'am pm gmt utc bst est edt et pst pdt cet eet on at of to a read reading listen time long updated published posted last'
+          ' modified first date'
+      .split(' '),
+  ...'mon monday tue tues tuesday wed wednesday thu thur thurs thursday fri friday sat saturday sun sunday'.split(' '),
+  ...'le à de lecture temps publié mis jour lundi mardi mercredi jeudi vendredi samedi dimanche'.split(' '),
+  ...'der den vom um uhr lesezeit lesedauer ca stand montag dienstag mittwoch donnerstag freitag samstag sonntag'.split(' '),
+  ...'el del las tiempo lectura publicado lunes martes miércoles jueves viernes sábado domingo'.split(' '),
+  ...'il di ore tempo lettura pubblicato lunedì martedì mercoledì giovedì venerdì sabato domenica'.split(' '),
+  ...'leitura às em segunda terça quarta quinta sexta feira'.split(' '),
+  ...'δευτέρα τρίτη τετάρτη πέμπτη παρασκευή σάββατο κυριακή ανάγνωση ανάγνωσης χρόνος στις ώρα πμ μμ π μ'
+          ' δημοσίευση δημοσιεύτηκε δημοσιεύθηκε ενημέρωση ενημερώθηκε τελευταία ημερομηνία'
+      .split(' '),
+};
+
+/// Whether [text], set as a heading, is a passage of the text and no name of
+/// a part: some sites set what they quote, or an article's first words, so.
+bool isPassage(String text) {
+  final words = countWords(text);
+  return words > 45 || (words > 20 && RegExp(r'[.…]["”’»)]*\s*$').hasMatch(text));
+}
 
 /// Where an article's opening stands twice in a row among its paragraphs
 /// ([texts]), as on a page that holds a preview of it before the whole: from
@@ -73,7 +137,7 @@ Book articleChapters(Book book, {bool article = false}) {
   var words = 0;
   for (var i = 0; i < whole.blocks.length; i++) {
     final b = whole.blocks[i];
-    if (b.role == BlockRole.heading && words >= _chapterWords && !isDateline(b.text)) {
+    if (b.role == BlockRole.heading && words >= _chapterWords && !isDateline(b.text) && !isPassage(b.text)) {
       starts.add(i);
       words = 0;
     }
@@ -258,7 +322,9 @@ Book mendArticle(Book book) {
   for (final b in first.take(8)) {
     if (isDateline(b.text) || (b.isImage && isTinyPicture(b.imageWidth, b.imageHeight))) off.add(b);
   }
-  final read = [for (final b in first) if (b.speakable && b.role != BlockRole.heading) b];
+  final said = [for (final b in first) if (b.speakable) b];
+  off.addAll([for (final i in openingDates([for (final b in said) b.text])) said[i]]);
+  final read = [for (final b in said) if (b.role != BlockRole.heading) b];
   if (repeatedOpening([for (final b in read) b.text]) case (:final from, :final to) when to - from <= _mendedAtMost - 8) {
     off.addAll(first.sublist(first.indexOf(read[from]), first.indexOf(read[to])));
   }

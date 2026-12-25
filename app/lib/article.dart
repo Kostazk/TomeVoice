@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes, isDateline, repeatedOpening;
+import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes, isDateline, isPassage, openingDates, repeatedOpening;
 
 import 'html_tree.dart';
 import 'sources/net.dart' show Net, friendlyError;
@@ -883,6 +883,132 @@ const _accounts = {'twitter.com', 'x.com', 'instagram.com', 'threads.net', 'bsky
 bool _isDateline(HtmlNode e) =>
     (_headingTags.contains(e.tag) || e.tag == 'p') && !e.elements.any((d) => d.tag == 'img') && isDateline(_clean(e.textContent));
 
+/// Names for words that only a screen reader is to say ("Article body copy",
+/// "list 1 of 4"): of no use to one who sees the page, nor read out here.
+final _unseen = RegExp(
+  r'(^|\s)(u-|is-|a11y-|util-)?(sr-only|screen-?reader(-(text|only))?|visually-?hidden|hidden-visually|invis|'
+  r'element-invisible|assistive-text|off-?screen)(?=\s|$)',
+  caseSensitive: false,
+);
+
+/// Whether [e] is called by one of those names, and does not say what stands
+/// beside it for the eye only: a first letter drawn large, a formula.
+bool _isUnseen(HtmlNode e) =>
+    _unseen.hasMatch(e.attr('class') ?? '') &&
+    _visible(e.textContent) < 200 &&
+    !(e.parent?.children.any((c) => c.isElement && c.attr('aria-hidden')?.trim().toLowerCase() == 'true') ?? false);
+
+/// Signs drawn as pictures in a line of text, as some sites draw emoji, made
+/// the signs they say they are, or taken out: the first one stood over the
+/// article as its picture.
+void _signsToText(HtmlNode root) {
+  for (final img in root.elements.where((e) => e.tag == 'img').toList()) {
+    final width = int.tryParse(img.attr('width') ?? '') ?? 0, height = int.tryParse(img.attr('height') ?? '') ?? 0;
+    final small = width > 0 && width <= 32 && height > 0 && height <= 32;
+    final alt = (img.attr('alt') ?? '').trim();
+    final sign = alt.isNotEmpty && alt.runes.length <= 8 && !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(alt);
+    if (!small && !(sign && _nameWords(img).contains('emoji'))) continue;
+    if (sign) {
+      _replace(img, HtmlNode.element('span'), [HtmlNode.text(alt)]);
+    } else {
+      img.remove();
+    }
+  }
+}
+
+/// Take out the boxes in the text that lead away from it, told by how they
+/// are made, not by what they are called, which is new on every site and in
+/// every language:
+/// - other stories ("More to Explore"): every heading in it, but for the one
+///   over them all, is a link to another page of the site, and there is no
+///   more than a line or two to each;
+/// - the site's own ("Current Issue"): a heading, and under it nothing but
+///   such links, be they words or a picture;
+/// - an appeal: what it opens with is a link to a page that asks for money,
+///   or it asks its reader to give to this very site.
+///
+/// Where they hold many of the page's words they are what it is for: a list
+/// of stories, an issue's contents.
+void _dropStoryBoxes(HtmlNode root, Uri url, String? site, bool Function(HtmlNode e) kept) {
+  final total = countWords(root.textContent);
+  // "Make a donation to The Pier", in a box where "we" speak to "you".
+  final forSite = site == null || site.length < 3
+      ? null
+      : RegExp(
+          r'(?<!\p{L})(support|donat|gift|contribut|στηρί|στήρι|ενισχύ|ενίσχυ|δωρεά)\p{L}*[^\p{L}.!?]+(\p{L}+[^\p{L}.!?]+){0,4}'
+          '${RegExp.escape(site.toLowerCase())}',
+          unicode: true,
+        );
+  bool sameSite(Uri to) => to.host.replaceFirst('www.', '') == url.host.replaceFirst('www.', '');
+  Uri? leadsTo(HtmlNode a) {
+    final to = Uri.tryParse(a.attr('href')?.trim().replaceAll(RegExp(r'^\\?"|\\?"$'), '') ?? '');
+    final at = to == null || to.hasEmptyPath && !to.hasAuthority ? null : url.resolveUri(to);
+    return at == null || !at.isScheme('http') && !at.isScheme('https') ? null : at;
+  }
+
+  bool elsewhere(HtmlNode a) => switch (leadsTo(a)) {
+        final to? => sameSite(to) && to.path != url.path && !_pictureFile.hasMatch(to.path),
+        null => false,
+      };
+  // The link that all of heading [h] is, within [box].
+  HtmlNode? linkOf(HtmlNode h, HtmlNode box) {
+    for (HtmlNode? p = h; p != null && !identical(p, box.parent); p = p.parent) {
+      if (p.tag == 'a') return p;
+    }
+    final a = h.elements.where((e) => e.tag == 'a').firstOrNull;
+    return a != null && _norm(a.textContent) == _norm(h.textContent) ? a : null;
+  }
+
+  int linked(HtmlNode box, HtmlNode but) => box.elements
+      .where((e) => e.tag == 'a' && elsewhere(e) && !but.contains(e))
+      .fold(0, (n, a) => n + countWords(a.textContent));
+
+  const boxes = {'div', 'section', 'aside', 'article', 'ul', 'ol'};
+  bool appeals(HtmlNode box, int words) {
+    if (forSite == null || words >= 400) return false;
+    final says = _clean(box.textContent).toLowerCase();
+    return forSite.hasMatch(says) && _weToYou.hasMatch(says);
+  }
+
+  bool leadsAway(HtmlNode box, int words) {
+    // The smallest that does: the writer's own last words may be beside it.
+    if (appeals(box, words)) return !box.elements.any((e) => boxes.contains(e.tag) && appeals(e, countWords(e.textContent)));
+    final heads = [for (final e in box.elements) if (_headingTags.contains(e.tag) && _norm(e.textContent).isNotEmpty) e];
+    if (heads.isEmpty) return false;
+    final links = [for (final h in heads) linkOf(h, box)];
+    final stories = links.where((a) => a != null && elsewhere(a)).length;
+    final first = links.first;
+    final opens = _norm(box.textContent).startsWith(_norm(heads.first.textContent));
+    if (first != null && opens && (leadsTo(first)?.toString().contains(_asksMoney) ?? false)) return true;
+    if (stories > 0) {
+      final titled = first == null || !elsewhere(first);
+      return stories + (titled ? 1 : 0) == heads.length && heads.length > 1 && words <= 15 + 60 * stories;
+    }
+    return heads.length == 1 &&
+        words <= countWords(heads.first.textContent) + linked(box, heads.first) + 2 &&
+        box.elements.any((e) => e.tag == 'a' && !heads.first.contains(e) && elsewhere(e));
+  }
+
+  final off = <HtmlNode>[];
+  var words = 0;
+  for (final box in root.elements) {
+    if (!boxes.contains(box.tag) || kept(box)) continue;
+    if (off.isNotEmpty && off.last.contains(box)) continue;
+    final n = countWords(box.textContent);
+    if (n > total ~/ 2 || !leadsAway(box, n)) continue;
+    off.add(box);
+    words += n;
+  }
+  if (total - words < 100 || words * 3 > (total - words) * 2) return;
+  for (final box in off) {
+    box.remove();
+  }
+}
+
+final _pictureFile = RegExp(r'\.(jpe?g|png|webp|gif|avif)$', caseSensitive: false);
+final _weToYou = RegExp(r'(?<!\p{L})(you|your|εσείς|εσύ|σας|σου)(?!\p{L})', unicode: true);
+final _asksMoney = RegExp(r'\b(donat(e|ions?)|subscribe|membership)\b', caseSensitive: false);
+
 /// The first large pictures [doc] shows, for a page that names none to be
 /// shared with: not in its menus or its foot, nor one that leads to another
 /// page (another article's).
@@ -949,6 +1075,8 @@ Article extractArticle(String page, {
   _placeStreamed(doc);
   _placeEmbeds(doc, canonical, pictures: includeImages);
   _outOfButtons(doc);
+  // While what it may stand for is there to see.
+  _prune(doc, _isUnseen);
   _markCaptions(doc);
   _findNotes(doc);
   _prune(doc, (e) => _never.contains(e.tag) ||
@@ -960,7 +1088,7 @@ Article extractArticle(String page, {
   _prune(doc, (e) => _isJunk(e, fair) && (densest == null || !e.contains(densest)));
   final scores = _Scores(doc, fair);
   var root = scores.content(doc);
-  _tidy(root, meta, fair, keep: scores.best);
+  _tidy(root, meta, fair, canonical, keep: scores.best);
   dropBareLinks(root);
   _linkAddresses(root);
   var text = _plainText(root);
@@ -1705,8 +1833,9 @@ const _creditWords = {
 /// when, furniture ("Advertisement"), bits too short to be text, figures
 /// with no caption, and headings left with nothing under them. [keep] (the
 /// block with the most paragraph text) and what holds it always stay.
-void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
+void _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep}) {
   bool kept(HtmlNode e) => keep != null && e.contains(keep);
+  _signsToText(root);
   _prune(root, (e) => _isJunk(e, fair) && !kept(e));
   _prune(root, (e) => (_isPortrait(e) || _isHandle(e) || _isDateline(e)) && !kept(e));
   for (final n in root.descendants.where((n) => n.isText && _printNotice.hasMatch(n.text))) {
@@ -1738,6 +1867,7 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
   // reading out; nor are the lists at an article's end.
   _prune(root, (e) => (e.attr('lang') ?? '').toLowerCase().contains('fonipa') || (e.tag == 'sup' && e.textContent.trim() == 'ⓘ'));
   _dropBackMatter(root);
+  _dropStoryBoxes(root, url, meta.site, kept);
 
   // From the innermost blocks out, so each is judged by what is left in it.
   final stats = _Stats(root);
@@ -1753,7 +1883,14 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
     stats.subtract(e);
     e.remove();
   }
-  final read = [for (final e in root.elements) if (_blockTags.contains(e.tag) && _hasOwnText(e) && !kept(e)) e];
+  final lines = [
+    for (final e in root.elements)
+      if ((_headingTags.contains(e.tag) || (_blockTags.contains(e.tag) && _hasOwnText(e))) && !kept(e)) e,
+  ];
+  for (final i in openingDates([for (final e in lines) _clean(e.textContent)])) {
+    lines[i].remove();
+  }
+  final read = [for (final e in lines) if (!_headingTags.contains(e.tag) && root.contains(e)) e];
   if (repeatedOpening([for (final e in read) _clean(e.textContent)]) case (:final from, :final to)) {
     for (final e in read.sublist(from, to)) {
       e.remove();
@@ -1763,6 +1900,9 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
   _markPosts(root);
   _markCredits(root);
   _dropPullQuotes(root);
+  for (final h in root.elements.where((e) => _headingTags.contains(e.tag) && isPassage(_clean(e.textContent))).toList()) {
+    _replace(h, HtmlNode.element('p'), h.children);
+  }
   _boldHeadings(root);
   _dropBareHeadings(root);
 }
@@ -1806,14 +1946,21 @@ bool _boldHeadings(HtmlNode root) {
   final among = root.elements.skipWhile((e) => !identical(e, found.first)).takeWhile((e) => !identical(e, found.last));
   if (among.any((e) => _headingTags.contains(e.tag))) return false;
   for (final p in found) {
-    final parent = p.parent;
-    if (parent == null) continue;
-    final h = HtmlNode.element('h2')..append(HtmlNode.text(_clean(p.textContent)));
-    h.parent = parent;
-    parent.children[parent.children.indexOf(p)] = h;
-    p.parent = null;
+    _replace(p, HtmlNode.element('h2'), [HtmlNode.text(_clean(p.textContent))]);
   }
   return true;
+}
+
+/// Put [now], holding [children], where [was] stands.
+void _replace(HtmlNode was, HtmlNode now, List<HtmlNode> children) {
+  final parent = was.parent;
+  if (parent == null) return;
+  for (final c in children.toList()) {
+    now.append(c);
+  }
+  now.parent = parent;
+  parent.children[parent.children.indexOf(was)] = now;
+  was.parent = null;
 }
 
 /// Whether all [p] says is in bold.
@@ -1937,7 +2084,7 @@ bool _drop(HtmlNode e, _Stats stats, String? byline) {
     // A count or a symbol on its own ("1.2K", "·"): no word in it.
     if (len < 25 && (e.tag == 'p' || _wrappers.contains(e.tag)) && !_word.hasMatch(raw)) return true;
     if (len < 120 && (_isByline(raw) || (byline != null && _norm(raw) == byline))) return true;
-    if (len < 120 && _nameWords(e).any(_creditWords.contains) && !_holdsProse(e)) return true;
+    if (len < 120 && (_nameWords(e).any(_creditWords.contains) || _isCalledByline(e)) && !_holdsProse(e)) return true;
   }
   if (_isPlug(e, len)) return true;
   if (stats.linkDensity(e) > 0.5 && _linkBlocks.contains(e.tag) && !(e.tag == 'p' && _saysMore(e))) return true;
@@ -1947,6 +2094,11 @@ bool _drop(HtmlNode e, _Stats stats, String? byline) {
   if (e.tag == 'table' && !_holdsText(e)) return true;
   return len < 25 && _wrappers.contains(e.tag) && !e.elements.any((d) => _textBlocks.contains(d.tag));
 }
+
+/// Whether [e] is a site's byline by what its makers call it for themselves,
+/// where its class is a string of letters.
+bool _isCalledByline(HtmlNode e) =>
+    const ['data-testid', 'data-component', 'data-block'].any((k) => (e.attr(k) ?? '').toLowerCase().contains('byline'));
 
 /// Whether paragraph [e] is a sentence with long links in it, not a link
 /// with a word or two before it ("Read more: …"). One that names its sources
@@ -2230,6 +2382,8 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
   }
   _placeEmbeds(doc, nowhere, pictures: true);
   _outOfButtons(doc);
+  // While what it may stand for is there to see.
+  _prune(doc, _isUnseen);
   _markCaptions(doc);
   _findNotes(doc);
   _prune(doc, (e) => _never.contains(e.tag));

@@ -107,6 +107,35 @@ void main() {
     expect([for (final s in book.sections) s.title], ['The title', 'Second', 'Third']);
   });
 
+  test('a line that is only a date is known in the languages articles come in', () {
+    for (final line in [
+      '4 Dec 2025 - 12:03am 7 mins', '5 min read', 'Lecture : 7 min', 'Lesezeit: 6 Minuten', 'Χρόνος ανάγνωσης: 4 λεπτά',
+    ]) {
+      expect(isDateline(line), isTrue, reason: line);
+    }
+    for (final line in ['5 minutes to midnight', 'Ten minutes later', '7 min from here']) {
+      expect(isDateline(line), isFalse, reason: line);
+    }
+    final long = List.filled(30, 'word').join(' ');
+    for (final line in [
+      'December 22, 2026', '23 December 2026, 02:16 GMT', '[Sep. 17th, 2012|05:29 pm]', '2026-12-22', 'le 3 février 2026 à 10:15',
+      'Mittwoch, 23. Dezember 2026, 14:30 Uhr', 'Τετάρτη 23 Δεκεμβρίου 2026, 14:30', '3 de marzo de 2026',
+    ]) {
+      expect(openingDates(['A headline', line, long]), {1}, reason: line);
+      expect(openingDates([long, line, long]), isEmpty, reason: 'not as it opens');
+    }
+    for (final line in ['May 1968', '1917', '(September 1986)', 'The 4th of July, 2026', '9/11']) {
+      expect(openingDates([line, long]), isEmpty, reason: line);
+    }
+    expect(openingDates(['3 March 2020', long, '4 March 2020', long]), isEmpty, reason: 'a diary');
+  });
+
+  test('a passage set as a heading starts no chapter', () {
+    final passage = '${List.filled(24, 'said').join(' ')}.';
+    final book = articleChapters(_page('${_words(700)}<h2>One</h2>${_words(300)}<h2>$passage</h2>${_words(300)}<h2>Two</h2>${_words(300)}'), article: true);
+    expect([for (final t in book.toc.skip(1)) t.title], ['One', 'Two']);
+  });
+
   test('what stood round an article is taken off one kept before', () {
     Block picture(String name, int w, int h, [String alt = '']) =>
         Block(id: name, role: BlockRole.figure, text: alt, sentences: const [], anchor: const OffsetAnchor(0, 0), image: name, imageWidth: w, imageHeight: h);
