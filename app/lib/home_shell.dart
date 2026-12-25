@@ -746,7 +746,7 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
     if (!mounted) return;
     showSnack(
       context,
-      'Moving from another phone, or from Anagnost? Restore your backup.',
+      'Moving from another phone, or from TomeVoice? Restore your backup.',
       long: true,
       actionLabel: 'Restore',
       onAction: () => runRestore(context, store),

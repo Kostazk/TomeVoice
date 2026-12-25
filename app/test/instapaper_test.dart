@@ -4,6 +4,7 @@
 //
 // No test binding here: with one, every HttpClient answers 400.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -188,6 +189,16 @@ void main() {
     await again.syncNow(store);
     expect((again.account, (await books()).length), ('reader@example.com', 1));
     expect(File('${tmp.path}/instapaper.json').readAsStringSync(), isNot(contains(_token)));
+  });
+
+  test('changed while what was kept is still being read, it is not written over', () async {
+    await paper.connect(store, _token);
+    final again = Instapaper.forTests(site.api);
+    unawaited(again.open(store));
+    await again.highlightQuotes(store, on: false);
+    final later = Instapaper.forTests(site.api);
+    await later.open(store);
+    expect((later.account, later.highlights), ('reader@example.com', false));
   });
 
   test('those from before come when they are asked for', () async {

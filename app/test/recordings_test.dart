@@ -3,6 +3,7 @@
 // plays, first where the reader is; what was heard kept; and the voice
 // reading instead when it cannot be had.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -263,6 +264,48 @@ void main() {
       await expectLater(waited, throwsA(isA<RecordingProblem>()));
       expect(r.problem, startsWith('Stopped'));
       expect((r.leftToVoice(), asked), (true, 1));
+    });
+
+    test('stopped and chosen again at once, it goes on, though the site keeps it waiting', () async {
+      final read = MadeReading(madeSentences(60));
+      final r = comingOf(read);
+      gives = body.length ~/ 100;
+      unawaited(r.fetch());
+      while (r.progress == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      r.stop();
+      expect((r.fetching, r.problem), (false, startsWith('Stopped')));
+      await r.fetch();
+      expect(r.problem, isNull);
+      gives = body.length;
+      for (var i = 0; !r.here && i < 500; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect((r.here, r.problem, r.fetching, asked), (true, null, false, 2));
+    });
+
+    test('its article taken away meanwhile, nothing more is fetched for it', () async {
+      final read = MadeReading(madeSentences(60));
+      final layout = layoutOf(madeSentences(60));
+      final all = Recordings.instance;
+      final d = Directory('${dir.path}/going')..createSync();
+      await all.note('going', d.path, ArticleRecording(url: Uri.parse('http://127.0.0.1:${server.port}/a.mp3')));
+      final r = all['going']!
+        ..decode = read.decode
+        ..ear = read.ear;
+      gives = body.length ~/ 100;
+      unawaited(r.fetch());
+      while (r.progress == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final far = layout.units.indexWhere((u) => u.text == madeSentences(60)[50]);
+      final waited = expectLater(r.settled(layout, far), throwsA(isA<RecordingProblem>()));
+      all.forget('going');
+      gives = body.length;
+      await waited;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect((r.here, asked), (false, 1));
     });
   });
 

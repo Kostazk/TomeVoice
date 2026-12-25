@@ -117,7 +117,9 @@ class _PasteSheetState extends State<PasteSheet> {
   /// The words are a transcript's, laid out.
   bool _said = false;
 
-  /// What takes a moment: a long page is being looked through, say.
+  /// What takes a moment: a long page is being looked through, say. Until it
+  /// is over nothing can be added, or changed: it would not be what was
+  /// pasted.
   String? _doing;
 
   @override
@@ -148,10 +150,11 @@ class _PasteSheetState extends State<PasteSheet> {
     if (sharedLink(tidyShared(c.text)) != null) return _put(c.text, c.html);
     final spoken = transcriptInWords(c.text);
     if (spoken != null) {
-      if (wantsPunctuation(spoken.lines)) setState(() => _doing = 'Adding full stops…');
-      final body = transcriptHtml(await punctuated(spoken.lines));
+      final said = wantsPunctuation(spoken.lines)
+          ? await _while('Adding full stops…', punctuated(spoken.lines))
+          : spoken.lines;
       if (!mounted) return;
-      _doing = null;
+      final body = transcriptHtml(said);
       _leaveOut(spoken.left, c);
       _title.text = spoken.title ?? '';
       _said = true;
@@ -161,11 +164,8 @@ class _PasteSheetState extends State<PasteSheet> {
     FormedPage? page;
     if (html != null) {
       // Off the screen's own thread when it is a big one.
-      final big = html.length > 60000;
-      if (big) setState(() => _doing = 'Finding the article…');
-      page = big ? await _articleIn(html) : articleInCopy(html);
+      page = html.length > 60000 ? await _while('Finding the article…', _articleIn(html)) : articleInCopy(html);
       if (!mounted) return;
-      _doing = null;
     }
     if (page != null) {
       _leaveOut(page.left, c);
@@ -181,6 +181,17 @@ class _PasteSheetState extends State<PasteSheet> {
     }
     _title.clear();
     _put(c.text, html);
+  }
+
+  /// What [work] comes to, [doing] said meanwhile.
+  Future<T> _while<T>(String doing, Future<T> work) async {
+    setState(() => _doing = doing);
+    try {
+      return await work;
+    } finally {
+      _doing = null;
+      if (mounted) setState(() {});
+    }
   }
 
   /// [words] of [c] are left out: said, and to be had back.
@@ -296,6 +307,7 @@ class _PasteSheetState extends State<PasteSheet> {
                               autofillHints: null, // nothing to autofill (it offered a phone number)
                               controller: _field,
                               focusNode: _focus,
+                              readOnly: _doing != null,
                               autofocus: _field.text.isEmpty,
                               minLines: isLink ? 1 : 3,
                               maxLines: 8,
@@ -304,7 +316,7 @@ class _PasteSheetState extends State<PasteSheet> {
                               style: Skin.ui(size: 15.5, weight: FontWeight.w500, color: Skin.inkOn(context)),
                               decoration: InputDecoration(
                                 hintText: 'https://… or the words to read',
-                                suffixIcon: empty
+                                suffixIcon: empty || _doing != null
                                     ? null
                                     : IconButton(
                                         tooltip: 'Clear',
@@ -349,15 +361,15 @@ class _PasteSheetState extends State<PasteSheet> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         TextButton.icon(
-                          onPressed: () => unawaited(_pasteAgain()),
+                          onPressed: _doing != null ? null : () => unawaited(_pasteAgain()),
                           icon: const Icon(Icons.content_paste_rounded, size: 20),
                           label: const Text('Paste'),
                         ),
-                        if (_long != null) TextButton(onPressed: _clear, child: const Text('Clear')),
+                        if (_long != null) TextButton(onPressed: _doing != null ? null : _clear, child: const Text('Clear')),
                       ],
                     ),
                     FilledButton.icon(
-                      onPressed: empty ? null : _done,
+                      onPressed: empty || _doing != null ? null : _done,
                       icon: Icon(isLink ? Icons.public_rounded : Icons.add_rounded, size: 20),
                       label: Text(isLink ? 'Open' : 'Add'),
                     ),

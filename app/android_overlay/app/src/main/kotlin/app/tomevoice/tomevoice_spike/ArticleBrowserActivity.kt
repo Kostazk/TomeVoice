@@ -240,8 +240,8 @@ class ArticleBrowserActivity : Activity() {
     // assets/transcript). When the button is not found, or shows nothing, the
     // reader can press it: the page is looked at for a while longer.
     private fun takeTranscript(page: WebView, look: Int, tap: Long) {
-        val ask = if (look <= TRANSCRIPT_LOOKS) "'$tap'" else "null"
-        page.evaluateJavascript("(function() {\n$transcript\nreturn tvLook($ask);\n})()") { result ->
+        val waiting = look >= TRANSCRIPT_LOOKS
+        page.evaluateJavascript("(function() {\n$transcript\nreturn tvLook('$tap', $waiting);\n})()") { result ->
             if (web !== page || asking != tap || isFinishing || isDestroyed) return@evaluateJavascript
             val json = try {
                 JSONTokener(result).nextValue() as? String
@@ -265,7 +265,6 @@ class ArticleBrowserActivity : Activity() {
                 }
                 extract.isEnabled = true
             }
-            val waiting = look >= TRANSCRIPT_LOOKS
             if (look < TRANSCRIPT_WATCH && (!waiting || isVideo(page.url ?: current))) {
                 page.postDelayed({
                     if (web === page && asking == tap && !isFinishing && !isDestroyed) takeTranscript(page, look + 1, tap)

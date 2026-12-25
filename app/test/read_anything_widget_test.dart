@@ -374,7 +374,7 @@ void main() {
     await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byKey(const Key('paste-title'))).controller!.text, 'The mill by the river');
-    expect(field(tester), List.filled(10, said).join(' '));
+    expect(field(tester), '${List.filled(5, said).join(' ')}\n\n${List.filled(5, said).join(' ')}');
     expect(find.text('A transcript of 140 words, in paragraphs, without its times.'), findsOneWidget);
     expect(find.text('Keep everything'), findsNothing, reason: 'nothing was left out but the times');
     await tester.ensureVisible(find.text('Add'));
@@ -385,6 +385,38 @@ void main() {
       final layout = await LibraryStore(_tmp).loadLayout(entry.id);
       expect(layout.units.map((u) => u.text).join(' '), 'The mill by the river ${List.filled(10, said).join(' ')}');
     });
+    await finish(tester);
+  });
+
+  testWidgets('while full stops are put into a transcript nothing else can be pasted, changed or added', (tester) async {
+    phone(tester);
+    const said = 'and then the miller said that the river was high and that it was time for all of them to go';
+    _clipboard = [for (var i = 0; i < 10; i++) '0:${'${i * 5}'.padLeft(2, '0')}\n$said'].join('\n');
+    await tester.pumpWidget(const SpikeApp());
+    await settle(tester, emptyShelf);
+    await openPaste(tester);
+    await tester.enterText(pasteField(), 'Typed before');
+    await tester.pump();
+    (bool, bool, bool) live() {
+      bool button(String label) => tester
+          .widget<ButtonStyleButton>(
+              find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)))
+          .enabled;
+      return (button('Paste'), button('Add'), !tester.widget<TextField>(pasteField()).readOnly);
+    }
+
+    expect(live(), (true, true, true));
+    await tester.ensureVisible(find.text('Paste'));
+    await tester.tap(find.text('Paste'));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+    expect(find.text('Adding full stops…'), findsOneWidget);
+    expect(live(), (false, false, false));
+    await settle(tester, () => find.text('Adding full stops…').evaluate().isEmpty);
+    expect(live(), (true, true, true));
+    // What adds them is not on a computer, and it goes in as it was said.
+    expect(field(tester).toLowerCase(), startsWith('and then the miller said that the river was high'));
     await finish(tester);
   });
 
