@@ -229,9 +229,16 @@ bool _swapped(String name) =>
 Future<bool> _exists(String path) async => await FileSystemEntity.type(path) != FileSystemEntityType.notFound;
 
 /// Ask for a backup and unpack it. Null when the reader closed the picker.
-Future<StagedBackup?> pickBackup(LibraryStore store) async {
+Future<StagedBackup?> pickBackup(LibraryStore store) =>
+    _staged(store, (staging) => _svc.pickBackup(staging));
+
+/// Unpack the backup at [path], fetched from a server.
+Future<StagedBackup?> unpackBackup(LibraryStore store, String path) =>
+    _staged(store, (staging) => _svc.unpackBackup(path, staging));
+
+Future<StagedBackup?> _staged(LibraryStore store, Future<String?> Function(String staging) unpack) async {
   final staging = stagingDir(store.root);
-  final manifest = await _svc.pickBackup(staging.path);
+  final manifest = await unpack(staging.path);
   if (manifest == null) return null;
   final staged = StagedBackup(staging, BackupInfo.fromJson(Map<String, Object?>.from(jsonDecode(manifest) as Map)));
   try {

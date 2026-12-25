@@ -15,6 +15,7 @@ import 'article_browser.dart';
 import 'article_models_screen.dart';
 import 'auto_backup.dart';
 import 'backup_flow.dart';
+import 'backup_server_screen.dart';
 import 'book_folders.dart';
 import 'brand.dart';
 import 'categories_screen.dart';
@@ -323,12 +324,42 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     return _prefs.paletteId == 'own' ? 'Your own colours are $way, as their page is.' : '${p.label} is always $way.';
   }
 
-  /// Automatic backups on or off. On needs a folder: picked first, and
-  /// left off if none is.
+  /// Automatic backups on or off. On needs somewhere for them to go: chosen
+  /// first, and left off if nowhere is.
   Future<void> _setBackupEvery(BackupEvery every) async {
     if (every != BackupEvery.off && !await premiumGate(context, PremiumFeature.autoBackups)) return;
     if (!mounted) return;
-    if (every != BackupEvery.off && _prefs.backupFolder == null && !await _pickBackupFolder()) return;
+    if (every != BackupEvery.off && _prefs.backupFolder == null && _prefs.backupServer == null) {
+      final where = await showModalBottomSheet<String>(
+        context: context,
+        sheetAnimationStyle: sheetMotion(context),
+        useSafeArea: true,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHeader('Where should backups go?'),
+              SheetAction(
+                icon: Icons.dns_outlined,
+                label: 'Your own server',
+                detail: 'A storage box, Nextcloud or a NAS, through WebDAV',
+                onTap: () => Navigator.pop(ctx, 'server'),
+              ),
+              SheetAction(
+                icon: Icons.folder_outlined,
+                label: 'A folder',
+                detail: 'On this phone, or one that Drive or another app keeps',
+                onTap: () => Navigator.pop(ctx, 'folder'),
+              ),
+              const SizedBox(height: Gap.s),
+            ],
+          ),
+        ),
+      );
+      if (where == null || !mounted) return;
+      if (!await (where == 'server' ? _setBackupServer() : _pickBackupFolder()) || !mounted) return;
+    }
     _change(() => _prefs.backupEvery = every.name);
     if (every != BackupEvery.off) unawaited(AutoBackup.runIfDue(widget.store));
   }
@@ -347,6 +378,56 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       return;
     }
     if (mounted) _change(() => _prefs.backupSecret = on);
+  }
+
+  /// The server backups go to. True if one is set up.
+  Future<bool> _setBackupServer() async {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => BackupServerScreen(store: widget.store)));
+    if (mounted) setState(() {});
+    return _prefs.backupServer != null;
+  }
+
+  /// The folder backups go to, tapped: another, or, where there is a server
+  /// too, none.
+  Future<void> _changeBackupFolder() async {
+    if (_prefs.backupFolder == null || _prefs.backupServer == null) {
+      await _pickBackupFolder();
+      return;
+    }
+    final how = await showModalBottomSheet<String>(
+      context: context,
+      sheetAnimationStyle: sheetMotion(context),
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetHeader(_prefs.backupFolder!.name),
+            SheetAction(
+              icon: Icons.folder_outlined,
+              label: 'Choose another folder',
+              onTap: () => Navigator.pop(ctx, 'other'),
+            ),
+            SheetAction(
+              icon: Icons.close_rounded,
+              label: 'Stop backing up here',
+              detail: 'The backups there stay',
+              onTap: () => Navigator.pop(ctx, 'none'),
+            ),
+            const SizedBox(height: Gap.s),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (how == 'other') await _pickBackupFolder();
+    if (how == 'none') {
+      AutoBackup.problem.value = null;
+      _change(() => _prefs
+        ..backupFolder = null
+        ..lastBackup = null);
+    }
   }
 
   /// The folder backups go to. True if one was picked.
@@ -813,11 +894,21 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         if (premiumOwned && BackupEvery.byName(_prefs.backupEvery) != BackupEvery.off) ...[
                           const SizedBox(height: Gap.s),
                           _Link(
+                            icon: Icons.dns_outlined,
+                            title: 'Your own server',
+                            subtitle: switch (_prefs.backupServer) {
+                              final server? => 'On: ${server.said}. On Wi-Fi only; the last $autoBackupsKept are kept',
+                              null => 'Off. A storage box, Nextcloud or a NAS, through WebDAV',
+                            },
+                            onTap: () => unawaited(_setBackupServer()),
+                          ),
+                          _Link(
                             icon: Icons.folder_outlined,
-                            title: _prefs.backupFolder?.name ?? 'Choose a folder',
-                            subtitle: 'Where the backups go, when Anagnost opens and one is due. '
-                                'The last $autoBackupsKept are kept',
-                            onTap: () => unawaited(_pickBackupFolder()),
+                            title: _prefs.backupFolder?.name ?? 'A folder',
+                            subtitle: _prefs.backupFolder == null
+                                ? 'Off. On this phone, or one that Drive or another app keeps'
+                                : 'On, when Anagnost opens and one is due. The last $autoBackupsKept are kept',
+                            onTap: () => unawaited(_changeBackupFolder()),
                           ),
                           SwitchRow(
                             title: 'With downloaded chapters',
@@ -1738,17 +1829,27 @@ class _AutoBackupStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([AutoBackup.problem, AutoBackup.running]),
+        listenable:
+            Listenable.merge([AutoBackup.problem, AutoBackup.serverProblem, AutoBackup.running, AutoBackup.sent]),
         builder: (context, _) {
-          final problem = AutoBackup.problem.value;
-          final last = prefs.lastBackup;
+          String made(DateTime? last, String where) => last == null
+              ? 'No backup made yet$where.'
+              : 'Last backup$where ${MaterialLocalizations.of(context).formatMediumDate(last)}, '
+                  '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(last))}.';
+          final server = prefs.backupServer != null;
+          final folder = prefs.backupFolder != null || !server;
+          final both = server && folder;
+          final problem = [
+            if (server) AutoBackup.serverProblem.value,
+            if (folder) AutoBackup.problem.value,
+          ].whereType<String>().firstOrNull;
+          final sent = AutoBackup.sent.value;
           final said = AutoBackup.running.value
-              ? 'Backing up…'
-              : problem ??
-                  (last == null
-                      ? 'No backup made yet.'
-                      : 'Last backup ${MaterialLocalizations.of(context).formatMediumDate(last)}, '
-                          '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(last))}.');
+              ? (sent == null ? 'Backing up…' : 'Sending to your server, ${(sent * 100).round()}%')
+              : [
+                  if (server) AutoBackup.serverProblem.value ?? made(prefs.lastServerBackup, both ? ' on your server' : ''),
+                  if (folder) AutoBackup.problem.value ?? made(prefs.lastBackup, both ? ' in the folder' : ''),
+                ].join('\n');
           return Row(
             children: [
               Expanded(

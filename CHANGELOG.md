@@ -139,6 +139,12 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   highlighted there too, with your note, unless you turn that off. Instapaper takes five a month
   from a free account; the rest wait for the next month, and the app says how many.
 
+- **Backups to your own server.** Automatic backups can go to a storage box, Nextcloud, a NAS or any
+  other WebDAV server, as well as to a folder or instead of one. They go to a folder of their own
+  there, on Wi-Fi, and nothing outside it is touched; one cut short is never taken for a backup, and
+  the last five are kept. Restore a backup fetches one from there. Your password stays on the phone
+  and is in no backup, and nothing is sent to an address on the internet that is not https.
+
 - **Your quotes as files.** In Settings, under Quotes as files, pick a folder, and each article or
   book you quote from has a file of its own there, with your notes, where it is from and its
   address, as Markdown or plain text. It is written again when its quotes change, and removed when

@@ -35,7 +35,7 @@ Any book you own, read aloud: free, offline, with no account.</p>
 Open an EPUB, a PDF (a scanned one too), a Word or MOBI file, a comic, a web page or a
 web novel, press play, and TomeVoice reads it to you sentence by sentence, the spoken word
 highlighted, in your phone's voices or natural ones in 42 languages, with the screen off if
-you like. Your books never leave the phone.
+you like. Your books never leave the phone, unless you back them up somewhere else.
 
 ## Download
 
@@ -419,8 +419,8 @@ Not there yet: see [Not built yet](#not-built-yet).
 ### Backups, sync and help
 
 - **Your library in one file.** Back it up to Downloads or Drive, or let it back itself up
-  daily or weekly into a folder you pick, and restore it on a new phone, adding to what is
-  there or replacing it. Backups leave out the natural voices (a download away) and warn
+  daily or weekly into a folder you pick or to your own WebDAV server, and restore it on a
+  new phone, from there too, adding to what is there or replacing it. Backups leave out the natural voices (a download away) and warn
   when they hold a secret shelf; automatic ones leave a secret shelf out unless you say
   otherwise.
 - **Sync, if you want it, to your own server.** Your places, quotes and listening time go

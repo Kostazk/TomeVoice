@@ -1,6 +1,6 @@
 // A small WebDAV server for the sync tests, and for trying sync on a phone
 // (see sync_servers.dart): folders, PROPFIND (depth 0 and 1), MKCOL, GET,
-// PUT with If-Match and If-None-Match, DELETE, ETags, and Basic sign-in.
+// PUT with If-Match and If-None-Match, MOVE, DELETE, ETags, and Basic sign-in.
 // Plain dart:io and dart:convert, so it runs with the Dart SDK alone.
 
 import 'dart:convert';
@@ -20,6 +20,20 @@ class WebDavTestServer {
   /// Path -> file text, under /dav/.
   final files = <String, String>{};
   final _versions = <String, int>{};
+
+  /// What came for each file, as it came: a backup is not text.
+  final _bytes = <String, List<int>>{};
+
+  /// The file at [path] as it came, or as a test has written it since.
+  List<int> bytesOf(String path) {
+    final came = _bytes[path];
+    final text = files[path]!;
+    return came != null && utf8.decode(came, allowMalformed: true) == text ? came : utf8.encode(text);
+  }
+
+  /// How many bytes of each file it keeps: a disk that is full, or a
+  /// connection cut short.
+  int? keeps;
   final folders = <String>{'/dav/'};
 
   /// Every request, as method and path.
@@ -62,7 +76,9 @@ class WebDavTestServer {
     final path = Uri.decodeFull(r.uri.path);
     requests.add('${r.method} $path');
     final res = r.response;
-    final body = await utf8.decoder.bind(r).join();
+    final all = [for (final part in await r.toList()) ...part];
+    final came = keeps == null || all.length <= keeps! ? all : all.sublist(0, keeps);
+    final body = utf8.decode(came, allowMalformed: true);
     if (!_signedIn(r)) {
       res.statusCode = HttpStatus.unauthorized;
       res.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Basic realm="Anagnost test"');
@@ -98,7 +114,9 @@ class WebDavTestServer {
           afterGet?.call(path);
           res.headers.set(HttpHeaders.etagHeader, etag);
           res.headers.contentType = ContentType.json;
-          res.write(text);
+          final bytes = path.endsWith('.zip') ? bytesOf(path) : utf8.encode(text);
+          res.contentLength = bytes.length;
+          res.add(bytes);
         }
       case 'PUT':
         final ifMatch = r.headers.value('if-match');
@@ -112,10 +130,23 @@ class WebDavTestServer {
         } else {
           final fresh = !files.containsKey(path);
           files[path] = body;
+          _bytes[path] = came;
           _versions[path] = (_versions[path] ?? 0) + 1;
           _save(path, body);
           res.statusCode = fresh ? HttpStatus.created : HttpStatus.noContent;
           res.headers.set(HttpHeaders.etagHeader, _etag(path));
+        }
+      case 'MOVE':
+        final to = Uri.decodeFull(Uri.parse(r.headers.value('destination') ?? '').path);
+        if (!files.containsKey(path) || !folders.contains(_parent(to))) {
+          res.statusCode = files.containsKey(path) ? HttpStatus.conflict : HttpStatus.notFound;
+        } else {
+          final bytes = bytesOf(path);
+          res.statusCode = files.containsKey(to) ? HttpStatus.noContent : HttpStatus.created;
+          files[to] = files.remove(path)!;
+          _bytes[to] = bytes;
+          _bytes.remove(path);
+          _versions[to] = (_versions[to] ?? 0) + 1;
         }
       case 'DELETE':
         res.statusCode = files.remove(path) == null ? HttpStatus.notFound : HttpStatus.noContent;
@@ -132,15 +163,16 @@ class WebDavTestServer {
       res.statusCode = HttpStatus.notFound;
       return;
     }
-    String entry(String href, {String? etag, bool folder = false}) => '<d:response><d:href>${Uri.encodeFull(href)}</d:href>'
+    String entry(String href, {String? etag, int? size, bool folder = false}) => '<d:response><d:href>${Uri.encodeFull(href)}</d:href>'
         '<d:propstat><d:prop>'
         '${folder ? '<d:resourcetype><d:collection/></d:resourcetype>' : '<d:resourcetype/>'}'
         '${etag == null ? '' : '<d:getetag>$etag</d:getetag>'}'
+        '${size == null ? '' : '<d:getcontentlength>$size</d:getcontentlength>'}'
         '<d:getlastmodified>${HttpDate.format(DateTime.utc(2026))}</d:getlastmodified>'
         '</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
     final out = StringBuffer('<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">');
     if (!isFolder) {
-      out.write(entry(path, etag: _etag(path)));
+      out.write(entry(path, etag: _etag(path), size: bytesOf(path).length));
     } else {
       out.write(entry(dir, folder: true));
       if (depth != '0') {
@@ -148,7 +180,7 @@ class WebDavTestServer {
           if (f != dir && _parent(f) == dir) out.write(entry(f, folder: true));
         }
         for (final f in files.keys) {
-          if (_parent(f) == dir) out.write(entry(f, etag: _etag(f)));
+          if (_parent(f) == dir) out.write(entry(f, etag: _etag(f), size: bytesOf(f).length));
         }
       }
     }

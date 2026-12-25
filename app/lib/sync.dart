@@ -10,6 +10,7 @@ import 'package:tomevoice_document/tomevoice_document.dart' show ReadingCursor;
 import 'package:xml/xml.dart';
 
 import 'error_log.dart' show ErrorLog;
+import 'folders.dart' show FolderFile;
 import 'kosync.dart';
 import 'library_store.dart';
 import 'marks.dart';
@@ -352,14 +353,42 @@ class WebDav {
 
   /// The files in [folder] and their tags, which change with them; null
   /// when there is no such folder.
-  Future<Map<String, String?>?> list(String folder) async {
+  Future<Map<String, String?>?> list(String folder) async => switch (await _listed(folder)) {
+        final files? => {for (final f in files) f.name: f.text('getetag')},
+        null => null,
+      };
+
+  /// The files in [folder], how big each is and when it was written; null
+  /// when there is no such folder.
+  Future<List<FolderFile>?> files(String folder) async => switch (await _listed(folder)) {
+        final files? => [
+            for (final f in files)
+              (
+                id: f.name,
+                name: f.name,
+                size: int.tryParse(f.text('getcontentlength') ?? '') ?? 0,
+                modified: _when(f.text('getlastmodified')),
+              ),
+          ],
+        null => null,
+      };
+
+  static DateTime _when(String? date) {
+    try {
+      return HttpDate.parse(date ?? '').toLocal();
+    } on Object {
+      return DateTime.fromMillisecondsSinceEpoch(0);
+    }
+  }
+
+  Future<List<({String name, String? Function(String property) text})>?> _listed(String folder) async {
     final r = await _send('PROPFIND', folder,
         body: '<?xml version="1.0" encoding="utf-8"?>'
-            '<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:getlastmodified/></d:prop></d:propfind>',
+            '<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>',
         headers: {'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8'});
     if (r.status == HttpStatus.notFound) return null;
     if (r.status != 207) throw HttpException('The server answered HTTP ${r.status} to a listing.');
-    final out = <String, String?>{};
+    final out = <({String name, String? Function(String property) text})>[];
     final XmlDocument doc;
     try {
       doc = XmlDocument.parse(r.body);
@@ -367,12 +396,13 @@ class WebDav {
       throw const HttpException('The server answered a listing with something unreadable.');
     }
     for (final resp in doc.descendants.whereType<XmlElement>().where((e) => e.name.local == 'response')) {
-      final href = resp.descendants.whereType<XmlElement>().where((e) => e.name.local == 'href').firstOrNull?.innerText;
+      String? text(String property) =>
+          resp.descendants.whereType<XmlElement>().where((e) => e.name.local == property).firstOrNull?.innerText.trim();
+      final href = text('href');
       if (href == null) continue;
-      final segments = Uri.parse(href.trim()).pathSegments.where((s) => s.isNotEmpty).toList();
-      if (segments.isEmpty || href.trim().endsWith('/')) continue;
-      final etag = resp.descendants.whereType<XmlElement>().where((e) => e.name.local == 'getetag').firstOrNull?.innerText;
-      out[Uri.decodeComponent(segments.last)] = etag?.trim();
+      final segments = Uri.parse(href).pathSegments.where((s) => s.isNotEmpty).toList();
+      if (segments.isEmpty || href.endsWith('/')) continue;
+      out.add((name: segments.last, text: text));
     }
     return out;
   }
@@ -396,6 +426,95 @@ class WebDav {
     if (r.status == HttpStatus.preconditionFailed) throw const _Changed();
     if (r.status < 200 || r.status >= 300) throw HttpException('The server answered HTTP ${r.status} to a write.');
     return r.etag;
+  }
+
+  /// How long nothing may move before a file on its way is given up, and how
+  /// long the server may take to answer once it has the whole of it.
+  static const _still = Duration(seconds: 60);
+  static const _settling = Duration(minutes: 5);
+
+  /// Write [file] to [path], however big it is: read from the disk as it
+  /// goes. [onSent] hears how much has gone.
+  Future<void> upload(String path, File file, {void Function(int sent)? onSent}) async {
+    final size = await file.length();
+    final req = await _http.openUrl('PUT', base.resolve(path)).timeout(_timeout);
+    req.headers.contentType = ContentType('application', 'octet-stream');
+    req.headers.contentLength = size;
+    var sent = 0;
+    final res = await _whileMoving(req.abort, (moved) async {
+      await req.addStream(file.openRead().map((part) {
+        sent += part.length;
+        moved(sent >= size ? _settling : _still);
+        onSent?.call(sent);
+        return part;
+      }));
+      final res = await req.close();
+      await res.drain<void>();
+      return res;
+    });
+    if (res.statusCode == HttpStatus.unauthorized) throw const SyncAuthException();
+    if (res.statusCode == HttpStatus.insufficientStorage) throw const HttpException('There is no room left on the server.');
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw HttpException('The server answered HTTP ${res.statusCode} to a write.');
+    }
+  }
+
+  /// The file at [path], written to [to]. [onGot] hears how much of it is
+  /// here, and how much there is (0 when the server does not say).
+  Future<void> download(String path, File to, {void Function(int got, int total)? onGot}) async {
+    final req = await _http.openUrl('GET', base.resolve(path)).timeout(_timeout);
+    final res = await req.close().timeout(_timeout);
+    if (res.statusCode == HttpStatus.unauthorized) throw const SyncAuthException();
+    if (res.statusCode != HttpStatus.ok) throw HttpException('The server answered HTTP ${res.statusCode}.');
+    final total = res.contentLength > 0 ? res.contentLength : 0;
+    final out = to.openWrite();
+    var got = 0;
+    try {
+      await _whileMoving(req.abort, (moved) => out.addStream(res.map((part) {
+            got += part.length;
+            moved(_still);
+            onGot?.call(got, total);
+            return part;
+          })));
+    } finally {
+      await out.close();
+    }
+    if (total > 0 && got != total) throw const HttpException('The connection was lost part way.');
+  }
+
+  /// What [work] comes to, or an error once it has not said `moved` for as
+  /// long as it was last given; [giveUp] ends it then.
+  Future<T> _whileMoving<T>(void Function() giveUp, Future<T> Function(void Function(Duration next) moved) work) async {
+    final stuck = Completer<T>();
+    Timer? timer;
+    void moved(Duration next) {
+      timer?.cancel();
+      timer = Timer(next, () {
+        if (!stuck.isCompleted) stuck.completeError(const HttpException('The server stopped answering.'));
+        giveUp();
+      });
+    }
+
+    moved(_still);
+    try {
+      return await Future.any([work(moved), stuck.future]);
+    } finally {
+      timer?.cancel();
+    }
+  }
+
+  /// The file at [from] under the name [to], over any there.
+  Future<void> move(String from, String to) async {
+    final r = await _send('MOVE', from, headers: {'Destination': '${base.resolve(to)}', 'Overwrite': 'T'});
+    if (r.status < 200 || r.status >= 300) throw HttpException('The server answered HTTP ${r.status} to a new name.');
+  }
+
+  /// Delete the file at [path] (nothing when it is not there).
+  Future<void> delete(String path) async {
+    final r = await _send('DELETE', path);
+    if (r.status >= 300 && r.status != HttpStatus.notFound) {
+      throw HttpException('The server answered HTTP ${r.status} to a deletion.');
+    }
   }
 
   /// Make folder [path] (nothing when it is there already).
