@@ -415,8 +415,9 @@ class Skin {
     final w = weight ?? FontWeight.w600;
     return TextStyle(
       fontFamily: titleFamily,
-      // It has no Greek but a μ: the rest came in the phone's sans, with that
-      // and the figures standing out of it.
+      // It has no Greek. The four letters it did have (Δ Ω μ π, as signs in
+      // sums) are taken out of our copy of it: a μ of its own stood out of
+      // every Greek title it was in.
       fontFamilyFallback: const ['Literata'],
       fontSize: size,
       height: 1.12,
