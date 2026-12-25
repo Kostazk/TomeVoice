@@ -181,6 +181,14 @@ class _InstapaperScreenState extends State<InstapaperScreen> {
           ),
         ],
       ),
+      const SizedBox(height: Gap.s),
+      SwitchRow(
+        title: 'Archive there what you finish here',
+        subtitle: 'An article that came from Instapaper goes to its archive the next time the app looks',
+        value: _paper.archives,
+        padding: EdgeInsets.zero,
+        onChanged: (v) => unawaited(_paper.archiveFinished(widget.store, on: v)),
+      ),
       if (_paper.before > 0) ...[
         const SizedBox(height: Gap.xl),
         const SectionTitle('Saved there before'),
@@ -188,7 +196,9 @@ class _InstapaperScreenState extends State<InstapaperScreen> {
           children: [
             Expanded(
               child: Text(
-                _paper.before == 1 ? 'One article was there already.' : '${_paper.before} articles were there already.',
+                _paper.before == 1
+                    ? 'One article from before is not here.'
+                    : '${_paper.before} articles from before are not here.',
                 style: line,
               ),
             ),

@@ -24,6 +24,7 @@ import 'folders.dart' show Folders, PickedFolder;
 import 'greek_text.dart';
 import 'import_screen.dart';
 import 'instapaper.dart';
+import 'instapaper_screen.dart';
 import 'library_groups.dart';
 import 'library_store.dart';
 import 'listening_session.dart';
@@ -252,12 +253,29 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
         if (!mounted) return;
         unawaited(_refresh());
         if (got.files.isNotEmpty) unawaited(_importAll(got.files, openAfter: false));
-        if (got.added.isEmpty) return;
+        if (got.added.isEmpty && got.missed.isEmpty) return;
+        final came = switch (got.added) {
+          [] => null,
+          [final one] => 'Added “${one.title}” from Instapaper.',
+          final all => 'Added ${all.length} articles from Instapaper.',
+        };
+        final not = switch (got.missed) {
+          [] => null,
+          [final one] => came == null ? '“${one.name}” from Instapaper could not be read here.' : 'One more could not be read here.',
+          final all => came == null
+              ? '${all.length} articles from Instapaper could not be read here.'
+              : '${all.length} more could not be read here.',
+        };
         showSnack(
           context,
-          got.added.length == 1
-              ? 'Added “${got.added.single.title}” from Instapaper.'
-              : 'Added ${got.added.length} articles from Instapaper.',
+          [came, not].nonNulls.join(' '),
+          long: not != null,
+          actionLabel: not == null ? null : 'See',
+          onAction: not == null
+              ? null
+              : () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => InstapaperScreen(store: _store),
+                  ))),
         );
       });
 
