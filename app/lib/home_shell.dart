@@ -621,7 +621,10 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       store.placeChanges.addListener(_scheduleSync);
       // The recordings of articles finished since (or as the app closed).
       store.placeChanges.addListener(_scheduleClear);
-      Future<void>.delayed(const Duration(seconds: 15), () => store.clearRecordings(all: true));
+      _clearTimer = Timer(const Duration(seconds: 15), () {
+        _clearTimer = null;
+        unawaited(store.clearRecordings(all: true));
+      });
       _lifecycle = AppLifecycleListener(onHide: () {
         _voiceTimer?.cancel();
         NeuralEngine.instance.away = true;
