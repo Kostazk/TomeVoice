@@ -85,7 +85,7 @@ class _QuoteFilesSheetState extends State<_QuoteFilesSheet> {
       children: [
         const SheetHeader(
           'Quotes as files',
-          subtitle: 'A file for each article or book you quote from, with your notes, for any notes app or your computer. '
+          note: 'A file for each article or book you quote from, with your notes, for any notes app or your computer. '
               'It is written again when its quotes change.',
         ),
         if (folder != null) ...[

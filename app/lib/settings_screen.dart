@@ -871,7 +871,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         _Link(
                           icon: Icons.settings_backup_restore_rounded,
                           title: 'Restore a backup',
-                          subtitle: 'From an Anagnost or TomeVoice backup, on this phone or in Drive',
+                          subtitle: 'From a file on this phone or in Drive, or from your own server',
                           onTap: () => runRestore(context, widget.store),
                         ),
                         _Link(
@@ -891,6 +891,11 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           value: premiumOwned ? BackupEvery.byName(_prefs.backupEvery) : BackupEvery.off,
                           onChanged: (e) => unawaited(_setBackupEvery(e)),
                         ),
+                        if (BackupEvery.byName(_prefs.backupEvery) == BackupEvery.off) ...[
+                          const SizedBox(height: Gap.s),
+                          Text('To your own server (a storage box, Nextcloud, a NAS), a folder, or both',
+                              style: Skin.label(context, size: 13.5)),
+                        ],
                         if (premiumOwned && BackupEvery.byName(_prefs.backupEvery) != BackupEvery.off) ...[
                           const SizedBox(height: Gap.s),
                           _Link(

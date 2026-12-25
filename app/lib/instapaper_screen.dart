@@ -187,14 +187,14 @@ class _InstapaperScreenState extends State<InstapaperScreen> {
         title: 'Archive there what you finish here',
         subtitle: 'An article that came from Instapaper goes to its archive the next time the app looks',
         value: _paper.archives,
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.symmetric(vertical: Gap.s),
         onChanged: (v) => unawaited(_paper.archiveFinished(widget.store, on: v)),
       ),
       SwitchRow(
         title: 'Highlight there what you quote here',
         subtitle: 'In articles that came from Instapaper. It takes five a month from a free account',
         value: _paper.highlights,
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.symmetric(vertical: Gap.s),
         onChanged: (v) => unawaited(_paper.highlightQuotes(widget.store, on: v)),
       ),
       if (_paper.highlights && _paper.waiting > 0)
@@ -222,6 +222,7 @@ class _InstapaperScreenState extends State<InstapaperScreen> {
       if (missed.isNotEmpty) ...[
         const SizedBox(height: Gap.xl),
         const SectionTitle('Could not be read here'),
+        const SizedBox(height: Gap.s),
         for (final k in missed)
           Padding(
             padding: const EdgeInsets.only(bottom: Gap.m),
@@ -233,7 +234,8 @@ class _InstapaperScreenState extends State<InstapaperScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(k.name, style: line),
-                      if (k.why case final why?) Text(why, style: faint),
+                      if (k.why case final why?)
+                        Padding(padding: const EdgeInsets.only(top: Gap.xs), child: Text(why, style: faint)),
                       if (k.url case final url?)
                         TextButton(
                           style: TextButton.styleFrom(padding: EdgeInsets.zero),
