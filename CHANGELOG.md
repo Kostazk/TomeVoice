@@ -131,12 +131,13 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   under their own; one you remove while it is written stops there. Pasted text, which has only its
   first line, is called by the suggested title, unless you named it. A title or summary that names
   somebody the article does not is written again, and goes without the name if it is there still;
-  those you have already are gone over once. Some phones pause this with the screen off until
-  TomeVoice is allowed in Settings, under Keep reading with the screen off; the summary then goes on
-  from the part it was at when you are back. It can be turned off there too. A tag you take off
-  stays off, a summary in your own words is left alone, and Stop on the notification stops all that
-  wait. The models download with the screen off, and go on from where they were after a pause or a
-  lost connection.
+  those you have already are gone over once. Where most of an article is quoted, as in a thread of a
+  book's pages, the summary says whose argument it is. Some phones pause this with the screen off
+  until the app is allowed in Settings, under Keep reading with the screen off; the summary then
+  goes on from the part it was at when you are back. It can be turned off there too. A tag you take
+  off stays off, a summary in your own words is left alone, and Stop on the notification stops all
+  that wait. The models download with the screen off, and go on from where they were after a pause
+  or a lost connection.
 
 - **An article's contents on its page**, under its summary: tap a heading to read from there. The
   article's place moves with you, with a way back to where you were, and the part you are in is

@@ -86,6 +86,19 @@ void main() {
         throwsFormatException);
   });
 
+  test('of what is mostly quoted, the model says first whose words it is', () {
+    const quoted = 'Quoted: The page argues at some length that the harbour was never meant to be a port at all.';
+    expect(mostlyQuoted('Reading this again.\n\n$quoted\n\n$quoted'), isTrue);
+    expect(mostlyQuoted('[Part 1]\n$quoted\n\n[Part 2]\nReading this again.'), isTrue);
+    expect(mostlyQuoted('${'My own view of the harbour is another one, and it goes on for longer. ' * 3}\n\n$quoted'), isFalse);
+    expect(mostlyQuoted(''), isFalse);
+    expect(articleMetadataPrompt(const [], quoted: true), allOf(contains('quoted_from'), contains('Quoted:')));
+    expect(articleMetadataPrompt(const []), allOf(isNot(contains('quoted_from')), contains('Quoted:')));
+    expect((articleMetadataSchema(const [], quoted: true)['properties']! as Map).keys.first, 'quoted_from');
+    expect(articleMetadataSchema(const [], quoted: true)['required'], contains('quoted_from'));
+    expect((articleMetadataSchema(const [])['properties']! as Map).keys, isNot(contains('quoted_from')));
+  });
+
   test('the model is given the title an article came with', () {
     expect(articleMetadataBody('Text.', language: 'English', title: 'Bill Gates’s\n African Miracle'),
         'Article language: English\nOriginal title: Bill Gates’s African Miracle\n\nArticle body:\nText.');
