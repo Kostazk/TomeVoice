@@ -130,6 +130,142 @@ void main() {
     });
   });
 
+  group('while it is fetched', () {
+    late HttpServer server;
+    final body = List.filled(4 << 20, 7);
+
+    /// How much of it the site gives, and how much before it hangs up.
+    var gives = 0, cutAt = 0;
+    var asked = 0;
+    setUp(() async {
+      gives = cutAt = asked = 0;
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((q) async {
+        asked++;
+        final range = q.headers.value('range');
+        var at = range == null ? 0 : int.parse(RegExp(r'\d+').firstMatch(range)![0]!);
+        final res = q.response;
+        if (range != null) {
+          res.statusCode = 206;
+          res.headers.set('content-range', 'bytes $at-${body.length - 1}/${body.length}');
+        }
+        res.contentLength = body.length - at;
+        final socket = await res.detachSocket();
+        try {
+          while (at < body.length) {
+            final to = [gives, at + 65536, if (cutAt > 0) cutAt].reduce((a, b) => a < b ? a : b);
+            if (to > at) {
+              socket.add(body.sublist(at, at = to));
+              await socket.flush();
+            }
+            if (cutAt > 0 && at >= cutAt) {
+              cutAt = 0;
+              return socket.destroy();
+            }
+            if (to >= gives) await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          await socket.close();
+        } on Object {
+          // The app hung up.
+        }
+      });
+      SiteRecording.retries = const [Duration(milliseconds: 20)];
+    });
+    tearDown(() => server.close(force: true));
+
+    SiteRecording comingOf(MadeReading read, {bool wifi = true}) => SiteRecording.forTests(
+        'a', dir.path, ArticleRecording(url: Uri.parse('http://127.0.0.1:${server.port}/a.mp3')),
+        decode: read.decode, ear: read.ear, mayFetch: () async => wifi);
+
+    for (final guess in [1.03, .97]) {
+      test('it plays from the first that comes, its length thought ${guess > 1 ? 'more' : 'less'} than it is', () async {
+        final sentences = madeSentences(150);
+        final read = MadeReading(sentences)..guess = guess;
+        final layout = layoutOf(sentences);
+        final r = comingOf(read);
+        final n = ArticleNarration(recordingOf: () => r, layout: () => layout, chosen: () => true);
+        expect(n.at(0), NarrationRole.recorded);
+        gives = body.length ~/ 8;
+        // Nobody asked for it by name: Play is enough.
+        final first = (await n.make(0, settings: const PipelineSettings(), pauseAfterMs: 0))!;
+        expect(first.timings.length, sentences[0].split(' ').length);
+        expect((r.here, r.fetching), (false, true));
+        final five = layout.units.indexWhere((u) => u.text == sentences[5]);
+        expect((await n.make(five, settings: const PipelineSettings(), pauseAfterMs: 0))!.totalFrames, greaterThan(0));
+        // Far ahead, it waits for what is still on its way.
+        final far = layout.units.indexWhere((u) => u.text == sentences[120]);
+        var there = false;
+        final later = n.make(far, settings: const PipelineSettings(), pauseAfterMs: 0).whenComplete(() => there = true);
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(there, isFalse);
+        gives = body.length;
+        expect((await later)!.totalFrames, greaterThan(0));
+        while (r.fetching || r.listened != null) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect((r.here, r.problem, r.following!.all), (true, null, true));
+        for (var i = 0; i < sentences.length; i += 7) {
+          final u = layout.units.indexWhere((u) => u.text == sentences[i]);
+          expect(r.following!.stretches[u]!.from / 1000, closeTo(read.starts[i]!, .6), reason: 'sentence $i');
+        }
+        expect(r.following!.stretches.last!.to / 1000, closeTo(read.seconds, 1.5));
+
+        // What was heard holds for the whole of it.
+        final again = SiteRecording.forTests('a', dir.path, about,
+            decode: read.decode, ear: (_) => throw StateError('listened again'));
+        expect((await again.settled(layout, far))!.stretches, r.following!.stretches);
+      });
+    }
+
+    test('a lost connection is taken up again by itself', () async {
+      final sentences = madeSentences(60);
+      final read = MadeReading(sentences);
+      final r = comingOf(read);
+      gives = body.length;
+      cutAt = body.length ~/ 2;
+      final f = await r.settled(layoutOf(sentences), 0);
+      expect(f, isNotNull);
+      while (r.fetching) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect((r.here, r.problem, asked), (true, null, 2));
+      r.stop();
+    });
+
+    test('off Wi-Fi the voice reads, and says what it waits for', () async {
+      final sentences = madeSentences(10);
+      final read = MadeReading(sentences);
+      final layout = layoutOf(sentences);
+      final r = comingOf(read, wifi: false);
+      final n = ArticleNarration(recordingOf: () => r, layout: () => layout, chosen: () => true);
+      expect(n.at(0), NarrationRole.recorded);
+      await expectLater(
+          n.make(0, settings: const PipelineSettings(), pauseAfterMs: 0), throwsA(isA<RecordingProblem>()));
+      expect((n.at(0), n.at(1), r.waitsForWifi, asked), (NarrationRole.voiced, NarrationRole.voiced, true, 0));
+      expect(n.unplayed, contains('waits for Wi-Fi'));
+      // Asked for by name, it comes.
+      gives = body.length;
+      await r.fetch();
+      expect((n.at(0), r.here), (NarrationRole.recorded, true));
+    });
+
+    test('stopped, it is not fetched again unasked', () async {
+      final sentences = madeSentences(60);
+      final read = MadeReading(sentences);
+      final layout = layoutOf(sentences);
+      final r = comingOf(read);
+      gives = body.length ~/ 100;
+      final waited = r.settled(layout, 0);
+      while (r.progress == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      r.stop();
+      await expectLater(waited, throwsA(isA<RecordingProblem>()));
+      expect(r.problem, startsWith('Stopped'));
+      expect((r.leftToVoice(), asked), (true, 1));
+    });
+  });
+
   group('kept with its article', () {
     test('noted, forgotten when the page has none any more, and taken along when it is got again', () async {
       final all = Recordings.instance;
@@ -154,6 +290,34 @@ void main() {
       expect(all['fresh']!.here, isTrue);
       expect(all['fresh']!.bytes, 3);
       expect(all['fresh']!.about.url, about.url);
+    });
+
+    test('its sound goes once the article is finished, but not from under its listener', () async {
+      final all = Recordings.instance;
+      final sentences = madeSentences(20);
+      final read = MadeReading(sentences);
+      Directory made(String id) {
+        final d = Directory('${dir.path}/$id')..createSync();
+        addTearDown(() => all.forget(id));
+        File('${d.path}/recording/sound')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([1, 2, 3]);
+        return d;
+      }
+
+      final shut = made('shut'), open = made('open'), heard = made('heard');
+      for (final d in [open, heard]) {
+        await all.note(d.uri.pathSegments.lastWhere((s) => s.isNotEmpty), d.path, about);
+      }
+      final r = all['heard']!
+        ..decode = read.decode
+        ..ear = read.ear;
+      await r.settled(layoutOf(sentences), 0);
+      expect(await all.clear([('shut', shut.path), ('open', open.path), ('heard', heard.path)]), isTrue);
+      bool has(Directory d) => File('${d.path}/recording/sound').existsSync();
+      expect((has(shut), has(open), has(heard)), (false, false, true));
+      expect((all['open']!.here, all['open']!.about.url), (false, about.url));
+      r.stop();
     });
   });
 

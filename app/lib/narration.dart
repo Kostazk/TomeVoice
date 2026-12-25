@@ -33,13 +33,16 @@ typedef NarrationDecoder = Future<DecodedAudio> Function({
 });
 
 /// The platform's decoder: MediaExtractor and MediaCodec, reading straight
-/// from the book's file (NarrationAudio.kt).
+/// from the book's file (NarrationAudio.kt). [whole]: only the first
+/// [length] bytes of the file are here yet, of this many (0: not known); how
+/// long it runs is then worked out from those.
 Future<DecodedAudio> decodeOnPlatform({
   required String path,
   required int offset,
   required int length,
   required int beginUs,
   required int endUs,
+  int? whole,
 }) async {
   final raw = await const MethodChannel('tomevoice/tts').invokeMapMethod<String, Object?>('narrationClip', {
     'path': path,
@@ -47,6 +50,7 @@ Future<DecodedAudio> decodeOnPlatform({
     'length': length,
     'beginUs': beginUs,
     'endUs': endUs,
+    if (whole != null) 'whole': whole,
   });
   final pcm = raw?['pcm'];
   if (raw == null || pcm is! Uint8List) {

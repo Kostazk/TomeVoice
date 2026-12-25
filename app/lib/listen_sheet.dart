@@ -124,14 +124,17 @@ class ListenController {
   /// so it can be read in that instead of a voice.
   final bool narration;
 
-  /// The recording its site has made of this article, when it has one:
-  /// offered as a book's own narration is, and fetched when it is chosen.
+  /// The recording its site has made of this article, when it has one: the
+  /// article is read in it, unless a voice is chosen.
   final SiteRecording? recording;
 
   /// Whether this book is read in its own narration, or this article in its
   /// site's recording.
-  bool get narrated =>
-      (narration || (recording?.here ?? false)) && bookId != null && prefs.narratedBooks.contains(bookId);
+  bool get narrated => switch (bookId) {
+        null => false,
+        final id when recording != null => prefs.inRecording(id),
+        final id => narration && prefs.narratedBooks.contains(id),
+      };
 
   /// Read this book in its own narration; choosing a voice reads it in
   /// that voice again.
@@ -178,8 +181,6 @@ class ListenController {
   /// Use [name] for this book, and as the default for its language when it
   /// speaks that language (another language's voice stays this book's own).
   void chooseVoice(String name) {
-    // One still on its way is not to take over when it comes.
-    recording?.wanted = false;
     if (bookId != null) {
       prefs.voiceByBook[bookId!] = name;
       prefs.narratedBooks.remove(bookId);
@@ -1771,15 +1772,13 @@ String recordingLine(SiteRecording r) {
   };
   if (r.fetching) {
     final done = r.progress;
-    return done == null ? '${r.phase}…' : '${r.phase}, ${(done * 100).floor()}%';
+    return done == null ? '${r.phase}…' : '${r.phase}, ${(done * 100).floor()}%. It plays meanwhile';
   }
-  if (r.problem case final problem?) return problem;
+  if (r.problem case final problem? when !r.waitsForWifi) return problem;
   if (!r.here) {
     return [
       if (minutes != null) minutes,
-      EarModel.instance.here
-          ? 'fetched when you choose it, and kept with the article'
-          : 'fetched when you choose it. This first time, ${EarModel.size} more for what finds its place in the text',
+      if (r.waitsForWifi) 'waits for Wi-Fi' else 'comes as you play it, and goes once the article is finished',
     ].join(' · ');
   }
   final size = '${math.max(1, (r.bytes / 1e6).round())} MB';
@@ -2187,11 +2186,10 @@ class _VoicePickerState extends State<_VoicePicker> {
         ],
       ];
 
-  /// Reads the article in [r], fetched first when it is not here: off Wi-Fi
-  /// only when the reader says so.
+  /// Reads the article in [r], fetched when it is not here: off Wi-Fi only
+  /// when the reader says so.
   Future<void> _chooseRecording(SiteRecording r) async {
-    if (r.fetching) return;
-    if (await r.wanting) {
+    if (!r.fetching && await r.wanting) {
       if (!await onWifi()) {
         if (!mounted) return;
         // As recordings go, a megabyte a minute.
@@ -2209,9 +2207,10 @@ class _VoicePickerState extends State<_VoicePicker> {
           return;
         }
       }
-      return r.fetch();
+      unawaited(r.fetch());
+    } else if (!r.fetching) {
+      r.again();
     }
-    r.again();
     if (mounted) {
       setState(widget.controller.chooseNarration);
     } else {

@@ -178,9 +178,12 @@ class _SaveSheetState extends State<_SaveSheet> {
   ExportPlan get _plan => _whole ? _bookPlan : _chapterPlan;
 
   /// The book is saved in its own narration, as it is read aloud.
-  bool get _narrated =>
-      (widget.layout.book.narration != null || (Recordings.instance[widget.bookId]?.here ?? false)) &&
-      (ListeningPrefs.loaded ?? ListeningPrefs.memory).narratedBooks.contains(widget.bookId);
+  bool get _narrated {
+    final prefs = ListeningPrefs.loaded ?? ListeningPrefs.memory;
+    return widget.layout.book.narration == null
+        ? Recordings.instance.reads(widget.bookId, prefs)
+        : prefs.narratedBooks.contains(widget.bookId);
+  }
 
   bool get _reading => (widget.reading?.active ?? false) || BackgroundReading.current.value != null;
 

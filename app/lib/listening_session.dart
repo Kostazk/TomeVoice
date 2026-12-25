@@ -65,7 +65,8 @@ PlaybackScheduler readingScheduler({
   }
 
   sendHighlightOffsets(prefs(), service);
-  final scheduler = PlaybackScheduler(
+  late final PlaybackScheduler scheduler;
+  scheduler = PlaybackScheduler(
     service: service,
     units: layout.units,
     settingsFor: (text) => prefs().settingsFor(listen().voiceName, book: bookId, language: language).copyWith(text: text),
@@ -90,7 +91,9 @@ PlaybackScheduler readingScheduler({
     // A book in letters no voice here reads (Bengali, with Samsung's engine
     // alone): said so, not handed to a voice that crashes on it.
     noVoice: () =>
-        prefs().narratedBooks.contains(bookId) ? null : VoiceCatalog.instance.noVoiceFor(language, listen().voiceName),
+        prefs().narratedBooks.contains(bookId) || Recordings.instance.reads(bookId, prefs())
+            ? null
+            : VoiceCatalog.instance.noVoiceFor(language, listen().voiceName),
     opening: () => prefs().startSound ? (pcm: startSound, rate: chimeRate, lead: startSoundLead) : null,
     // Its characters' lines in their own voices, when the book's page gave
     // them any (cast.dart); nothing is read for a book whose characters
@@ -108,7 +111,11 @@ PlaybackScheduler readingScheduler({
         ? ArticleNarration(
             recordingOf: () => Recordings.instance[bookId],
             layout: () => read.layout,
-            chosen: () => prefs().narratedBooks.contains(bookId),
+            chosen: () => prefs().inRecording(bookId),
+            onWait: (what) => scheduler.notice
+              ..value = what
+              // Said; what comes after it is news again.
+              ..value = null,
           )
         : BookNarrationReader(
             bookId: bookId,

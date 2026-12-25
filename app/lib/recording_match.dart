@@ -67,6 +67,20 @@ class Heard {
 
   Heard._(this.seconds, this.turns, this._levels, this.words);
 
+  /// The same, of a recording found to be [seconds] long: how long it is, is
+  /// a near guess until all of it has come. The turn that was the last has
+  /// its end elsewhere now, and is listened to again.
+  Heard at(double seconds) {
+    final now = Heard(seconds)..words = [for (final w in words) if (w.start < seconds) w];
+    final kept = math.min(turns.length, now.turns.length);
+    final moved = (seconds - this.seconds).abs() > .05;
+    for (var t = 0; t < kept; t++) {
+      now.turns[t] = turns[t] && !(moved && (t == turns.length - 1 || t == now.turns.length - 1));
+    }
+    now._levels.setRange(0, math.min(_levels.length, now._levels.length), _levels);
+    return now;
+  }
+
   final double seconds;
 
   /// Which of its turns have been listened to.
@@ -186,19 +200,22 @@ class Heard {
         ],
       };
 
-  /// Null for what is not one, or is of another recording than one of
-  /// [seconds].
+  /// Null for what is not one, or is of a recording of quite another length
+  /// than [seconds].
   static Heard? fromJson(Object? json, double seconds) {
     try {
       final m = json! as Map;
-      final heard = Heard(seconds);
+      final was = (m['seconds'] as num).toDouble();
+      if ((was - seconds).abs() > math.max(5, seconds * .1)) return null;
+      final heard = Heard(was);
       final turns = [for (final t in m['turns'] as List) t == 1];
       final levels = base64Decode(m['levels'] as String);
       if (turns.length != heard.turns.length || levels.length != heard._levels.length) return null;
-      return Heard._(seconds, turns, levels, [
+      final read = Heard._(was, turns, levels, [
         for (final w in m['words'] as List)
           (text: (w as List)[0] as String, start: (w[1] as int) / 100, end: (w[2] as int) / 100),
       ]);
+      return was == seconds ? read : read.at(seconds);
     } on Object {
       return null;
     }

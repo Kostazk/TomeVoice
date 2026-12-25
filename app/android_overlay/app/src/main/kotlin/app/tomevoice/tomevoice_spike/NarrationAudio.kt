@@ -32,6 +32,10 @@ import java.util.concurrent.Executors
  * varies, that only estimates where a time is, and gives the time asked
  * for as the time it landed at, so clips were cut away from their words.
  * Anything else (AAC in an MP4, whose seek is exact) is read as before.
+ *
+ * A recording an article's site has made of it is played while it is still
+ * being fetched (recordings.dart): what has come of the file is read, its
+ * frames counted on from where the last count ended.
  */
 object NarrationAudio {
 
@@ -66,6 +70,9 @@ object NarrationAudio {
     /** The frames of the files read last (null: not an MP3 read as frames), by file; used on [work] alone. */
     private val indexes = LinkedHashMap<String, Mp3Frames?>()
 
+    /** The file on its way whose frames were counted last, and how far; used on [work] alone. */
+    private var growing: Pair<String, FrameScan>? = null
+
     /** Dart's "narrationClip": the stretch [args] names, decoded on its own thread. */
     fun decode(args: Map<*, *>, result: MethodChannel.Result) {
         val path = args["path"] as? String
@@ -77,9 +84,14 @@ object NarrationAudio {
         val length = (args["length"] as? Number)?.toLong() ?: -1L
         val beginUs = (args["beginUs"] as? Number)?.toLong() ?: 0L
         val endUs = (args["endUs"] as? Number)?.toLong() ?: -1L
+        val whole = (args["whole"] as? Number)?.toLong()
         work.execute {
             try {
-                val out = stretch(path, offset, length, beginUs, endUs)
+                val out = if (whole == null) {
+                    stretch(path, offset, length, beginUs, endUs)
+                } else {
+                    firstOf(path, offset, length, whole, beginUs, endUs)
+                }
                 main.post { result.success(out) }
             } catch (e: Throwable) {
                 // Throwable: a decoder's Error (out of memory) fails this
@@ -104,6 +116,31 @@ object NarrationAudio {
             // Would not read from a frame of its own: by seeking, as before.
             read(path, offset, size, beginUs, endUs, null)
         }
+    }
+
+    /**
+     * [stretch], of a file on its way still: the first [size] of its [whole]
+     * bytes (0: not known) are here. An MP3 says how long all of it is by
+     * what is here of it; an MP4 whose index comes first says so itself. Of
+     * anything else the start alone says nothing: it waits to be whole.
+     */
+    private fun firstOf(path: String, offset: Long, size: Long, whole: Long, beginUs: Long, endUs: Long): Map<String, Any> {
+        val key = "$path:$offset:$whole"
+        var scan = growing?.takeIf { it.first == key }?.second
+        if (scan == null || scan.at > size) {
+            scan = FrameScan()
+            growing = key to scan
+        }
+        val frames = scan.on(path, offset, size, more = true)
+        if (frames == null && !isMp4(path, offset)) throw IllegalStateException("Too little of the recording is here")
+        val read = read(path, offset, size, beginUs, endUs, frames)
+        return if (frames == null) read else read + ("durationUs" to scan.wholeUs(frames, whole))
+    }
+
+    private fun isMp4(path: String, offset: Long): Boolean = RandomAccessFile(path, "r").use { file ->
+        val word = ByteArray(4)
+        file.seek(offset + 4)
+        file.read(word) == 4 && String(word, Charsets.ISO_8859_1) == "ftyp"
     }
 
     /**
@@ -288,8 +325,48 @@ object NarrationAudio {
      * several joined, as an article read out by a machine often is, goes on
      * past the tags each of them begins with.
      */
-    private fun readFrames(path: String, offset: Long, size: Long): Mp3Frames? {
-        RandomAccessFile(path, "r").use { file ->
+    private fun readFrames(path: String, offset: Long, size: Long): Mp3Frames? =
+        FrameScan().on(path, offset, size, more = false)
+
+    /** Counts an MP3's frames ([readFrames]), and goes on from there when there is more of the file. */
+    private class FrameScan {
+        /** How far it has come: where the next frame should be. */
+        var at = 0L
+            private set
+
+        /** Where the first frame is, once it is known; and its header. */
+        private var from = -1L
+        private var first = 0
+        private var head: Mp3Frame? = null
+        private var starts = LongArray(1024)
+        private var kept = 0
+        private var count = 0
+
+        /** What a Xing or Info frame says of the file: its frames, and its bytes; 0 where it does not. */
+        private var saidFrames = 0L
+        private var saidBytes = 0L
+
+        /**
+         * The frames of the first [size] bytes; null when they are none, or
+         * too few to say. [more]: the rest of the file is still to come, and
+         * a frame, or a tag, may be cut off at the end of what is here.
+         */
+        fun on(path: String, offset: Long, size: Long, more: Boolean): Mp3Frames? = RandomAccessFile(path, "r").use { file ->
+            count(file, offset, size, more)
+        }
+
+        /**
+         * How long all of the file is, of which [frames] are here: as its
+         * first frame says; else as the bytes of these are to the [whole]'s.
+         */
+        fun wholeUs(frames: Mp3Frames, whole: Long): Long = when {
+            whole <= 0 -> -1L
+            saidFrames > 0 && saidBytes > whole * 9 / 10 -> frames.timeUs(saidFrames)
+            at <= from -> -1L
+            else -> (frames.durationUs * ((whole - from).toDouble() / (at - from))).toLong()
+        }
+
+        private fun count(file: RandomAccessFile, offset: Long, size: Long, more: Boolean): Mp3Frames? {
             val buf = ByteArray(1 shl 16)
             var bufAt = 0L
             var bufLen = 0
@@ -319,26 +396,44 @@ object NarrationAudio {
 
             fun saysAt(p: Long, word: String): Boolean = word.indices.all { byteAt(p + it) == word[it].code }
 
-            var pos = 0L
-            // ID3v2 tags first (a cover can be much of the file): their sizes
-            // are seven bits a byte, and a footer adds ten.
-            while (saysAt(pos, "ID3")) {
-                var tag = 0L
-                for (i in 6..9) {
-                    val b = byteAt(pos + i)
-                    if (b < 0) return null
-                    tag = (tag shl 7) or (b and 0x7F).toLong()
+            if (from < 0) {
+                var pos = 0L
+                // ID3v2 tags first (a cover can be much of the file): their sizes
+                // are seven bits a byte, and a footer adds ten.
+                while (saysAt(pos, "ID3")) {
+                    var tag = 0L
+                    for (i in 6..9) {
+                        val b = byteAt(pos + i)
+                        if (b < 0) return null
+                        tag = (tag shl 7) or (b and 0x7F).toLong()
+                    }
+                    pos += 10 + tag + (if ((byteAt(pos + 5) and 0x10) != 0) 10 else 0)
                 }
-                pos += 10 + tag + (if ((byteAt(pos + 5) and 0x10) != 0) 10 else 0)
+                // All of the first frame is here, and what follows it.
+                if (more && pos + 4096 > size) return null
+                val h = headerAt(pos) ?: return null
+                val one = frameOf(h) ?: return null
+                // A Xing or Info frame has its word after the side information
+                // (and the checksum, if there is one); a VBRI frame at 36.
+                val mono = ((h ushr 6) and 3) == 3
+                val side = if (((h ushr 19) and 3) == 3) (if (mono) 17 else 32) else (if (mono) 9 else 17)
+                val info = pos + 4 + (if (((h ushr 16) and 1) == 0) 2 else 0) + side
+                val xing = saysAt(info, "Xing") || saysAt(info, "Info")
+                if (xing) {
+                    // Which of its fields it has, then those: frames, bytes.
+                    val has = headerAt(info + 4) ?: 0
+                    if ((has and 3) == 3) {
+                        saidFrames = (headerAt(info + 8) ?: 0).toLong() and 0xFFFFFFFFL
+                        saidBytes = (headerAt(info + 12) ?: 0).toLong() and 0xFFFFFFFFL
+                    }
+                }
+                if (xing || saysAt(pos + 36, "VBRI")) pos += one.bytes
+                first = h
+                head = one
+                from = pos
+                at = pos
             }
-            val first = headerAt(pos) ?: return null
-            val head = frameOf(first) ?: return null
-            // A Xing or Info frame has its word after the side information
-            // (and the checksum, if there is one); a VBRI frame at 36.
-            val mono = ((first ushr 6) and 3) == 3
-            val side = if (((first ushr 19) and 3) == 3) (if (mono) 17 else 32) else (if (mono) 9 else 17)
-            val info = pos + 4 + (if (((first ushr 16) and 1) == 0) 2 else 0) + side
-            if (saysAt(info, "Xing") || saysAt(info, "Info") || saysAt(pos + 36, "VBRI")) pos += head.bytes
+
             /** The frame at [p], if one like the first begins there. */
             fun frameAt(p: Long): Mp3Frame? {
                 val h = headerAt(p) ?: return null
@@ -347,32 +442,31 @@ object NarrationAudio {
 
             /** Where the next piece begins, past the tags at [p]; null when there is none. */
             fun nextPiece(p: Long): Long? {
-                var at = p
-                while (at < minOf(size, p + JOIN_MAX)) {
-                    val f = frameAt(at)
-                    if (f != null && frameAt(at + f.bytes) != null) return at
-                    at++
+                var next = p
+                while (next < minOf(size, p + JOIN_MAX)) {
+                    val f = frameAt(next)
+                    if (f != null && frameAt(next + f.bytes) != null) return next
+                    next++
                 }
                 return null
             }
-            var starts = LongArray(1024)
-            var kept = 0
-            var count = 0
             while (true) {
-                val f = frameAt(pos)
+                val f = frameAt(at)
                 if (f == null) {
-                    pos = nextPiece(pos) ?: break
+                    at = nextPiece(at) ?: break
                     continue
                 }
+                if (more && at + f.bytes > size) break
                 if (count % Mp3Frames.STEP == 0) {
                     if (kept == starts.size) starts = starts.copyOf(kept * 2)
-                    starts[kept++] = pos
+                    starts[kept++] = at
                 }
                 count++
-                pos += f.bytes
+                at += f.bytes
             }
-            if (count < 2 || size - pos > TAIL_MAX) return null
-            return Mp3Frames(starts.copyOf(kept), count, head.samples, head.rate)
+            val one = head ?: return null
+            if (count < 2 || size - at > (if (more) JOIN_MAX else TAIL_MAX)) return null
+            return Mp3Frames(starts.copyOf(kept), count, one.samples, one.rate)
         }
     }
 
