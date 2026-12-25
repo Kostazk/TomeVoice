@@ -53,6 +53,10 @@ class ArticleBrowserActivity : Activity() {
 
     // The tap on “Get its words” that is being answered.
     private var asking = 0L
+
+    // Whether the page, not YouTube's, was looked at and showed no transcript:
+    // it may be an article after all, and is then taken as one.
+    private var wordless = false
     private val transcript by lazy {
         assets.open("transcript/transcript.js").bufferedReader().use { it.readText() }
     }
@@ -150,7 +154,7 @@ class ArticleBrowserActivity : Activity() {
         (intent.getBooleanExtra("words", false) && hostOf(url) == hostOf(intent.getStringExtra("url").orEmpty()))
 
     private fun nameButton(url: String) {
-        extract.text = if (isVideo(url)) "Get its words" else "Extract article"
+        extract.text = if (!isVideo(url)) "Extract article" else if (wordless) "Take the page's text" else "Get its words"
     }
 
     private fun navigate(raw: String) {
@@ -193,6 +197,7 @@ class ArticleBrowserActivity : Activity() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (web !== view) return
                 loadFailed = false
+                wordless = false
                 extract.isEnabled = false
                 status.text = "Loading the page…"
             }
@@ -268,6 +273,8 @@ class ArticleBrowserActivity : Activity() {
                 } else {
                     "Find “Show transcript” on the page, under what is written of the video, and tap it: the words are taken once they show. Some videos have none."
                 }
+                wordless = !isYouTube(page.url ?: current)
+                nameButton(page.url ?: current)
                 extract.isEnabled = true
             }
             if (look < TRANSCRIPT_WATCH && (!waiting || isVideo(page.url ?: current))) {
@@ -296,9 +303,9 @@ class ArticleBrowserActivity : Activity() {
     private fun extractPage() {
         val page = web ?: return
         extract.isEnabled = false
-        if (isVideo(page.url ?: current)) {
+        asking = System.nanoTime()
+        if (isVideo(page.url ?: current) && !wordless) {
             status.text = "Asking the page for the transcript…"
-            asking = System.nanoTime()
             takeTranscript(page, 0, asking)
             return
         }

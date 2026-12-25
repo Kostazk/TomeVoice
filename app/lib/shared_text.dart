@@ -600,6 +600,14 @@ Future<SharedOutcome> _readLink(
         }
         var said = await _transcriptOn(rendered.html);
         if (said.isEmpty) {
+          // It may be an article after all, that its page shows only in a
+          // browser.
+          final written = id == null ? await _writtenOn(rendered, subject, downloadImages) : null;
+          if (written != null) {
+            (article, video, source, problem) = (written, null, rendered, null);
+            address = written.url;
+            continue;
+          }
           throw ArticleProblem('${id == null ? 'Its page' : 'YouTube'} showed no transcript of this video. It can still be kept, to watch.');
         }
         final shown = id == null || video?.url == youtubeAddress(id) ? video! : await _youtubeAt(id, legacy, store);
@@ -738,6 +746,17 @@ Uri Function(String id) youtubeSource = youtubeAddress;
 Uri Function(String id) youtubeCardSource = youtubeCard;
 
 Future<List<VideoLine>> _transcriptOn(String html) => Isolate.run(() => wordsOnPage(html));
+
+/// The article that [page], shown in the browser, turns out to have; null when
+/// it has none to speak of.
+Future<Article?> _writtenOn(FetchedPage page, String? subject, bool images) async {
+  try {
+    final found = await _extract(page.html, cleanUrl(page.url), subject, images, true, true);
+    return found.words < _fewWords ? null : found;
+  } on ArticleProblem {
+    return null;
+  }
+}
 
 /// Whether [a] and [b] are the page of one video: a site may show what is said
 /// in it at an address under its own ("/talks/mills/transcript").
