@@ -275,7 +275,8 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       r.stop();
-      expect((r.fetching, r.problem), (false, startsWith('Stopped')));
+      expect(r.fetching, isFalse);
+      expect(r.problem, startsWith('Stopped'));
       await r.fetch();
       expect(r.problem, isNull);
       gives = body.length;
@@ -293,18 +294,19 @@ void main() {
       await all.note('going', d.path, ArticleRecording(url: Uri.parse('http://127.0.0.1:${server.port}/a.mp3')));
       final r = all['going']!
         ..decode = read.decode
-        ..ear = read.ear;
-      gives = body.length ~/ 100;
+        ..ear = read.ear
+        ..mayFetch = () async => true;
+      // The site has been asked, and nothing has come yet.
       unawaited(r.fetch());
-      while (r.progress == null) {
+      final waited = expectLater(r.settled(layout, 0), throwsA(isA<RecordingProblem>()));
+      while (asked == 0) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      final far = layout.units.indexWhere((u) => u.text == madeSentences(60)[50]);
-      final waited = expectLater(r.settled(layout, far), throwsA(isA<RecordingProblem>()));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       all.forget('going');
       gives = body.length;
       await waited;
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
       expect((r.here, asked), (false, 1));
     });
   });
