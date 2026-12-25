@@ -409,7 +409,7 @@ class SiteRecording extends ChangeNotifier {
   GrowingDecoder decode = decodeOnPlatform;
 
   /// Whether it may be fetched without being asked for by name: on Wi-Fi.
-  final Future<bool> Function() mayFetch;
+  Future<bool> Function() mayFetch;
 
   /// Hears in place of the model, in tests.
   List<HeardWord> Function(Float32List pcm)? ear;
