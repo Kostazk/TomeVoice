@@ -55,6 +55,21 @@ Future<void> _writeVia(File? file, Future<Object?> Function(File tmp) put) {
   });
 }
 
+/// Takes [dir] away with all that is in it, also while something is still
+/// being written there: what came into it meanwhile goes too. Left to itself
+/// that ends the deletion half-way, with the rest of the files gone.
+Future<void> deleteFolder(Directory dir) async {
+  for (var tries = 0;; tries++) {
+    try {
+      if (await dir.exists()) await dir.delete(recursive: true);
+      return;
+    } on FileSystemException {
+      if (tries == 5) rethrow;
+      await Future<void>.delayed(Duration(milliseconds: 20 << tries));
+    }
+  }
+}
+
 /// Every write under way (see [writeSafely]) landed, or failed.
 Future<void> writesLanded() async {
   while (_pending.isNotEmpty) {

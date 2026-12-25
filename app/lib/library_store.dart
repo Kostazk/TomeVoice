@@ -2906,8 +2906,9 @@ class LibraryStore {
     }
     // A chapter still coming down for it finds no novel, and writes nothing.
     await withNovelLock(id, () async {
-      final dir = Directory(bookDir(id));
-      if (await dir.exists()) await dir.delete(recursive: true);
+      // Nor does its recording, which may be on its way into its folder.
+      Recordings.instance.forget(id);
+      await deleteFolder(Directory(bookDir(id)));
       _downloads.remove(id);
     });
     Recordings.instance.forget(id);
@@ -2967,7 +2968,7 @@ class LibraryStore {
     Recordings.instance.forget(old.id);
     _forgetLayout(old.id);
     try {
-      if (await dir.exists()) await dir.delete(recursive: true);
+      await deleteFolder(dir);
     } on FileSystemException {
       // Left behind; nothing reads it.
     }
