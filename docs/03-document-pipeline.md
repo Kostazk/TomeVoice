@@ -610,6 +610,12 @@ that opens the page's own transcript, and what is then shown is read (`ArticleBr
 another speaks or after a silence. The sound is never fetched: YouTube's terms forbid parting it from
 its video.
 
+Another site's video has its words from the first of these that it has: the `transcript` of the
+page's own `VideoObject` (schema.org), which `videoPage` reads as the video is saved; a transcript
+its page shows in the app's browser, known by its shape as YouTube's is; or the caption file its
+`<video>` names (`<track>`), in the language that is spoken as far as the page tells, which
+`wordsOnPage` reads as it does a file of subtitles that was pasted.
+
 **Shared files.** Open with and Share land on `OpenActivity`; `MainActivity.kt` copies
 each file in and tells Dart of them together (the `openFiles` event, and `pendingOpen` for
 a share that started the app). Since 2.11.0 pictures can be shared too, one (`SEND`) or

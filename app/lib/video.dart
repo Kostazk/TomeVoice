@@ -4,9 +4,10 @@ import 'article.dart';
 
 // A video kept to be watched: its page says what it is called, who made it
 // and how long it is, and it plays where it is, on YouTube most often. What
-// is said in it can be read by the app's own voice, once the reader has had
-// YouTube show its transcript in the app's browser; its sound stays on
-// YouTube, whose rules let no other app take it.
+// is said in it can be read by the app's own voice: from its page, when that
+// has it written out, or once the reader has had its site show the transcript
+// in the app's browser. Its sound stays where it is: YouTube's rules let no
+// other app take it.
 
 /// What is known of a saved video.
 class SavedVideo {
@@ -41,10 +42,12 @@ class SavedVideo {
   /// The page that shows its transcript: YouTube's own, laid out as on a
   /// computer (on a phone it shows none), and in the language of the video:
   /// in another, it shows the words translated. Null when there is none to
-  /// show.
+  /// show. On another site it is the video's page, which does not say
+  /// beforehand whether it has one, or captions.
   Uri? get wordsAt {
-    final id = captions ? youtubeVideoOf(url) : null;
-    if (id == null) return null;
+    final id = youtubeVideoOf(url);
+    if (id == null) return url;
+    if (!captions) return null;
     return Uri.https('www.youtube.com', '/watch', {
       'app': 'desktop',
       'v': id,
@@ -136,6 +139,7 @@ class VideoPage {
     this.pictures = const [],
     this.icons = const [],
     this.about = '',
+    this.said,
     this.language,
     this.captions,
     this.card,
@@ -154,6 +158,9 @@ class VideoPage {
 
   /// What its maker wrote of it.
   final String about;
+
+  /// What is said in it, when its page has that written out.
+  final String? said;
   final String? language;
 
   /// Null when its page does not say.
@@ -178,6 +185,7 @@ class VideoPage {
       pictures: pictures.isEmpty && still != null && still.isScheme('https') ? [still] : pictures,
       icons: icons,
       about: about,
+      said: said,
       language: language,
       captions: captions,
     );
@@ -362,6 +370,13 @@ String transcriptHtml(List<VideoLine> lines) {
   return out.toString();
 }
 
+/// [said], the whole of a transcript with no times, as paragraphs of XHTML.
+String _saidHtml(String said) => transcriptHtml([
+      for (final line in said.split(RegExp(r'\s*\n\s*')))
+        for (final sentence in line.split(RegExp(r'(?<=[.!?…;·]["”’»)\]]*)\s+')))
+          if (sentence.trim().isNotEmpty) (at: 0, text: sentence.trim(), heading: false),
+    ]).replaceAll(RegExp(r' data-at="[^"]*"'), '');
+
 /// What YouTube puts before a chapter's name, which may be numbered itself:
 /// "Chapter 2: ", in the language its page is in.
 final _numbered = RegExp(
@@ -372,11 +387,11 @@ final _numbered = RegExp(
 /// Whether [line] is the name of a part, as YouTube writes it.
 bool isChapterLine(String line) => line.length <= 200 && _numbered.hasMatch(line);
 
-/// [v] as an article: with [said], what is said in it is its text; without,
-/// what its maker wrote of it.
+/// [v] as an article: with [said], or when its page has it written out, what
+/// is said in it is its text; without, what its maker wrote of it.
 Article videoArticle(VideoPage v, {List<VideoLine> said = const []}) {
-  final spoken = transcriptHtml(said);
-  final words = spoken.contains('<p ');
+  final spoken = said.isEmpty && v.said != null ? _saidHtml(v.said!) : transcriptHtml(said);
+  final words = spoken.contains('<p');
   final to = escapeHtml('${v.url}').replaceAll('"', '&quot;');
   final where = 'Watch on ${escapeHtml(v.site)}';
   final length = videoLength(v.seconds);
@@ -412,7 +427,8 @@ Article videoArticle(VideoPage v, {List<VideoLine> said = const []}) {
         'It plays on ${v.site}. “Get its words” opens its page here, to fetch what is said in it for your voice to read.'
             '${v.captions == Captions.machine ? ' A machine wrote its captions, so expect slips in them.' : ''}'
       else
-        'It plays on ${v.site}.',
+        'It plays on ${v.site}. “Get its words” opens its page here, to fetch what is said in it for your voice to read, '
+            'if the page shows a transcript or its video has captions.',
     ].join(' '),
   );
 }

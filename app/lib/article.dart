@@ -251,6 +251,9 @@ VideoPage? videoPage(String html, {required Uri url, String? fallbackTitle}) {
       int.tryParse(said['og:video:duration'] ?? said['video:duration'] ?? '') ??
       0;
   final about = video['description'] is String ? video['description'] as String : said['og:description'] ?? said['description'] ?? '';
+  // Some pages have all that is said in it, where search engines look for it.
+  final whole = video['transcript'] is String ? plainOfHtml(video['transcript'] as String).trim() : '';
+  final spoken = countWords(whole);
   return VideoPage(
     url: url,
     title: meta.title,
@@ -264,6 +267,7 @@ VideoPage? videoPage(String html, {required Uri url, String? fallbackTitle}) {
     }.where((u) => u.isScheme('https')).toList(),
     icons: articleIcons(doc, url),
     about: plainOfHtml(about),
+    said: spoken >= 40 && spoken * 60 >= seconds * 40 ? whole : null,
     language: meta.language,
     card: seconds == 0 && (card?.isScheme('https') ?? false) ? card : null,
   );
@@ -3297,7 +3301,7 @@ Future<Fetched> _take(
     }
     throw switch (status) {
       404 || 410 => ArticleProblem('That page was not found (error $status).'),
-      401 || 403 => ArticleProblem('That site would not let Anagnost in (error $status). Open it in your browser instead.', browse: true),
+      401 || 402 || 403 => ArticleProblem('That site would not let Anagnost in (error $status). Open it in your browser instead.', browse: true),
       429 => const ArticleProblem('That site is busy. Try again in a minute.'),
       _ when status >= 500 => ArticleProblem('That site had a problem (error $status). Try again later.'),
       _ => ArticleProblem('The site answered with an error ($status).'),

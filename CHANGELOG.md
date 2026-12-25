@@ -37,6 +37,9 @@ Every release has its APK on [Releases](https://github.com/Sayandeep1013/TomeVoi
   the page yourself and the words are taken. English captions without full stops (most that a
   machine wrote) get them, with capitals, from a small model inside the app: the words stay as
   they were. Hold a sentence and "Watch from here" opens the video at that moment.
+  On other sites, the words come with the video when its page has them written out, as TED's do.
+  Otherwise "Get its words" opens the page and takes the transcript it shows, or the captions its
+  video carries, as Vimeo's can.
 
 - **Transcripts pasted.** A transcript copied from YouTube, from another app or out of a file of
   subtitles is laid out in paragraphs, without its times, and without the page it was copied with.

@@ -34,8 +34,8 @@ class ArticleBrowserActivity : Activity() {
         private const val MAX_RESULT = 2 * 1024 * 1024
         private const val MAX_RECOVERIES = 2
 
-        // How often, and how many times, YouTube's transcript is looked for
-        // once it has been asked to show it.
+        // How often, and how many times, a video's transcript is looked for
+        // once its page has been asked to show it.
         private const val TRANSCRIPT_WAIT = 700L
         private const val TRANSCRIPT_LOOKS = 14
         private const val TRANSCRIPT_WATCH = 94
@@ -140,11 +140,14 @@ class ArticleBrowserActivity : Activity() {
         return (uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrEmpty()
     }
 
-    // Whether [url] is a video of YouTube, whose transcript is what is taken.
-    private fun isVideo(url: String): Boolean {
-        val host = Uri.parse(url).host.orEmpty().lowercase()
-        return host == "youtube.com" || host.endsWith(".youtube.com")
-    }
+    private fun hostOf(url: String): String = Uri.parse(url).host.orEmpty().lowercase().removePrefix("www.")
+
+    private fun isYouTube(url: String): Boolean = hostOf(url).let { it == "youtube.com" || it.endsWith(".youtube.com") }
+
+    // Whether [url] is the page of a video whose transcript is what is taken:
+    // any of YouTube, or of the site this was opened on for a video's words.
+    private fun isVideo(url: String): Boolean = isYouTube(url) ||
+        (intent.getBooleanExtra("words", false) && hostOf(url) == hostOf(intent.getStringExtra("url").orEmpty()))
 
     private fun nameButton(url: String) {
         extract.text = if (isVideo(url)) "Get its words" else "Extract article"
@@ -201,7 +204,7 @@ class ArticleBrowserActivity : Activity() {
                 extract.isEnabled = true
                 nameButton(url)
                 status.text = if (isVideo(url)) {
-                    "Once the page shows the video, tap “Get its words” below. Answer YouTube's question about cookies first, if it asks."
+                    "Once the page shows the video, tap “Get its words” below. Answer its question about cookies first, if it asks."
                 } else {
                     "Ready to extract. Sign in or dismiss site banners if needed."
                 }
@@ -258,7 +261,9 @@ class ArticleBrowserActivity : Activity() {
                 return@evaluateJavascript
             }
             if (look == TRANSCRIPT_LOOKS) {
-                status.text = if (said?.optBoolean("asked") == true) {
+                status.text = if (!isYouTube(page.url ?: current)) {
+                    "No transcript shows here yet. If the page has a button for one, tap it: the words are taken once they show. Many videos have none."
+                } else if (said?.optBoolean("asked") == true) {
                     "YouTube has not shown the transcript yet. If “Show transcript” is on the page, tap it there; the words are taken once they show."
                 } else {
                     "Find “Show transcript” on the page, under what is written of the video, and tap it: the words are taken once they show. Some videos have none."
@@ -292,7 +297,7 @@ class ArticleBrowserActivity : Activity() {
         val page = web ?: return
         extract.isEnabled = false
         if (isVideo(page.url ?: current)) {
-            status.text = "Asking YouTube for the transcript…"
+            status.text = "Asking the page for the transcript…"
             asking = System.nanoTime()
             takeTranscript(page, 0, asking)
             return

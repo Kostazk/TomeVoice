@@ -66,6 +66,14 @@ class _Row {
   String get text => said.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
+/// What is said in a video, on the page the app's browser made of what its
+/// own page shows: the rows of its transcript, or the file of its captions
+/// (see ArticleBrowserActivity). Empty for any other page.
+List<VideoLine> wordsOnPage(String html) {
+  final file = RegExp(r'<pre data-tv-captions[^>]*>(.*?)</pre>', dotAll: true).firstMatch(html);
+  return file == null ? transcriptIn(html) : transcriptInWords(plainOfHtml(file[1]!))?.lines ?? const [];
+}
+
 /// The transcript in [copied]; null when there is none: an article, a list
 /// with times in it, the hours of a day.
 CopiedTranscript? transcriptInWords(String copied) {

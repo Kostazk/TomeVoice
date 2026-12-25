@@ -45,7 +45,10 @@ class SharedCancelled extends SharedOutcome {
 enum ArticleAction { save, browser, cancel }
 
 typedef ArticlePreview = Future<ArticleAction> Function(Article? article, String? problem, Uri url);
-typedef ArticleBrowser = Future<FetchedPage?> Function(Uri url);
+
+/// Shows the page at [url] in the app, and gives what the reader had taken
+/// from it: the article, or, for its [words], what is said in the video there.
+typedef ArticleBrowser = Future<FetchedPage?> Function(Uri url, {bool words});
 
 /// A book in the library: made now, or [existing] (it came before).
 class SharedBook extends SharedOutcome {
@@ -486,11 +489,11 @@ Future<SharedOutcome> _readLink(
     try {
       article = await _bestOf(page.html, address, subject, downloadImages, preview != null);
     } on ArticleProblem catch (e) {
-      if (e.browse) rethrow;
       none = e;
     }
     source = page;
-    // A page with hardly any words may be there to show a video.
+    // A page with hardly any words may be there to show a video. One that
+    // wants to see a browser first (Vimeo's) may still say which.
     if ((article?.words ?? 0) < _fewWords) video = await _shownOn(page.html, address, subject);
     if (video case final shown?) {
       article = videoArticle(shown);
@@ -544,12 +547,12 @@ Future<SharedOutcome> _readLink(
       if (had != null) return here(had);
       video = await _youtubeAt(id, legacy, store);
       article = videoArticle(video!);
-      if (renew?.video?.words ?? false) {
-        article = article!.saying('The words you have of it now go, unless you get them again here.');
-      }
       address = article!.url;
     } else if (await open(link, subject) case final other?) {
       return other;
+    }
+    if ((renew?.video?.words ?? false) && article?.video?.words == false) {
+      article = article!.saying('The words you have of it now go, unless you get them again here.');
     }
   } on ArticleProblem catch (e) {
     if (preview == null && copy == null) rethrow;
@@ -581,20 +584,25 @@ Future<SharedOutcome> _readLink(
     if (action == ArticleAction.save && article != null) break;
     if (action != ArticleAction.browser || browser == null) return const SharedCancelled();
     try {
-      final rendered = await browser(article?.video?.wordsAt ?? pointed ?? article?.url ?? address);
+      final forWords = article?.video?.wordsAt;
+      final rendered = await browser(forWords ?? pointed ?? article?.url ?? address, words: forWords != null);
       if (rendered == null) {
         // Its words were not got: the video can still be kept as it is.
         if (article?.video != null) continue;
         return const SharedCancelled();
       }
-      if (youtubeVideoOf(rendered.url) case final id?) {
+      final id = youtubeVideoOf(rendered.url);
+      if (id != null || (forWords != null && video != null)) {
         // Its page had gone on to another, whose words are not this one's.
-        if (youtubeVideoOf(link) case final own? when renew != null && own != id) {
+        final own = youtubeVideoOf(link);
+        if (id == null ? !_samePage(rendered.url, video!.url) : renew != null && own != null && own != id) {
           throw const ArticleProblem('The page was showing another video by then. Try again, and stay on this one.');
         }
         var said = await _transcriptOn(rendered.html);
-        if (said.isEmpty) throw const ArticleProblem('YouTube showed no transcript of this video. It can still be kept, to watch.');
-        final shown = video != null && video!.url == youtubeAddress(id) ? video! : await _youtubeAt(id, legacy, store);
+        if (said.isEmpty) {
+          throw ArticleProblem('${id == null ? 'Its page' : 'YouTube'} showed no transcript of this video. It can still be kept, to watch.');
+        }
+        final shown = id == null || video?.url == youtubeAddress(id) ? video! : await _youtubeAt(id, legacy, store);
         video = shown;
         if (wantsPunctuation(said)) progress?.call('Adding full stops…');
         said = await punctuated(said);
@@ -729,7 +737,14 @@ Uri Function(String id) youtubeSource = youtubeAddress;
 @visibleForTesting
 Uri Function(String id) youtubeCardSource = youtubeCard;
 
-Future<List<VideoLine>> _transcriptOn(String html) => Isolate.run(() => transcriptIn(html));
+Future<List<VideoLine>> _transcriptOn(String html) => Isolate.run(() => wordsOnPage(html));
+
+/// Whether [a] and [b] are the page of one video: a site may show what is said
+/// in it at an address under its own ("/talks/mills/transcript").
+bool _samePage(Uri a, Uri b) {
+  String path(Uri u) => '${u.path.replaceFirst(RegExp(r'/+$'), '')}/';
+  return path(a).startsWith(path(b)) || path(b).startsWith(path(a));
+}
 
 /// Looks for the recording of article [entry], whose page is at [url], if
 /// nobody has yet: one saved before the app knew of them. Once, as its page in

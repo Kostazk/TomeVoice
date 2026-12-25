@@ -56,6 +56,9 @@ void main() {
     expect(find.text('Get its words'), findsOneWidget);
     await show(tester, videoArticle(readYoutube(youtubePage(), 'abcdefghijk')!));
     expect(find.text('Open the page'), findsOneWidget);
+    // Another site's may have them.
+    await show(tester, videoArticle(videoPage(talkPage(), url: Uri.parse('https://talks.test/mills'))!));
+    expect(find.text('Get its words'), findsOneWidget);
   });
 
   testWidgets('says when there should be more of it', (tester) async {

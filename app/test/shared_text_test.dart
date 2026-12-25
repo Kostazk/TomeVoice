@@ -429,7 +429,7 @@ void main() {
             asked.add(a);
             return asked.length == 1 ? ArticleAction.browser : ArticleAction.save;
           },
-          browser: (url) async {
+          browser: (url, {words = false}) async {
             opened = url;
             return FetchedPage(
                 url: Uri.parse('https://www.youtube.com/watch?app=desktop&v=abcdefghijk'),
@@ -455,7 +455,7 @@ void main() {
             problems.add(problem);
             return problems.length == 1 ? ArticleAction.browser : ArticleAction.cancel;
           },
-          browser: (url) async => FetchedPage(
+          browser: (url, {words = false}) async => FetchedPage(
               url: Uri.parse('https://www.youtube.com/watch?v=bbbbbbbbbbb'),
               html: transcriptPage([('0:00', 'Another altogether.'), ('0:04', 'And more of it.')])));
       expect(problems, [null, contains('another video')]);
@@ -483,7 +483,7 @@ void main() {
             return problems.length < 3 ? ArticleAction.browser : ArticleAction.save;
           },
           // Closed; then a page that shows none.
-          browser: (url) async => problems.length == 1 ? null : FetchedPage(url: url, html: '<html><body>Sign in</body></html>'))
+          browser: (url, {words = false}) async => problems.length == 1 ? null : FetchedPage(url: url, html: '<html><body>Sign in</body></html>'))
           as SharedBook;
       expect(problems, [null, null, contains('no transcript')]);
       expect((await kept(got.entry.id)).onlyWatched, isTrue);
@@ -508,6 +508,47 @@ void main() {
           '<meta property="og:description" content="A talk of ten minutes."/></head><body><p>Watch</p></body></html>';
       final got = await readShared(store, '${site.base}/talk') as SharedBook;
       expect((got.entry.title, got.entry.video!.seconds, got.entry.onlyWatched), ('On mills', 600, true));
+    });
+
+    test('of another site gets its words from what its page shows, or has', () async {
+      site.answers['/talk'] = talkPage();
+      final e = await kept((await readShared(store, '${site.base}/talk') as SharedBook).entry.id);
+      expect((e.onlyWatched, '${e.video!.wordsAt}'), (true, '${site.base}/talk'));
+      final problems = <String?>[];
+      final asked = <(Uri, bool)>[];
+      Future<FetchedPage?> browse(Uri url, {bool words = false}) async {
+        asked.add((url, words));
+        return switch (asked.length) {
+          1 => FetchedPage(url: Uri.parse('${site.base}/other'), html: transcriptPage([('0:00', 'Another altogether.')])),
+          2 => FetchedPage(url: url, html: '<html><body><p>Watch</p></body></html>'),
+          _ => FetchedPage(
+              url: Uri.parse('${site.base}/talk/transcript?language=en'),
+              html: transcriptPage([('0:00', 'And now the mill.'), ('0:04', 'It still turns.')])),
+        };
+      }
+
+      await readAgain(store, e, e.video!.url, browser: browse, preview: (a, problem, url) async {
+        problems.add(problem);
+        return a!.video!.words ? ArticleAction.save : ArticleAction.browser;
+      });
+      expect(problems, [null, contains('another video'), contains('no transcript'), null]);
+      expect(asked.toSet(), {(Uri.parse('${site.base}/talk'), true)});
+      final now = await kept(e.id);
+      expect((now.onlyWatched, now.video!.words), (false, true));
+      expect([for (final u in (await store.loadLayout(e.id)).units) u.text], containsAll(['And now the mill.', 'It still turns.']));
+
+      // One that has it all written out needs no looking for.
+      site.answers['/said'] = talkPage(said: 'The mill turned slowly, and nobody minded that at all. ' * 50);
+      final whole = await readShared(store, '${site.base}/said') as SharedBook;
+      expect((await kept(whole.entry.id)).onlyWatched, isFalse);
+    });
+
+    test('is kept, though its page wants to see a browser first', () async {
+      site.answers['/check'] = '<html><head><title>Just a moment...</title><meta property="og:type" content="video.other"/>'
+          '<meta property="og:title" content="On mills"/></head><body><noscript>Enable JavaScript and cookies to continue</noscript>'
+          '<div id="challenge-form"></div></body></html>';
+      final got = await readShared(store, '${site.base}/check') as SharedBook;
+      expect((got.entry.title, got.entry.onlyWatched), ('On mills', true));
     });
   });
 
@@ -624,7 +665,7 @@ void main() {
       var asked = 0;
       final page = await readShared(store, 'https://x.com/ada/status/2',
           preview: (a, problem, url) async => asked++ == 0 ? ArticleAction.browser : ArticleAction.save,
-          browser: (url) async {
+          browser: (url, {words = false}) async {
             opened = url;
             return FetchedPage(url: Uri.parse('${site.base}/found'), html: newsPage);
           }) as SharedBook;
@@ -718,7 +759,7 @@ void main() {
       addTearDown(() => Net.allowPrivateAddresses = old);
       var shown = 0;
       final got = await readShared(store, '${site.base}/preview', downloadImages: true,
-        browser: (url) async => FetchedPage(
+        browser: (url, {words = false}) async => FetchedPage(
           url: url, html: File('test/fixtures/articles/english.html').readAsStringSync()),
         preview: (a, problem, url) async {
           shown++;

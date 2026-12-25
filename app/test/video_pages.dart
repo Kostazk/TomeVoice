@@ -54,3 +54,20 @@ String transcriptPage(List<(String at, String text)> lines) =>
         at.isEmpty ? '<h2 data-at="">$text</h2>' : '<p data-at="$at">${const HtmlEscape(HtmlEscapeMode.element).convert(text)}</p>',
     ].join()}'
     '</article></body></html>';
+
+/// A made-up page of another site about a talk: with [said], all that is said
+/// in it, as some give it to search engines.
+String talkPage({String? said, int seconds = 600}) => '<html lang="en"><head><title>On mills</title>'
+    '<meta property="og:type" content="video.other"/><meta property="og:title" content="On mills"/>'
+    '<meta property="og:site_name" content="Talks"/><meta property="og:description" content="A talk of ten minutes."/>'
+    '<script type="application/ld+json">${jsonEncode({
+          '@context': 'https://schema.org',
+          '@type': 'VideoObject',
+          'name': 'On mills',
+          'duration': 'PT${seconds}S',
+          if (said != null) 'transcript': said,
+        })}</script></head><body><p>Watch</p></body></html>';
+
+/// What the app's browser makes of the file of captions a page's video has.
+String captionsPage(String file) => '<html><head><title>On mills</title></head><body><pre data-tv-captions="">'
+    '${const HtmlEscape(HtmlEscapeMode.element).convert(file)}</pre></body></html>';
