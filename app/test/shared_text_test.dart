@@ -729,6 +729,18 @@ void main() {
       expect(site.hits, isEmpty, reason: 'pictures not asked for');
     });
 
+    test('are called by the name of their site, not its address, once its page is asked for', () async {
+      final old = Net.allowPrivateAddresses;
+      Net.allowPrivateAddresses = true;
+      addTearDown(() => Net.allowPrivateAddresses = old);
+      final got = await readShared(store, 'Opening words of the piece, some way before its next part begins.\n'
+          '${site.base}/news\nFrom Harvests to Bouillon\n${'More words. ' * 60}', downloadImages: true) as SharedBook;
+      expect(got.entry.site, 'The Daily Planet');
+      expect((await store.list()).single.site, 'The Daily Planet');
+      final book = (await store.loadLayout(got.entry.id)).book;
+      expect(sourceLineOf(book, site: got.entry.site), 'The Daily Planet');
+    });
+
     test('with nothing in them are refused', () async {
       await expectLater(readShared(store, ' \n\t '), throwsA(isA<ArticleProblem>()));
     });

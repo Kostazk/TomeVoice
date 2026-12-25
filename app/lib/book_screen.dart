@@ -788,7 +788,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   Widget _articleHero(BuildContext context) {
     final e = _entry;
     final roomy = MediaQuery.sizeOf(context).width >= 480;
-    final from = _layout == null ? e.site : sourceLineOf(_layout!.book);
+    final from = _layout == null ? e.site : sourceLineOf(_layout!.book, site: e.site);
     final address = _address;
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

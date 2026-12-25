@@ -11,6 +11,7 @@ import 'package:flutter/services.dart' show BackgroundIsolateBinaryMessenger, Me
 import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'academic.dart' show readsAcademic;
+import 'article.dart' show shortSiteName;
 import 'audiobook.dart' show audiobookLayout;
 import 'book_search.dart' show FoundPassage, PassageFind, foldForSearch, searchTexts;
 import 'djvu_scan.dart';
@@ -2402,6 +2403,10 @@ class LibraryStore {
     return _changeOne(id, (e) => e.copyWith(siteIcon: path));
   }
 
+  /// What the site article [id] is from calls itself, for one saved with only
+  /// its address to go by.
+  Future<LibraryEntry?> nameSite(String id, String site) => _changeOne(id, (e) => e.copyWith(site: site));
+
   Future<String> _keepArt(String id, String prefix, Uint8List bytes, String extension) async {
     final dir = Directory('${bookDir(id)}/img');
     await dir.create(recursive: true);
@@ -3931,18 +3936,23 @@ bool isArticleBook(Book book) =>
 /// The site an article is from ("The New Yorker"); null for any other book.
 String? siteOf(Book book) {
   final site = isArticleBook(book) ? book.metadata.publisher?.trim() : null;
-  return site == null || site.isEmpty ? null : site;
+  return site == null || site.isEmpty ? null : shortSiteName(site);
 }
 
 /// The page an article was read from; null for any other book.
 String? addressOf(Book book) => isArticleBook(book) ? book.metadata.identifier : null;
 
 /// Where an article is from, and when ("The New Yorker · 9 February 2023");
-/// null for any other book.
-String? sourceLineOf(Book book) {
+/// null for any other book. [site] is what its site turned out to be called
+/// ([LibraryStore.nameSite]).
+String? sourceLineOf(Book book, {String? site}) {
   if (!isArticleBook(book)) return null;
   final line = book.metadata.description!.split('\n').first.substring('From '.length).trim();
-  return line.isEmpty ? siteOf(book) : line;
+  final name = site ?? siteOf(book);
+  if (line.isEmpty || name == null) return line.isEmpty ? name : line;
+  // Saved with all its site says of itself, or with its address.
+  final inFull = book.metadata.publisher?.trim() ?? '';
+  return inFull.isNotEmpty && line.startsWith(inFull) ? '$name${line.substring(inFull.length)}' : line;
 }
 
 /// [book] with [d] laid over what its parser found: an article's title,
@@ -4846,7 +4856,7 @@ class LibraryEntry {
         ocrOver: json['ocrOver'] == true,
         scan: json['scan'] == true,
         drawnFrom: json['drawnFrom'] as String?,
-        site: json['site'] as String?,
+        site: json['site'] is String ? shortSiteName(json['site'] as String) : null,
         siteIcon: json['siteIcon'] as String?,
         anthology: json['anthology'] == true,
         paper: json['paper'] is bool ? json['paper'] as bool : null,

@@ -634,6 +634,38 @@ void main() {
     });
   });
 
+  test('a site is called by its name, not by all it says of itself', () {
+    String site(String head, String url) => extractArticle(
+          '<html><head>$head</head><body><article><h1>The harbour garden</h1>'
+          '${'<p>The harbour garden opened in spring, and its first visitors came by boat from the islands.</p>' * 20}'
+          '</article></body></html>',
+          url: Uri.parse(url),
+        ).site;
+    String named(String name) => '<title>The harbour garden</title><meta property="og:site_name" content="$name">';
+    const page = 'https://www.harbourpress.gr/garden';
+    expect(site(named('The Harbour Press - News, Analysis, Radio, Television'), page), 'The Harbour Press');
+    expect(site(named('Harbour Press | Everything the harbour wants to know'), page), 'Harbour Press');
+    // Its address says which of the two it is.
+    expect(site(named('News - Harbour Press'), page), 'Harbour Press');
+    // Two names, and nothing to tell one from the other: both stay.
+    expect(site(named('Garden Quarterly - Island Editions'), page), 'Garden Quarterly - Island Editions');
+    // Its titles end in its name, where it says only who is behind it.
+    const publisher = '<script type="application/ld+json">{"@type":"Article","publisher":{"@type":"Organization","name":"Pier Foundation, Inc."}}</script>';
+    expect(site('<title>The harbour garden - Harbourpedia</title>$publisher', 'https://en.harbourpedia.org/wiki/Garden'), 'Harbourpedia');
+    expect(site('<title>The harbour garden</title>$publisher', 'https://en.harbourpedia.org/wiki/Garden'), 'Pier Foundation, Inc.');
+    // A title loses the whole of it.
+    final long = extractArticle(
+      '<html><head><title>x</title><meta property="og:title" content="The harbour garden - The Harbour Press - News, Analysis, Radio">'
+      '<meta property="og:site_name" content="The Harbour Press - News, Analysis, Radio"></head><body><article>'
+      '${'<p>The harbour garden opened in spring, and its first visitors came by boat from the islands.</p>' * 20}</article></body></html>',
+      url: Uri.parse(page),
+    );
+    expect((long.title, long.site), ('The harbour garden', 'The Harbour Press'));
+    // One saved before, with no address to go by.
+    expect(shortSiteName('The Harbour Press - News, Analysis, Radio, Television'), 'The Harbour Press');
+    expect(shortSiteName('The New Yorker'), 'The New Yorker');
+  });
+
   test('an opening that a page holds twice, as a preview and in full, is read once', () {
     String para(int i) => 'Paragraph $i says that the garden opens at noon, and that neighbours share vegetables with one another all summer.';
     Article read(String preview) => extractArticle(
@@ -810,7 +842,7 @@ void main() {
       final a = extractArticle(blogPage, url: Uri.parse('https://janes-allotment.example/2026/04/12/slow-garden/'));
       expect(a.title, 'Notes from a slow garden', reason: '"– Jane\'s Allotment" is the site');
       expect(a.byline, 'Jane');
-      expect(a.site, 'janes-allotment.example', reason: 'no site name given: its address');
+      expect(a.site, "Jane's Allotment", reason: 'no site name given, but its titles end in it');
       expect(dateLabel(a.published!), '12 April 2026', reason: 'the date as the site wrote it, not moved to UTC');
       expectAll(a.text, [
         'This spring I decided to do less',
@@ -867,7 +899,7 @@ void main() {
       final a = extractArticle(wikiPage, url: Uri.parse('https://en.wikipedia.org/wiki/Alpine_swift'));
       expect(a.title, 'Alpine swift', reason: '" - Wikipedia" is the site');
       expect(a.byline, isNull);
-      expect(a.site, 'en.wikipedia.org');
+      expect(a.site, 'Wikipedia');
       expect(a.published, isNull);
       expectAll(a.text, [
         'is a species of bird in the swift family',
