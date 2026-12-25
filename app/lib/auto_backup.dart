@@ -1,20 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show File, Platform;
+import 'dart:io' show Directory, File, HttpException, Platform, SocketException, HandshakeException;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
+import 'article_browser.dart' show articleOnWifi;
 import 'backup.dart';
+import 'backup_server.dart';
 import 'folders.dart';
+import 'keep_alive.dart';
 import 'library_store.dart';
 import 'prefs.dart';
 import 'premium_store.dart';
 import 'safe_file.dart' show RestoreGate;
+import 'secrets.dart';
 import 'speech_service.dart';
+import 'sync.dart' show SyncAuthException, passwordMayGo;
 
-/// How often the library backs itself up into the folder the reader picked.
+/// How often the library backs itself up, into the folder the reader picked,
+/// to their own server, or both.
 enum BackupEvery {
   off('Off', Duration.zero),
   daily('Daily', Duration(hours: 20)),
@@ -149,33 +155,55 @@ Object? _without(Object? json, Set<String> ids) {
   return json;
 }
 
+/// Where a backup is on its way to a server, or back: one at a time, in the
+/// app's temporary folder.
+Directory backupsOnTheWay() => Directory('${Directory.systemTemp.path}/anagnost-backup');
+Directory backupsOnTheWayBack() => Directory('${Directory.systemTemp.path}/anagnost-restore');
+
 /// Backs the library up when one is due: on opening the app, and on coming
 /// back to it. Uses the backup writer Settings > Back up library uses,
-/// without downloaded chapters unless the reader asked for them.
+/// without downloaded chapters unless the reader asked for them. It goes to
+/// the folder picked, to the reader's own server (backup_server.dart), or to
+/// both, each when it is due there.
 class AutoBackup {
   AutoBackup._();
 
-  /// What went wrong last time, for Settings; null when it went well.
+  /// What went wrong last time in the folder, for Settings; null when it went
+  /// well. [serverProblem] is the server's.
   static final problem = ValueNotifier<String?>(null);
+  static final serverProblem = ValueNotifier<String?>(null);
 
-  /// Set while a backup is being written.
+  /// Set while a backup is being written or sent.
   static final running = ValueNotifier<bool>(false);
+
+  /// How much of one has gone to the server, from 0 to 1; null while none is
+  /// being sent.
+  static final sent = ValueNotifier<double?>(null);
+
+  /// Set while the library is being read for one: what is sent after that is
+  /// a file of its own.
+  static final _reading = ValueNotifier<bool>(false);
 
   static AppLifecycleListener? _lifecycle;
 
+  /// When it last could not reach the server: not tried again by itself for
+  /// a while, as the app is come back to every few minutes.
+  static DateTime? _failed;
+  static const _rest = Duration(hours: 1);
+
   static ListeningPrefs get _prefs => ListeningPrefs.loaded ?? ListeningPrefs.memory;
 
-  /// Once the backup being written, if there is one, is done.
+  /// Once the library is not being read for a backup.
   static Future<void> idle() {
-    if (!running.value) return Future.value();
+    if (!_reading.value) return Future.value();
     final done = Completer<void>();
     void heard() {
-      if (running.value) return;
-      running.removeListener(heard);
+      if (_reading.value) return;
+      _reading.removeListener(heard);
       done.complete();
     }
 
-    running.addListener(heard);
+    _reading.addListener(heard);
     return done.future;
   }
 
@@ -183,32 +211,183 @@ class AutoBackup {
   /// and whenever it comes back. Not in widget tests, which have no folder.
   static void start(LibraryStore store, {Duration after = const Duration(seconds: 10)}) {
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
+    // One the app was closed in the middle of sending.
+    unawaited(_clear());
+    unawaited(_clear(backupsOnTheWayBack()));
     Future<void>.delayed(after, () => runIfDue(store));
     _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(runIfDue(store)));
   }
 
-  /// A backup, if one is due and a folder has been picked.
-  static Future<bool> runIfDue(LibraryStore store, {DateTime? now, Folders folders = const Folders()}) async {
+  static Future<void> _clear([Directory? of]) async {
+    try {
+      final dir = of ?? backupsOnTheWay();
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } on Object {
+      // Tried again the next time.
+    }
+  }
+
+  /// A backup, where one is due. To the server only on Wi-Fi ([onWifi]): a
+  /// library can be big.
+  static Future<bool> runIfDue(
+    LibraryStore store, {
+    DateTime? now,
+    Folders folders = const Folders(),
+    Future<bool> Function() onWifi = articleOnWifi,
+  }) async {
     // Never of a library being restored (see RestoreGate).
     if (RestoreGate.shut || !Premium.instance.owned) return false;
     final p = _prefs;
     final at = now ?? DateTime.now();
-    if (!backupDue(BackupEvery.byName(p.backupEvery), p.lastBackup, at)) return false;
-    return backUpNow(store, now: at, folders: folders);
+    final every = BackupEvery.byName(p.backupEvery);
+    final toServer = p.backupServer != null &&
+        backupDue(every, p.lastServerBackup, at) &&
+        !(_failed != null && at.difference(_failed!).abs() < _rest) &&
+        await onWifi();
+    final toFolder = (p.backupFolder != null || p.backupServer == null) && backupDue(every, p.lastBackup, at);
+    if (!toServer && !toFolder) return false;
+    return backUpNow(store, now: at, folders: folders, toFolder: toFolder, toServer: toServer);
   }
 
-  /// Back up into the picked folder now, keeping the newest few. False,
-  /// with [problem] saying why, when it could not.
-  static Future<bool> backUpNow(LibraryStore store, {DateTime? now, Folders folders = const Folders()}) async {
+  /// Back up now, into the picked folder and to the server, whichever there
+  /// are, keeping the newest few in each. False, with [problem] or
+  /// [serverProblem] saying why, when either could not.
+  static Future<bool> backUpNow(
+    LibraryStore store, {
+    DateTime? now,
+    Folders folders = const Folders(),
+    bool toFolder = true,
+    bool toServer = true,
+  }) async {
     if (running.value || RestoreGate.shut) return false;
     final p = _prefs;
     final folder = p.backupFolder;
-    if (folder == null) {
-      problem.value = 'Choose a folder for the backups.';
+    final server = p.backupServer;
+    if (folder == null && server == null) {
+      problem.value = 'Choose where the backups go.';
       return false;
     }
     final at = now ?? DateTime.now();
     running.value = true;
+    try {
+      final inFolder = !toFolder || folder == null || await _toFolder(store, folder, folders, at);
+      final onServer = !toServer || server == null || await _toServer(store, server, folders, at);
+      return inFolder && onServer;
+    } finally {
+      running.value = false;
+    }
+  }
+
+  static Future<bool> _toFolder(LibraryStore store, PickedFolder folder, Folders folders, DateTime at) async {
+    try {
+      await _write(store, at, (manifest, chapters, leaveOut, swapped) => folders.backUp(folder,
+          name: autoBackupName(at), manifest: manifest, includeChapters: chapters, leaveOut: leaveOut, swapped: swapped));
+      // Room for the next: the oldest automatic ones go.
+      try {
+        for (final old in backupsToPrune(await folders.list(folder))) {
+          await folders.delete(folder, old.id);
+        }
+      } on PlatformException {
+        // Kept until the next backup tries again.
+      }
+      _prefs
+        ..lastBackup = at
+        ..save();
+      problem.value = null;
+      return true;
+    } on PlatformException catch (e) {
+      problem.value = e.code == 'FOLDER'
+          ? 'Anagnost can no longer write to ${folder.name}. Choose the folder again.'
+          : 'The last backup failed: ${e.message ?? e.code}';
+      return false;
+    } on Object catch (e) {
+      problem.value = 'The last backup failed: $e';
+      return false;
+    }
+  }
+
+  static Future<bool> _toServer(LibraryStore store, BackupServer server, Folders folders, DateTime at) async {
+    ServerBackups? there;
+    var stopped = false;
+    final job = KeepAliveJob(
+      key: 'backup',
+      kind: KeepAliveKind.backup,
+      onStop: () {
+        stopped = true;
+        there?.close();
+      },
+    );
+    try {
+      there = await openServer(store, server);
+      // Signed in first: nothing is zipped for a server that will not have it.
+      await there.open();
+      LongJobs.instance.begin(job, hint: false);
+      await _clear();
+      final zip = File('${backupsOnTheWay().path}/backup.zip');
+      await zip.parent.create(recursive: true);
+      await _write(store, at, (manifest, chapters, leaveOut, swapped) => folders.backUpToFile(zip.path,
+          manifest: manifest, includeChapters: chapters, leaveOut: leaveOut, swapped: swapped));
+      final size = await zip.length();
+      final whole = size < 1 ? 1 : size;
+      sent.value = 0;
+      await there.send(zip, autoBackupName(at), onSent: (n) {
+        final now = n / whole;
+        // Every hundredth: a notification for each part sent is too many.
+        if (now < 1 && now - (sent.value ?? 0) < 0.01) return;
+        sent.value = now;
+        LongJobs.instance.update(job.key, done: (now * 100).round(), total: 100);
+      });
+      try {
+        await there.tidy(backupsToPrune, prefix: autoBackupPrefix);
+      } on Object {
+        // Kept until the next backup tries again.
+      }
+      _failed = null;
+      _prefs
+        ..lastServerBackup = at
+        ..save();
+      serverProblem.value = null;
+      return true;
+    } on Object catch (e) {
+      _failed = at;
+      serverProblem.value = stopped ? 'The last backup to your server was stopped.' : serverSaid(e);
+      return false;
+    } finally {
+      sent.value = null;
+      there?.close();
+      LongJobs.instance.end(job.key, job: job);
+      await _clear();
+    }
+  }
+
+  /// The backups on [server], signed in with [password], or with the one kept
+  /// for it. Throws when that may not be sent there as it is.
+  static Future<ServerBackups> openServer(LibraryStore store, BackupServer server, {String? password}) async {
+    if (!await passwordMayGo(server.url)) {
+      throw const HttpException('The server’s address starts with http://, so your password and books would cross the internet '
+          'unencrypted. Use https://.');
+    }
+    return ServerBackups(server, password ?? (await Secrets.of(store.root))[BackupServer.secret]);
+  }
+
+  /// What [e], from a server, is to the reader.
+  static String serverSaid(Object e) => switch (e) {
+        SyncAuthException() => 'Your server did not take that user name and password.',
+        SocketException() || TimeoutException() => 'Your server could not be reached.',
+        HandshakeException() => 'Your server’s certificate is not one this phone trusts.',
+        HttpException(:final message) => message,
+        PlatformException(:final message, :final code) => 'The backup could not be written: ${message ?? code}',
+        _ => 'The backup to your server failed: $e',
+      };
+
+  /// What goes in a backup made at [at], handed to [write].
+  static Future<void> _write(
+    LibraryStore store,
+    DateTime at,
+    Future<Object?> Function(String manifest, bool chapters, List<String> leaveOut, Map<String, String> swapped) write,
+  ) async {
+    final p = _prefs;
+    _reading.value = true;
     try {
       // The places kept in memory go into library.json first (see saveCursor).
       await store.settlePlaces();
@@ -224,36 +403,9 @@ class AutoBackup {
         chapters: p.backupChapters,
         appVersion: await const SpeechService().appVersion(),
       );
-      await folders.backUp(
-        folder,
-        name: autoBackupName(at),
-        manifest: jsonEncode(info.toJson()),
-        includeChapters: p.backupChapters,
-        leaveOut: out?.leaveOut ?? const [],
-        swapped: out?.swapped ?? const {},
-      );
-      // Room for the next: the oldest automatic ones go.
-      try {
-        for (final old in backupsToPrune(await folders.list(folder))) {
-          await folders.delete(folder, old.id);
-        }
-      } on PlatformException {
-        // Kept until the next backup tries again.
-      }
-      p.lastBackup = at;
-      p.save();
-      problem.value = null;
-      return true;
-    } on PlatformException catch (e) {
-      problem.value = e.code == 'FOLDER'
-          ? 'Anagnost can no longer write to ${folder.name}. Choose the folder again.'
-          : 'The last backup failed: ${e.message ?? e.code}';
-      return false;
-    } on Object catch (e) {
-      problem.value = 'The last backup failed: $e';
-      return false;
+      await write(jsonEncode(info.toJson()), p.backupChapters, out?.leaveOut ?? const [], out?.swapped ?? const {});
     } finally {
-      running.value = false;
+      _reading.value = false;
     }
   }
 }

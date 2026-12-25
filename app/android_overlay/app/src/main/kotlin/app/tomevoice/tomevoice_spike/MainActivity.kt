@@ -431,6 +431,51 @@ class MainActivity : FlutterActivity() {
                         main.post { result.success(bytes) }
                     }.start()
                 }
+                // A backup on its way to the reader's own server, or back from
+                // it: a file in the app's cache, deleted once it is there
+                // (AutoBackup, backup.dart).
+                "backupToFile", "unpackBackup" -> {
+                    val file = File(call.argument<String>("path").orEmpty()).canonicalFile
+                    if (listOf(cacheDir, codeCacheDir).none { file.path.startsWith(it.canonicalPath + File.separator) }) {
+                        result.error("BACKUP_FILE", "That file is not one Anagnost made", null)
+                    } else {
+                        Thread {
+                            try {
+                                val out: Any = if (call.method == "backupToFile") {
+                                    var total = 0L
+                                    file.parentFile?.mkdirs()
+                                    val files = file.outputStream().use {
+                                        LibraryBackup.write(
+                                            outputDir(),
+                                            it,
+                                            call.argument<String>("manifest").orEmpty(),
+                                            call.argument<Boolean>("includeChapters") == true,
+                                            File(filesDir, "sources"),
+                                            call.argument<List<String>>("leaveOut") ?: emptyList(),
+                                            call.argument<Map<String, String>>("swapped") ?: emptyMap()
+                                        ) { _, all -> total = all }
+                                    }
+                                    mapOf("files" to files, "bytes" to total)
+                                } else {
+                                    val staging = File(call.argument<String>("staging").orEmpty())
+                                    try {
+                                        file.inputStream().use { input ->
+                                            LibraryBackup.read(input, staging) { done ->
+                                                event(mapOf("type" to "restoreProgress", "done" to done))
+                                            }
+                                        }
+                                    } catch (e: Throwable) {
+                                        staging.deleteRecursively()
+                                        throw e
+                                    }
+                                }
+                                main.post { result.success(out) }
+                            } catch (e: Throwable) {
+                                main.post { result.error("BACKUP_FILE", e.message ?: "The backup could not be read or written", null) }
+                            }
+                        }.start()
+                    }
+                }
                 "backupLibrary" -> {
                     if (stillPicking(REQ_BACKUP, REQ_RESTORE)) {
                         result.error("BUSY", "A backup or restore is already running", null)

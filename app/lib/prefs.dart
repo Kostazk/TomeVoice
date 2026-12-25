@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:tomevoice_audio/tomevoice_audio.dart';
 
+import 'backup_server.dart';
 import 'folders.dart';
 import 'pdf_look.dart';
 import 'safe_file.dart';
@@ -155,6 +156,8 @@ class ListeningPrefs {
     this.backupChapters = false,
     this.backupSecret = false,
     this.lastBackup,
+    this.backupServer,
+    this.lastServerBackup,
     this.webdavOn = false,
     this.webdavUrl,
     this.webdavUser,
@@ -745,6 +748,11 @@ class ListeningPrefs {
   /// When the last automatic backup was made.
   DateTime? lastBackup;
 
+  /// The reader's own server backups go to as well, or instead
+  /// (backup_server.dart), and when one last arrived there.
+  BackupServer? backupServer;
+  DateTime? lastServerBackup;
+
   /// Sync through a WebDAV folder of the reader's own (places, quotes,
   /// bookmarks, reading time; never the books). Off until set up. The
   /// password is kept apart, off backups (see Secrets).
@@ -940,6 +948,8 @@ class ListeningPrefs {
         if (backupChapters) 'backupChapters': true,
         if (backupSecret) 'backupSecret': true,
         if (lastBackup != null) 'lastBackup': lastBackup!.toIso8601String(),
+        if (backupServer != null) 'backupServer': backupServer!.toJson(),
+        if (lastServerBackup != null) 'lastServerBackup': lastServerBackup!.toIso8601String(),
         if (webdavOn) 'webdavOn': true,
         if (webdavUrl != null) 'webdavUrl': webdavUrl,
         if (webdavUser != null) 'webdavUser': webdavUser,
@@ -1114,6 +1124,8 @@ class ListeningPrefs {
         backupChapters: json['backupChapters'] == true,
         backupSecret: json['backupSecret'] == true,
         lastBackup: DateTime.tryParse(json['lastBackup'] as String? ?? ''),
+        backupServer: BackupServer.fromJson(json['backupServer']),
+        lastServerBackup: DateTime.tryParse(json['lastServerBackup'] as String? ?? ''),
         webdavOn: json['webdavOn'] == true,
         webdavUrl: json['webdavUrl'] as String?,
         webdavUser: json['webdavUser'] as String?,

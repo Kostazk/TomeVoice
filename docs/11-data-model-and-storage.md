@@ -317,7 +317,12 @@ turns it into a unit with `unitForCursor`.
     none; before, it merged them into a folder the app no longer read and counted them
     every time. Add also counts the AI's notes about the reader (`AddReport.notes`).
 - **Automatic backups** write the same zip into a folder the reader picked, daily or
-  weekly, keeping the newest five.
+  weekly, keeping the newest five. They can go to the reader's own WebDAV server too, or
+  only there (`backup_server.dart`): into one folder, never the server's top, on Wi-Fi.
+  The zip is made in the app's temporary folder, sent under a name ending in `.part`, and
+  given its own once the server says that all of it is there. Each place has a last time
+  of its own, so that one failing does not hold up the other. Restore can fetch one back.
+  The address and user name are in `prefs.json`, the password only in `.secrets.json`.
 - **Android's own backup** (2.5.0, `data_extraction_rules.xml`, and `backup_rules.xml`
   for Android 11 and older): its cloud backup takes nothing past 25 MB, so it is given only
   the small files that bring a reinstall back to where it was, each named in the list:

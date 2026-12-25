@@ -10,10 +10,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_spike/auto_backup.dart';
 import 'package:tomevoice_spike/backup.dart';
+import 'package:tomevoice_spike/backup_server.dart';
 import 'package:tomevoice_spike/folders.dart';
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/prefs.dart';
 import 'package:tomevoice_spike/safe_file.dart';
+import 'package:tomevoice_spike/secrets.dart';
+
+import 'support/webdav_server.dart';
 
 const _channel = MethodChannel('tomevoice/tts');
 
@@ -43,6 +47,9 @@ void main() {
           if (refuse != null) throw refuse!;
           inFolder.add({'id': 'doc:${args['name']}', 'name': args['name'], 'size': 1234, 'modified': 0});
           return {'files': 3, 'bytes': 1234, 'name': args['name']};
+        case 'backupToFile':
+          File(args['path']! as String).writeAsStringSync('a library, zipped');
+          return {'files': 3, 'bytes': 17};
         case 'listFolder':
           return inFolder;
         case 'deleteFromFolder':
@@ -180,6 +187,70 @@ void main() {
     expect(AutoBackup.problem.value, contains('Choose the folder again'));
     expect(prefs.lastBackup, DateTime(2026, 10, 1));
     expect(AutoBackup.running.value, isFalse);
+  });
+
+  group('on a server of the reader’s own', () {
+    late WebDavTestServer server;
+    late LibraryStore store;
+
+    setUp(() async {
+      // Real connections: the test binding answers 400 to every one.
+      HttpOverrides.global = null;
+      server = await WebDavTestServer.start();
+      store = LibraryStore(tmp);
+      await (await Secrets.of(tmp)).set(BackupServer.secret, 'secret');
+      AutoBackup.serverProblem.value = null;
+      ListeningPrefs.memory
+        ..backupEvery = 'daily'
+        ..backupServer = BackupServer(url: '${server.root}', user: 'reader');
+    });
+
+    tearDown(() => server.close());
+
+    test('one when due, on Wi-Fi, with no folder needed; the newest five kept', () async {
+      final prefs = ListeningPrefs.memory;
+      final now = DateTime(2026, 12, 25, 9, 15);
+      expect(await AutoBackup.runIfDue(store, now: now, onWifi: () async => false), isFalse);
+      expect(server.requests, isEmpty);
+      for (var day = 0; day < 6; day++) {
+        expect(await AutoBackup.runIfDue(store, now: now.add(Duration(days: day)), onWifi: () async => true), isTrue);
+      }
+      expect(await AutoBackup.runIfDue(store, now: now.add(const Duration(days: 5, hours: 3)), onWifi: () async => true), isFalse);
+      expect(server.files.keys, [
+        for (var day = 26; day <= 30; day++) '/dav/Anagnost/Anagnost-auto-backup-2026-12-$day-0915.zip',
+      ]);
+      expect(server.files.values.first, 'a library, zipped');
+      expect((prefs.lastServerBackup, prefs.lastBackup), (DateTime(2026, 12, 30, 9, 15), null));
+      expect(backupsWritten(), isEmpty);
+      expect(backupsOnTheWay().existsSync(), isFalse, reason: 'nothing left on the phone');
+    });
+
+    test('to both, each when due there, and one failing does not stop the other', () async {
+      final prefs = ListeningPrefs.memory..backupFolder = folder;
+      final now = DateTime(2026, 12, 25, 9, 15);
+      await (await Secrets.of(tmp)).set(BackupServer.secret, 'changed since');
+      expect(await AutoBackup.runIfDue(store, now: now, onWifi: () async => true), isFalse);
+      expect(AutoBackup.serverProblem.value, 'Your server did not take that user name and password.');
+      expect((AutoBackup.problem.value, prefs.lastBackup, prefs.lastServerBackup), (null, now, null));
+
+      // Not asked again at once by itself, but by the reader.
+      final asked = server.requests.length;
+      await AutoBackup.runIfDue(store, now: now.add(const Duration(minutes: 5)), onWifi: () async => true);
+      expect(server.requests.length, asked);
+      await (await Secrets.of(tmp)).set(BackupServer.secret, 'secret');
+      expect(await AutoBackup.backUpNow(store, now: now.add(const Duration(minutes: 6)), toFolder: false), isTrue);
+      expect(AutoBackup.serverProblem.value, isNull);
+      expect((server.files.length, backupsWritten().length), (1, 1));
+    });
+
+    test('the password is in no backup, and none is sent over the open internet', () async {
+      expect(jsonEncode(ListeningPrefs.memory.toJson()), isNot(contains('secret"')));
+      ListeningPrefs.memory.backupServer = const BackupServer(url: 'http://198.51.100.7/', user: 'reader');
+      expect(await AutoBackup.backUpNow(store), isFalse);
+      expect(AutoBackup.serverProblem.value, contains('Use https://'));
+      final back = ListeningPrefs.fromJson(ListeningPrefs.memory.toJson());
+      expect((back.backupServer?.url, back.backupServer?.folder), ('http://198.51.100.7/', 'Anagnost'));
+    });
   });
 
   test('the settings are kept, and a backup restored brings them back', () async {

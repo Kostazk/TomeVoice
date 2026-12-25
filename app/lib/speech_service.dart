@@ -576,6 +576,11 @@ class SpeechService {
   Future<String?> pickBackup(String staging) =>
       _channel.invokeMethod<String>('pickBackup', {'staging': staging});
 
+  /// Unpack the backup at [path], in the app's temporary folder, into
+  /// [staging]. Its manifest's text.
+  Future<String?> unpackBackup(String path, String staging) =>
+      _channel.invokeMethod<String>('unpackBackup', {'path': path, 'staging': staging});
+
   /// Where pictures to share are written (served to other apps from there).
   Future<String?> shareDir() => _channel.invokeMethod<String>('shareDir');
 

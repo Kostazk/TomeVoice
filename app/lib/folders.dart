@@ -93,10 +93,24 @@ class Folders {
     required bool includeChapters,
     List<String> leaveOut = const [],
     Map<String, String> swapped = const {},
-  }) async {
-    final r = await _channel.invokeMapMethod<String, Object?>('backupToFolder', {
-      'tree': folder.uri,
-      'name': name,
+  }) =>
+      _backUp('backupToFolder', {'tree': folder.uri, 'name': name}, manifest, includeChapters, leaveOut, swapped);
+
+  /// The same, into a file of the app's own at [path], in its temporary
+  /// folder: on its way to a server.
+  Future<({int files, int bytes})> backUpToFile(
+    String path, {
+    required String manifest,
+    required bool includeChapters,
+    List<String> leaveOut = const [],
+    Map<String, String> swapped = const {},
+  }) =>
+      _backUp('backupToFile', {'path': path}, manifest, includeChapters, leaveOut, swapped);
+
+  Future<({int files, int bytes})> _backUp(String method, Map<String, Object?> where, String manifest,
+      bool includeChapters, List<String> leaveOut, Map<String, String> swapped) async {
+    final r = await _channel.invokeMapMethod<String, Object?>(method, {
+      ...where,
       'manifest': manifest,
       'includeChapters': includeChapters,
       if (leaveOut.isNotEmpty) 'leaveOut': leaveOut,

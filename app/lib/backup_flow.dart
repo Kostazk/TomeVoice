@@ -7,8 +7,11 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'audiobook_player.dart' show AudiobookSession;
 import 'auto_backup.dart';
 import 'backup.dart';
+import 'backup_server.dart';
+import 'backup_server_screen.dart';
 import 'library_store.dart';
 import 'listening_session.dart';
+import 'prefs.dart';
 import 'safe_file.dart' show RestoreGate;
 import 'sources/bridge.dart' show SourcesBridge;
 import 'sources/source_store.dart' show SourceStore;
@@ -107,9 +110,113 @@ Future<void> runBackup(BuildContext context, LibraryStore store) async {
   if (message.isNotEmpty) showSnack(context, message, long: true);
 }
 
-/// Settings → Restore a backup: pick the file, unpack it, then add it to
-/// the library or replace the library with it, and start again.
+/// The backup the reader picks on their own server, brought here: where it is
+/// on the phone, or null when none was, said why.
+Future<File?> _fromServer(BuildContext context, LibraryStore store) async {
+  final prefs = ListeningPrefs.loaded ?? ListeningPrefs.memory;
+  if (prefs.backupServer == null) {
+    await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => BackupServerScreen(store: store, restoring: true)));
+  }
+  final server = prefs.backupServer;
+  if (server == null || !context.mounted) return null;
+  final progress = ValueNotifier<double?>(null);
+  var dialogOpen = true;
+  void shut() {
+    if (dialogOpen && context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    dialogOpen = false;
+  }
+
+  unawaited(_progressDialog(context, 'Looking on your server', progress));
+  ServerBackups? there;
+  try {
+    there = await AutoBackup.openServer(store, server);
+    final backups = await there.list();
+    if (!context.mounted) return null;
+    shut();
+    if (backups.isEmpty) {
+      showSnack(context, 'There are no backups in ${server.folder} on your server.', long: true);
+      return null;
+    }
+    final said = MaterialLocalizations.of(context);
+    final name = await showModalBottomSheet<String>(
+      context: context,
+      sheetAnimationStyle: sheetMotion(context),
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SheetHeader('Backups on your server', subtitle: server.said),
+              for (final f in backups.take(30))
+                SheetAction(
+                  icon: Icons.inventory_2_outlined,
+                  label: '${said.formatMediumDate(madeAt(f))}, ${said.formatTimeOfDay(TimeOfDay.fromDateTime(madeAt(f)))}',
+                  detail: sizeLabel(f.size),
+                  onTap: () => Navigator.pop(ctx, f.name),
+                ),
+              const SizedBox(height: Gap.s),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (name == null || !context.mounted) return null;
+    dialogOpen = true;
+    unawaited(_progressDialog(context, 'Fetching the backup', progress));
+    final to = File('${backupsOnTheWayBack().path}/backup.zip');
+    await to.parent.create(recursive: true);
+    await there.fetch(name, to, onGot: (got, total) {
+      if (total > 0) progress.value = got / total;
+    });
+    return to;
+  } on Object catch (e) {
+    if (context.mounted) showSnack(context, AutoBackup.serverSaid(e), long: true);
+    return null;
+  } finally {
+    there?.close();
+    shut();
+  }
+}
+
+/// Settings → Restore a backup: pick the file, or one on the reader's own
+/// server, unpack it, then add it to the library or replace the library with
+/// it, and start again.
 Future<void> runRestore(BuildContext context, LibraryStore store) async {
+  final server = (ListeningPrefs.loaded ?? ListeningPrefs.memory).backupServer;
+  final from = await showModalBottomSheet<String>(
+    context: context,
+    sheetAnimationStyle: sheetMotion(context),
+    useSafeArea: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetHeader('Restore a backup'),
+          SheetAction(
+            icon: Icons.insert_drive_file_outlined,
+            label: 'From a file',
+            detail: 'On this phone, or in Drive',
+            onTap: () => Navigator.pop(ctx, 'file'),
+          ),
+          SheetAction(
+            icon: Icons.dns_outlined,
+            label: 'From your own server',
+            detail: server?.said ?? 'A storage box, Nextcloud or a NAS, through WebDAV',
+            onTap: () => Navigator.pop(ctx, 'server'),
+          ),
+          const SizedBox(height: Gap.s),
+        ],
+      ),
+    ),
+  );
+  if (from == null || !context.mounted) return;
+  final fetched = from == 'server' ? await _fromServer(context, store) : null;
+  if ((from == 'server' && fetched == null) || !context.mounted) return;
   final progress = ValueNotifier<double?>(null);
   var dialogOpen = false;
   final sub = SpeechService.events.listen((e) {
@@ -119,13 +226,20 @@ Future<void> runRestore(BuildContext context, LibraryStore store) async {
   });
   StagedBackup? staged;
   try {
-    staged = await pickBackup(store);
+    staged = fetched == null ? await pickBackup(store) : await unpackBackup(store, fetched.path);
   } on Object catch (e) {
     await sub.cancel();
     if (!context.mounted) return;
     if (dialogOpen) Navigator.of(context, rootNavigator: true).pop();
     showSnack(context, 'That backup could not be used: ${_reason(e)}', long: true);
     return;
+  } finally {
+    // Unpacked beside the library now.
+    try {
+      await fetched?.parent.delete(recursive: true);
+    } on FileSystemException {
+      // Cleared at the next start.
+    }
   }
   await sub.cancel();
   if (!context.mounted) return;
