@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
 import 'package:tomevoice_spike/article_overview.dart';
+import 'package:tomevoice_spike/chimes.dart';
 import 'package:tomevoice_spike/contrast.dart' show readAloudInks;
 import 'package:tomevoice_spike/fast_scroller.dart';
 import 'package:tomevoice_spike/library_store.dart';
@@ -1659,8 +1660,9 @@ void main() {
       }
       expect(find.text(finished), findsOneWidget);
       final sounds = _calls.where((c) => c.method == 'chime');
-      expect(sounds, hasLength(1), reason: 'the end is heard');
-      expect((sounds.single.arguments as Map)['heard'], isTrue);
+      expect(sounds, hasLength(2), reason: 'the start and the end are heard');
+      expect([for (final s in sounds) (s.arguments as Map)['heard']], [true, true]);
+      expect((sounds.last.arguments as Map)['pcm'], finishSound);
       final t = StatsStore.instance.totals();
       expect(t.words, layout.wordsBefore[layout.units.length - 1] - layout.wordsBefore[1]);
       expect(t.chapters, 1);

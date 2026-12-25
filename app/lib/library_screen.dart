@@ -461,7 +461,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
     // A comic is read aloud in its reader, its pages following the voice.
     if (e.source == SourceKind.comic) return openBook(context, _store, e, autoplay: true);
     try {
-      await BackgroundReading.startFrom(_store, e);
+      await BackgroundReading.startFrom(_store, e, opens: true);
     } on Object catch (err) {
       _snack('Could not start reading: $err');
     }

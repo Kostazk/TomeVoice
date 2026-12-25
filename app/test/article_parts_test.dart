@@ -22,7 +22,7 @@ void main() {
     tmp = Directory.systemTemp.createTempSync('tv_parts');
     store = LibraryStore(tmp);
     final page = StringBuffer('<html><body>');
-    for (var p = 0; p < 20; p++) {
+    for (var p = 0; p < 26; p++) {
       page.write('<p>${[for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' ')}</p>');
     }
     page.write('</body></html>');
@@ -52,7 +52,7 @@ void main() {
 
     final at = unitOf(before, 'Paragraph 13 sentence 4');
     await store.saveCursor(entry.id, cursorOf(before.units[at]), 0.6, where: before.chapterTitle(0), layout: before);
-    final mark = unitOf(before, 'Paragraph 17 sentence 2');
+    final mark = unitOf(before, 'Paragraph 22 sentence 2');
     await MarkStore.instance.add(
       bookId: entry.id,
       bookTitle: entry.title,
@@ -83,7 +83,7 @@ void main() {
     final shown = (await store.list()).firstWhere((e) => e.id == entry.id);
     expect(shown.where, 'Three');
     final m = MarkStore.instance.forBook(entry.id).single;
-    expect(after.units[unitAtCursor(after.units, m.at)].text, startsWith('Paragraph 17 sentence 2'));
+    expect(after.units[unitAtCursor(after.units, m.at)].text, startsWith('Paragraph 22 sentence 2'));
     expect(m.chapter, 'Four');
 
     // Kept, and not asked for again; read anew from its file, still there.
@@ -93,6 +93,47 @@ void main() {
     final anew = await LibraryStore(tmp).loadLayout(entry.id);
     expect(anew.chapters, hasLength(4));
     expect(anew.chapterTitle(1), 'Two');
+  });
+
+  test('one cut when it was not long enough for it is whole again, its place kept', () async {
+    final words = [for (var s = 0; s < 10; s++) 'sentence $s goes on for ten words here.'];
+    final short = await store.importMade(
+      id: 'fedcba9876543210',
+      name: 'Short.html',
+      bytes: Uint8List.fromList(utf8.encode('<html><body>'
+          '${[for (var p = 0; p < 18; p++) '<p>${[for (final w in words) 'Paragraph $p $w'].join(' ')}</p>'].join()}</body></html>')),
+      details: const BookMetadata(
+        title: 'A shorter article',
+        identifier: 'https://site.test/short',
+        publisher: 'Site',
+        description: 'From Site',
+      ),
+    );
+    final whole = await store.loadLayout(short.id);
+    expect(articleParts(whole.book, article: true), isEmpty);
+    // As an earlier build left it: cut, by names kept beside it.
+    final blocks = whole.book.sections.single.blocks;
+    final parts = [
+      for (final (at, name) in const [(0, 'One'), (6, 'Two'), (12, 'Three')]) ArticlePart(at, blocks[at].text.substring(0, 60), name),
+    ];
+    final cut = withArticleParts(whole.book, parts);
+    expect(cut.sections, hasLength(3));
+    final dir = store.bookDir(short.id);
+    final file = File('$dir/parsed.json');
+    file.writeAsStringSync(jsonEncode({...jsonDecode(file.readAsStringSync()) as Map, 'book': cut.toJson()}));
+    File('$dir/article-parts.json')
+        .writeAsStringSync(jsonEncode({'used': true, 'parts': [for (final p in parts) p.toJson()]}));
+    final was = ReadingLayout.build(cut, displayOnly: true);
+    final at = unitOf(was, 'Paragraph 14 sentence 3');
+    File('$dir/cursor.json').writeAsStringSync(jsonEncode({'cursor': cursorOf(was.units[at]).toJson(), 'progress': 0.8}));
+
+    final again = LibraryStore(tmp);
+    final now = await again.loadLayout(short.id);
+    expect(now.chapters, hasLength(1));
+    expect(now.units.map((u) => u.text), whole.units.map((u) => u.text));
+    expect(again.hasArticleParts(short.id), isFalse);
+    final place = now.unitForCursor(await again.cursorFor(short.id), saved: true);
+    expect(now.units[place].text, startsWith('Paragraph 14 sentence 3'));
   });
 
   test('pasted words are told from a page read from its link', () async {
@@ -114,7 +155,7 @@ void main() {
 
   test('words pasted with no look of their own can have chapters too', () async {
     final text = [
-      for (var p = 0; p < 20; p++) [for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' '),
+      for (var p = 0; p < 26; p++) [for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' '),
     ].join('\n\n');
     final pasted = await store.importMade(id: 'fedcba9876543210', name: 'Pasted.txt', bytes: Uint8List.fromList(utf8.encode(text)));
     await store.notePasted(pasted.id);

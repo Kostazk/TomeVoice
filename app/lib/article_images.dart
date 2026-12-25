@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
-import 'package:tomevoice_document/tomevoice_document.dart' show imageSize, isAvif;
+import 'package:tomevoice_document/tomevoice_document.dart' show imageSize, isAvif, isTinyPicture;
 
 import 'article.dart';
 import 'sources/net.dart';
@@ -156,7 +156,7 @@ Future<({String extension, Uint8List bytes})> articleFile(
 /// [html], a page whose pictures are named by the keys of [images], as a
 /// file to import: an EPUB with the pictures that could be fetched, or the
 /// page alone when there are none. [spare] stand in, in turn, for the one
-/// over the text (article-0) when that cannot be had. At [most] so many are
+/// over the text (article-0) when that cannot be had, or is only a face. At [most] so many are
 /// fetched; [words] as in [articleFile].
 Future<({String extension, Uint8List bytes})> packPage({
   required String html,
@@ -188,6 +188,8 @@ Future<({String extension, Uint8List bytes})> packPage({
         maxBytes: math.min(maxTotal - total, lead ? maxLeadPicture : _maxPicture),
         total: left < const Duration(seconds: 12) ? left : const Duration(seconds: 12),
       );
+      // Its writer's face, or the site's sign, is not what it is about.
+      if (lead && isTinyPicture(picture?.width, picture?.height)) picture = null;
       if (picture != null) break;
     }
     if (picture == null) {

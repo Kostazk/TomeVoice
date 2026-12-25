@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, decodeBytes;
+import 'package:tomevoice_document/tomevoice_document.dart' show LegacyEncodingException, countWords, isDateline, decodeBytes;
 
 import 'html_tree.dart';
 import 'sources/net.dart' show Net, friendlyError;
@@ -740,14 +740,24 @@ String _pictureName(Uri url) {
 }
 
 /// A sharing picture that is the site's, not the article's.
-final _sitePicture = RegExp(r'(^|[^a-z])(logo|default|placeholder|fallback|icon|avatar|blank)([^a-z]|$)');
+final _sitePicture =
+    RegExp(r'(^|[^a-z])((logo|default|fallback|icon|avatar|blank)([^a-z]|$)|placeholder|favicon)', caseSensitive: false);
+
+/// Whether the picture at [url] says it is a strip many times wider than it
+/// is tall ("rule-1024x39.png"): a line drawn between two parts.
+bool _isRule(Uri url) {
+  final m = RegExp(r'-(\d{2,4})x(\d{1,4})\.[a-z]{3,4}$').firstMatch(url.path.toLowerCase());
+  return m != null && int.parse(m[1]!) >= 12 * math.max(1, int.parse(m[2]!));
+}
 
 /// The pictures that can stand over the article, the best first: those the
 /// page is shared with, then the first large one it shows ([inPage]). The
 /// text has none before it gets going on many sites, which put it outside
-/// the article, where it was lost. Empty when the text opens with a picture,
-/// or has the best of these further on.
-List<Uri> _leadPictures(HtmlNode root, _Meta meta, Uri url, List<Uri> inPage) {
+/// the article, where it was lost. Empty when the text has the best of these
+/// further on; [opens], when it opens with a picture of its own, for which
+/// they only stand by.
+({List<Uri> pictures, bool opens}) _leadPictures(HtmlNode root, _Meta meta, Uri url, List<Uri> inPage) {
+  const none = (pictures: <Uri>[], opens: false);
   final found = <Uri>[];
   final names = <String>{};
   for (final given in [...meta.pictures, ...inPage.map((u) => '$u')]) {
@@ -759,7 +769,7 @@ List<Uri> _leadPictures(HtmlNode root, _Meta meta, Uri url, List<Uri> inPage) {
     }
     if (!const {'http', 'https'}.contains(lead.scheme) || lead.host.isEmpty) continue;
     final name = _pictureName(lead);
-    if (_sitePicture.hasMatch(name) || lead.path.toLowerCase().endsWith('.svg')) continue;
+    if (_sitePicture.hasMatch(name) || lead.path.toLowerCase().endsWith('.svg') || _isRule(lead)) continue;
     if (found.contains(lead)) continue;
     if (name.isEmpty || names.add(name)) {
       found.add(lead);
@@ -769,19 +779,20 @@ List<Uri> _leadPictures(HtmlNode root, _Meta meta, Uri url, List<Uri> inPage) {
       found.insert(found.indexWhere((u) => _pictureName(u) == name) + 1, lead);
     }
   }
-  if (found.isEmpty) return const [];
+  if (found.isEmpty) return none;
+  final best = found.take(4).toList();
   final name = _pictureName(found.first);
   var before = 0;
   for (final n in root.descendants) {
     if (n.isText) {
       before += _visible(n.text);
     } else if (n.tag == 'img') {
-      if (before < 600) return const [];
+      if (before < 600) return (pictures: best, opens: true);
       final src = Uri.tryParse(n.attr('src') ?? '');
-      if (src != null && name.isNotEmpty && _pictureName(src) == name) return const [];
+      if (src != null && name.isNotEmpty && _pictureName(src) == name) return none;
     }
   }
-  return found.take(4).toList();
+  return (pictures: best, opens: false);
 }
 
 /// How wide [img] comes, at its largest, as far as the page says; 0 when it
@@ -820,6 +831,57 @@ void _outOfButtons(HtmlNode doc) {
     }
   }
 }
+
+/// The words of a class that call a picture its writer's.
+const _faces = {'avatar', 'gravatar', 'headshot', 'mugshot'};
+
+/// Whether [img] is no picture of the article's: its writer's face, beside
+/// the byline or at the end, or one the site's own look is made of. The face
+/// stood first on every page of some sites, and was taken for the article's.
+bool _isPortrait(HtmlNode img) {
+  if (img.tag != 'img') return false;
+  final src = (img.attr('src') ?? img.attr('data-src') ?? '').toLowerCase();
+  if (src.contains('/wp-content/themes/') || src.contains('gravatar.com/') || src.contains('favicon')) return true;
+  if (Uri.tryParse(src) case final at? when _isRule(at)) return true;
+  final width = _widthOf(img);
+  // A large one is of the article, whatever it is called.
+  if (width >= 400) return false;
+  if (_nameWords(img).any(_faces.contains)) return true;
+  for (var p = img.parent, up = 0; p != null && up < 3; p = p.parent, up++) {
+    if (_nameWords(p).any(_faces.contains)) return true;
+    if (p.tag == 'a') return _toWriter(p);
+  }
+  return false;
+}
+
+/// Whether link [a] leads to a writer's own page on the site.
+bool _toWriter(HtmlNode a) {
+  if ((a.attr('rel') ?? '').toLowerCase().split(' ').contains('author')) return true;
+  final path = [
+    for (final s in Uri.tryParse(a.attr('href')?.trim() ?? '')?.pathSegments ?? const <String>[])
+      if (s.isNotEmpty) s.toLowerCase(),
+  ];
+  return path.length >= 2 && _writers.contains(path[path.length - 2]);
+}
+
+const _writers = {'author', 'authors', 'contributor', 'contributors', 'writers', 'byline'};
+
+/// Whether [e] is a link to someone's account with only its name for words
+/// ("@yanisvaroufakis"), on its own rather than in a sentence.
+bool _isHandle(HtmlNode e) {
+  if (e.tag != 'a' || const {'p', 'li', 'span', 'em', 'i', 'td'}.contains(e.parent?.tag)) return false;
+  final to = Uri.tryParse(e.attr('href')?.trim() ?? '');
+  if (to == null || !_accounts.contains(to.host.replaceFirst('www.', ''))) return false;
+  final name = to.pathSegments.where((s) => s.isNotEmpty).toList();
+  return name.length == 1 && _norm(name.single) == _norm(e.textContent);
+}
+
+const _accounts = {'twitter.com', 'x.com', 'instagram.com', 'threads.net', 'bsky.app', 'facebook.com'};
+
+/// Whether [e] is the line that says when the article is from and how long it
+/// takes, set as a heading or a paragraph: it is over the text already.
+bool _isDateline(HtmlNode e) =>
+    (_headingTags.contains(e.tag) || e.tag == 'p') && !e.elements.any((d) => d.tag == 'img') && isDateline(_clean(e.textContent));
 
 /// The first large pictures [doc] shows, for a page that names none to be
 /// shared with: not in its menus or its foot, nor one that leads to another
@@ -923,8 +985,9 @@ Article extractArticle(String page, {
 
   final language = articleLanguage(text, meta.language);
   final images = <String, Uri>{};
-  final leads = includeImages ? _leadPictures(root, meta, canonical, shown) : const <Uri>[];
-  final lead = leads.firstOrNull;
+  final (pictures: leads, :opens) =
+      includeImages ? _leadPictures(root, meta, canonical, shown) : (pictures: const <Uri>[], opens: false);
+  final lead = opens ? null : leads.firstOrNull;
   if (lead != null) images['images/article-0'] = lead;
   final body = (lead == null ? '' : '<figure><img src="images/article-0" alt=""/></figure>\n') +
       _xhtml(root, canonical, images: images);
@@ -938,7 +1001,7 @@ Article extractArticle(String page, {
     language: language,
     expectedWords: meta.wordCount,
     scholarly: meta.scholarly,
-    spare: leads.skip(1).toList(),
+    spare: opens ? [for (final u in leads) if (u != images['images/article-0']) u] : leads.skip(1).toList(),
     webView: webView,
     paywall: (words < 500 && _paywall.hasMatch(pageText)) || (words < 2000 && _cutOff.hasMatch(pageText)),
     images: images,
@@ -1645,6 +1708,7 @@ const _creditWords = {
 void _tidy(HtmlNode root, _Meta meta, Set<String> fair, {HtmlNode? keep}) {
   bool kept(HtmlNode e) => keep != null && e.contains(keep);
   _prune(root, (e) => _isJunk(e, fair) && !kept(e));
+  _prune(root, (e) => (_isPortrait(e) || _isHandle(e) || _isDateline(e)) && !kept(e));
   for (final n in root.descendants.where((n) => n.isText && _printNotice.hasMatch(n.text))) {
     n.text = '';
   }
@@ -2047,7 +2111,7 @@ void dropBareLinks(HtmlNode root) {
   final doc = parseHtml(html);
   final base = canonicalArticleUrl(doc, url);
   return (
-    pictures: _leadPictures(HtmlNode.element('article'), _Meta.read(doc, url, null), base, _shownPictures(doc, base)),
+    pictures: _leadPictures(HtmlNode.element('article'), _Meta.read(doc, url, null), base, _shownPictures(doc, base)).pictures,
     icons: articleIcons(doc, base),
   );
 }

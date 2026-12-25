@@ -228,6 +228,7 @@ class PlaybackScheduler {
     this.speakers,
     this.narration,
     this.noVoice,
+    this.opening,
   }) {
     _live.add(this);
   }
@@ -305,6 +306,36 @@ class PlaybackScheduler {
   /// handed text in letters none of its voices can read (Samsung's crashed
   /// on Bengali, again for every sentence, and the phone crawled).
   final String? Function()? noVoice;
+
+  /// The sound a start the reader asked for opens with, over the wait for
+  /// the voice: how long the voice is to leave it, when it has no wait of its
+  /// own; null for none.
+  final ({Uint8List pcm, int rate, Duration lead})? Function()? opening;
+
+  /// Whether that sound may be ringing still: it fades as the voice comes.
+  bool _opened = false;
+
+  /// The voice, ready before the sound was, comes in no sooner than this.
+  DateTime? _notBefore;
+
+  void _open() {
+    // Its first words made already: at the very start of something they wait
+    // for the sound, and anywhere else they come at once, without it.
+    final ready = _startAhead != null;
+    if (ready && _next > 0) return;
+    final sound = opening?.call();
+    if (sound == null) return;
+    _opened = true;
+    if (ready) _notBefore = DateTime.now().add(sound.lead);
+    unawaited(service.chime(sound.pcm, sound.rate, heard: true));
+  }
+
+  void _hush() {
+    _notBefore = null;
+    if (!_opened) return;
+    _opened = false;
+    unawaited(service.hush());
+  }
 
   /// The voice for the words in quotation marks in unit [i]: the one the
   /// book's cast gives whoever says them (the narrator's, for a character
@@ -675,7 +706,9 @@ class PlaybackScheduler {
   /// heard at once (with a natural voice it was seconds of silence). Not
   /// after a change of speed, voice or pronunciation: that must be made
   /// again.
-  Future<void> play(int from, {bool reuse = false}) async {
+  ///
+  /// [opens]: the reader pressed Play, and [opening] is heard.
+  Future<void> play(int from, {bool reuse = false, bool opens = false}) async {
     if (units.isEmpty) return;
     // For the voice log: what this start was, and when it was asked for.
     final asked = _changedAt != null ? 'a change of speed or voice' : (reuse ? 'a skip' : 'Play');
@@ -754,6 +787,7 @@ class PlaybackScheduler {
       _awaitFocus(gen);
     } else if (state.value == PlayState.loading) {
       // (Not if paused while the phone was asked.)
+      if (opens) _open();
       _startTicker(gen);
     }
     unawaited(_fill(gen));
@@ -864,6 +898,7 @@ class PlaybackScheduler {
     final gen = _gen;
     final token = ++_pauseToken;
     VoiceLog.instance.note('pause');
+    _hush();
     state.value = PlayState.paused;
     onPaused?.call();
     _rewindDue = false;
@@ -1021,6 +1056,7 @@ class PlaybackScheduler {
     _disposed = true;
     _live.remove(this);
     _gen++;
+    _hush();
     dropAhead();
     _startAhead = null;
     _wake();
@@ -1043,6 +1079,7 @@ class PlaybackScheduler {
 
   Future<int> _reset() async {
     final gen = ++_gen;
+    _hush();
     _stopTicker();
     _wake();
     unawaited(_focusWait?.cancel());
@@ -1721,8 +1758,15 @@ class PlaybackScheduler {
           }
         }
       }
+      if (_notBefore case final at?) {
+        _notBefore = null;
+        final left = at.difference(DateTime.now());
+        if (left > Duration.zero) await Future<void>.delayed(left);
+        if (gen != _gen) return false;
+      }
       final start = await service.enqueue(chunk.pcm, to);
       if (gen != _gen) return false;
+      _hush();
       _rate = to;
       _levelDb = r.gainDb;
       chunk.start = start;

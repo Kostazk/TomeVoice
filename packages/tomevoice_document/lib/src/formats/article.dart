@@ -6,6 +6,32 @@ import '../segment.dart';
 /// stands in its way.
 const articleChapterWords = 1200;
 
+/// Words one with no headings of its own needs before it is given chapters:
+/// some fifteen minutes. Its writer cut it nowhere, so only one too long for
+/// a sitting is cut for them.
+const articlePartsWords = 2500;
+
+/// Whether [text] is nothing but how long an article takes to read, with or
+/// without its date ("4 Dec 2025 - 12:03am 7 mins"). Some sites set it as a
+/// heading; it heads nothing.
+bool isDateline(String text) {
+  if (text.length > 80 || !_minutes.hasMatch(text)) return false;
+  return text
+      .toLowerCase()
+      .replaceAll(_minutes, ' ')
+      .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+      .every((w) => w.isEmpty || _dateWord.hasMatch(w));
+}
+
+final _minutes = RegExp(r'\b\d{1,3}[\s-]*(min(ute)?s?|λεπτ(ά|ό|α))(?![\p{L}\p{N}])', caseSensitive: false, unicode: true);
+final _dateWord = RegExp(
+  r'^(\d{1,4}(st|nd|rd|th|am|pm)?|am|pm|gmt|utc|bst|est|edt|pst|pdt|cet|on|at|of|to|a|read|reading|listen|time|long|'
+  r'updated|published|posted|last|modified|'
+  r'(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)|may|january|february|march|april|june|july|august|september|october|'
+  r'november|december|(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?|ανάγνωση|ανάγνωσης|χρόνος|'
+  r'(ιανουαρ|φεβρουαρ|μαρτ|απριλ|μα|ιουν|ιουλ|αυγούστ|σεπτεμβρ|οκτωβρ|νοεμβρ|δεκεμβρ)(ίου|ιου|ΐου|ου))$',
+);
+
 /// The fewest words between two chapter starts. A heading that comes sooner
 /// stays a heading inside the chapter it is in.
 const _chapterWords = 150;
@@ -25,7 +51,7 @@ Book articleChapters(Book book, {bool article = false}) {
   var words = 0;
   for (var i = 0; i < whole.blocks.length; i++) {
     final b = whole.blocks[i];
-    if (b.role == BlockRole.heading && words >= _chapterWords) {
+    if (b.role == BlockRole.heading && words >= _chapterWords && !isDateline(b.text)) {
       starts.add(i);
       words = 0;
     }
@@ -61,7 +87,7 @@ Book _cut(Book book, List<int> starts, List<String> titles) {
 }
 
 /// Words in each part of a long article that has no headings of its own.
-const _partWords = 500;
+const _partWords = 650;
 
 /// A part of an article with no headings of its own, to be given a name:
 /// the block it starts at, and how that block opens, to know it again when
@@ -90,7 +116,7 @@ String _opening(Block b) => b.text.length <= 60 ? b.text : b.text.substring(0, 6
 List<ArticlePart> articleParts(Book book, {bool article = false}) {
   final other = article && (book.source == SourceKind.epub || book.source == SourceKind.text);
   if (book.source != SourceKind.html && !other) return const [];
-  if (book.sections.length != 1 || book.toc.length > 1 || book.wordCount < articleChapterWords) return const [];
+  if (book.sections.length != 1 || book.toc.length > 1 || book.wordCount < articlePartsWords) return const [];
   final blocks = book.sections.single.blocks;
   final counts = [for (final b in blocks) b.speakable ? countWords(b.text) : 0];
   final total = counts.fold(0, (a, b) => a + b);
@@ -142,10 +168,132 @@ List<String> articlePartTexts(Book book, List<ArticlePart> parts, {String Functi
 Book withArticleParts(Book book, List<ArticlePart> parts) {
   if (book.sections.length != 1 || parts.length < 2 || parts.first.block != 0) return book;
   final blocks = book.sections.single.blocks;
-  for (var i = 0; i < parts.length; i++) {
-    final p = parts[i];
-    if (p.block >= blocks.length || _opening(blocks[p.block]) != p.opens) return book;
-    if (i > 0 && p.block <= parts[i - 1].block) return book;
+  final starts = <int>[0];
+  for (final p in parts.skip(1)) {
+    // Sooner than it was, when something before it has gone ([mendArticle]).
+    var at = p.block < blocks.length ? p.block : blocks.length - 1;
+    while (at > starts.last && _opening(blocks[at]) != p.opens) {
+      at--;
+    }
+    if (at <= starts.last || p.block - at > _mendedAtMost) return book;
+    starts.add(at);
   }
-  return _cut(book, [for (final p in parts) p.block], [for (final p in parts) p.title]);
+  return _cut(book, starts, [for (final p in parts) p.title]);
 }
+
+/// [book], cut into [parts] when it was not [articlePartsWords] long, whole
+/// again; the book as it is (the same object) when it is long enough, or its
+/// chapters are others.
+Book withoutArticleParts(Book book, List<ArticlePart> parts) {
+  final cut = book.sections;
+  if (book.wordCount >= articlePartsWords || cut.length < 2 || cut.length != parts.length) return book;
+  for (var i = 0; i < cut.length; i++) {
+    if (cut[i].title != parts[i].title) return book;
+  }
+  return book.copyWith(
+    sections: [
+      Section(
+        id: cut.first.id,
+        index: 0,
+        title: book.metadata.title,
+        href: cut.first.href,
+        blocks: [for (final s in cut) ...s.blocks],
+      ),
+    ],
+    toc: [TocEntry(title: book.metadata.title, sectionIndex: 0)],
+  );
+}
+
+/// The most blocks [mendArticle] takes from the top of an article.
+const _mendedAtMost = 3;
+
+/// The widest and tallest a picture is that is only a face or a sign.
+const _tiny = 120;
+
+/// Whether a picture of [width] by [height] is no picture of an article's but
+/// a writer's face beside the byline, or a site's sign: small, and about as
+/// wide as it is tall.
+bool isTinyPicture(int? width, int? height) =>
+    width != null &&
+    height != null &&
+    width > 0 &&
+    height > 0 &&
+    width <= _tiny &&
+    height <= _tiny &&
+    width * 4 >= height * 3 &&
+    height * 4 >= width * 3;
+
+/// Article [book], kept before what stands round an article was told from it
+/// as well as now, without its writer's face, the line that says when it is
+/// from and how long it takes, and the name of their account under it. Its
+/// cover, if that was the face, is its first picture now, or none. The book
+/// as it is (the same object) when there is nothing to take off.
+Book mendArticle(Book book) {
+  if (book.sections.isEmpty) return book;
+  final first = book.sections.first.blocks;
+  final off = <Block>{};
+  for (final b in first.take(8)) {
+    if (off.length == _mendedAtMost) break;
+    if (isDateline(b.text) || (b.isImage && isTinyPicture(b.imageWidth, b.imageHeight))) off.add(b);
+  }
+  final last = book.sections.last.blocks;
+  // With the sign of the site the account is on, before it or after.
+  final end = last.length > 3 ? last.sublist(last.length - 2) : const <Block>[];
+  if (end.any(_isAccount) && end.every((b) => b.isImage || _isAccount(b))) {
+    off.addAll(end);
+  } else if (end.isNotEmpty && _isAccount(end.last)) {
+    off.add(end.last);
+  }
+  final title = isDateline(book.sections.first.title ?? '');
+  final cover = book.metadata.cover;
+  final pictures = [for (final s in book.sections) ...s.blocks.where((b) => b.isImage)];
+  final face = cover != null && pictures.any((b) => b.image == cover && isTinyPicture(b.imageWidth, b.imageHeight));
+  if (off.isEmpty && !title && !face) return book;
+  final sections = [
+    for (final s in book.sections)
+      Section(
+        id: s.id,
+        index: s.index,
+        title: title && s.index == 0 ? book.metadata.title : s.title,
+        href: s.href,
+        blocks: off.isEmpty ? s.blocks : [for (final b in s.blocks) if (!off.contains(b)) b],
+      ),
+  ];
+  if (sections.any((s) => s.blocks.isEmpty)) return book;
+  final m = book.metadata;
+  return book.copyWith(
+    sections: sections,
+    toc: !title
+        ? null
+        : [
+            for (final t in book.toc)
+              isDateline(t.title) ? TocEntry(title: m.title, sectionIndex: t.sectionIndex) : t,
+          ],
+    wordCount: book.wordCount - off.fold(0, (n, b) => n + (b.isImage ? 0 : countWords(b.text))),
+    metadata: !face
+        ? null
+        : BookMetadata(
+            title: m.title,
+            authors: m.authors,
+            language: m.language,
+            publisher: m.publisher,
+            publicationDate: m.publicationDate,
+            identifier: m.identifier,
+            cover: pictures.where((b) => !off.contains(b) && !isTinyPicture(b.imageWidth, b.imageHeight)).firstOrNull?.image,
+            description: m.description,
+            series: m.series,
+            seriesIndex: m.seriesIndex,
+          ),
+  );
+}
+
+/// Whether [b] is only the name of an account, and a link to it.
+bool _isAccount(Block b) {
+  final name = b.text.trim().replaceFirst('@', '');
+  if (!_accountName.hasMatch(name) || b.links.length != 1) return false;
+  final to = Uri.tryParse(b.links.single.href);
+  final path = to?.pathSegments.where((s) => s.isNotEmpty).toList() ?? const <String>[];
+  return path.length == 1 && path.single.toLowerCase().replaceFirst('@', '') == name.toLowerCase();
+}
+
+final _accountName = RegExp(r'^[A-Za-z0-9_.]{2,30}$');

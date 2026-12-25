@@ -237,6 +237,9 @@ class SpeechService {
   Future<void> chime(Uint8List pcm, int sampleRate, {required bool heard}) =>
       _quiet('chime', {'pcm': pcm, 'sampleRate': sampleRate, 'heard': heard});
 
+  /// The [chime] still ringing, if one is, fades: the voice has come.
+  Future<void> hush() => _quiet('hush');
+
   /// The player's volume, 0 to 1, on top of the phone's (the sleep fade).
   Future<void> setVolume(double volume) => _quiet('playerVolume', {'volume': volume});
 

@@ -27,7 +27,7 @@ void main() {
   });
 
   test('one with no headings can be cut evenly, at paragraphs, and its parts named', () {
-    final book = _page([for (var i = 0; i < 20; i++) '${_words(100)}<p>A short line.</p>'].join());
+    final book = _page([for (var i = 0; i < 26; i++) '${_words(100)}<p>A short line.</p>'].join());
     final parts = articleParts(book);
     expect(parts, hasLength(4));
     final blocks = book.sections.single.blocks;
@@ -37,7 +37,7 @@ void main() {
     }
     final texts = articlePartTexts(book, parts);
     for (final t in texts) {
-      expect(countWords(t), inInclusiveRange(400, 650));
+      expect(countWords(t), inInclusiveRange(550, 800));
     }
     final named = [for (var i = 0; i < 4; i++) parts[i].called('Part $i')];
     final after = withArticleParts(book, [for (final p in named) ArticlePart.fromJson(p.toJson())]);
@@ -53,19 +53,79 @@ void main() {
   });
 
   test('the words of a part can be put another way, block by block', () {
-    final book = _page([for (var i = 0; i < 20; i++) i.isOdd ? '<blockquote>${_words(100)}</blockquote>' : _words(100)].join());
+    final book = _page([for (var i = 0; i < 26; i++) i.isOdd ? '<blockquote>${_words(100)}</blockquote>' : _words(100)].join());
     final parts = articleParts(book);
     final plain = articlePartTexts(book, parts).join('\n\n').split('\n\n');
     final put = articlePartTexts(book, parts, say: (b) => '${b.role.name}: ${b.text}').join('\n\n').split('\n\n');
     expect(put, hasLength(plain.length));
-    expect(put.where((t) => t.startsWith('quote: ')), hasLength(10));
+    expect(put.where((t) => t.startsWith('quote: ')), hasLength(13));
     expect([for (final t in put) t.substring(t.indexOf(': ') + 2)], plain);
   });
 
   test('a short article, or one with its own chapters, is not cut', () {
     expect(articleParts(_page(_words(900))), isEmpty);
+    expect(articleParts(_page([for (var i = 0; i < 20; i++) _words(100)].join())), isEmpty, reason: 'eleven minutes');
     expect(articleParts(articleChapters(_page('${_words(400)}<h2>B</h2>${_words(400)}<h2>C</h2>${_words(500)}'))), isEmpty);
     expect(articleParts(_page(_words(3000))), isEmpty, reason: 'one paragraph');
+  });
+
+  test('one cut when it was not so long is whole again', () {
+    final book = _page([for (var i = 0; i < 20; i++) '<p>Paragraph $i. ${List.filled(9, 'It goes on for ten words in every sentence here.').join(' ')}</p>'].join());
+    ArticlePart part(int at, String name) {
+      final text = book.sections.single.blocks[at].text;
+      return ArticlePart(at, text.length <= 60 ? text : text.substring(0, 60), name);
+    }
+
+    final opening = [part(0, 'One'), part(8, 'Two'), part(15, 'Three')];
+    final cut = withArticleParts(book, opening);
+    expect(cut.sections, hasLength(3));
+    final whole = withoutArticleParts(cut, opening);
+    expect(whole.sections.single.blocks.map((b) => b.text), book.sections.single.blocks.map((b) => b.text));
+    expect([for (final t in whole.toc) t.title], [book.metadata.title]);
+    expect(withoutArticleParts(cut, [opening[0], opening[1], opening[2].called('Other')]), same(cut), reason: 'not those chapters');
+    expect(withoutArticleParts(book, opening), same(book));
+    final long = _page([for (var i = 0; i < 26; i++) _words(100)].join());
+    final parted = withArticleParts(long, articleParts(long));
+    expect(withoutArticleParts(parted, articleParts(long)), same(parted), reason: 'long enough');
+  });
+
+  test('a line with the date and the minutes heads nothing', () {
+    for (final line in [
+      '4 Dec 2025 - 12:03am 7 mins',
+      '7 min read',
+      'December 4, 2025 · 12 minute read',
+      'Reading time: 5 minutes',
+      '4 Δεκεμβρίου 2025, 5 λεπτά ανάγνωση',
+    ]) {
+      expect(isDateline(line), isTrue, reason: line);
+    }
+    for (final line in ['The last 5 minutes', 'December 2025', '30 minutes in May', 'Ten minutes', '15 mins that shook the world']) {
+      expect(isDateline(line), isFalse, reason: line);
+    }
+    final book = articleChapters(
+        _page('${_words(400)}<h2>Second</h2>${_words(400)}<h6>4 Dec 2025 - 12:03am 7 mins</h6>${_words(400)}<h2>Third</h2>${_words(400)}'));
+    expect([for (final s in book.sections) s.title], ['The title', 'Second', 'Third']);
+  });
+
+  test('what stood round an article is taken off one kept before', () {
+    Block picture(String name, int w, int h, [String alt = '']) =>
+        Block(id: name, role: BlockRole.figure, text: alt, sentences: const [], anchor: const OffsetAnchor(0, 0), image: name, imageWidth: w, imageHeight: h);
+    final page = _page('<h6>4 Dec 2025 - 12:03am 7 mins</h6>${_words(100)}${_words(100)}<p>The last of it.</p>');
+    final b = page.sections.single.blocks;
+    Book kept(List<Block> blocks, {String? cover}) => page.copyWith(
+          sections: [Section(id: 's0', index: 0, title: 'The title', blocks: blocks)],
+          metadata: BookMetadata(title: 'The title', cover: cover),
+        );
+    final old = kept([b[0], picture('face', 96, 96, 'Ada Field'), ...b.skip(1), picture('large', 800, 500)], cover: 'face');
+    final mended = mendArticle(old);
+    expect([for (final x in mended.sections.single.blocks) x.image ?? x.text], [b[0].text, ...b.skip(2).map((x) => x.text), 'large']);
+    expect(mended.metadata.cover, 'large');
+    expect(mended.wordCount, page.wordCount - countWords(b[1].text));
+    expect(mendArticle(mended), same(mended), reason: 'once');
+    expect(mendArticle(kept([b[0], picture('face', 96, 96), ...b.skip(2)], cover: 'face')).metadata.cover, isNull);
+    // A picture of its own, however small, that is no face; and one further on.
+    final own = kept([b[0], picture('strip', 110, 40), ...b.skip(2)], cover: 'strip');
+    expect(mendArticle(own), same(own));
   });
 
   test('a heading soon after another stays inside its chapter', () {

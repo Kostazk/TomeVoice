@@ -88,7 +88,7 @@ void main() {
     tmp = Directory.systemTemp.createTempSync('tv_sleep');
     store = LibraryStore(tmp);
     final page = [
-      for (var p = 0; p < 20; p++)
+      for (var p = 0; p < 26; p++)
         '<p>${[for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' ')}</p>',
     ].join();
     entry = await store.importMade(
@@ -374,7 +374,7 @@ void main() {
   test('the words an article quotes are given to the model as quoted, in its parts too', () async {
     String said(int p) => [for (var s = 0; s < 10; s++) 'Paragraph $p sentence $s goes on for ten words here.'].join(' ');
     final page = [
-      for (var p = 0; p < 20; p++) p.isOdd ? '<blockquote><p>${said(p)}</p></blockquote>' : '<p>${said(p)}</p>',
+      for (var p = 0; p < 26; p++) p.isOdd ? '<blockquote><p>${said(p)}</p></blockquote>' : '<p>${said(p)}</p>',
     ].join();
     final quoting = await store.importMade(
       id: 'fedcba9876543210',
@@ -396,7 +396,7 @@ void main() {
     await jobs.summarise(store, quoting);
     expect(read, [1, 2, 3, 4], reason: 'in parts');
     final given = [for (final m in models) ...m.given].join('\n\n');
-    for (var p = 0; p < 20; p++) {
+    for (var p = 0; p < 26; p++) {
       expect(given, contains('\n${p.isOdd ? 'Quoted: ' : ''}Paragraph $p sentence 0 '));
     }
   });

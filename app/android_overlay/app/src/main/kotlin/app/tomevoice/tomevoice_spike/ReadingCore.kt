@@ -321,6 +321,10 @@ object ReadingCore {
                 }
                 result.success(null)
             }
+            "hush" -> {
+                hush()
+                result.success(null)
+            }
             "playerVolume" -> {
                 player.setVolume((call.argument<Double>("volume") ?: 1.0).toFloat())
                 result.success(null)
@@ -887,10 +891,29 @@ object ReadingCore {
                 .setBufferSizeInBytes(pcm.size)
                 .build()
             track.write(pcm, 0, pcm.size)
+            hush()
             track.play()
-            main.postDelayed({ track.release() }, pcm.size / 2 * 1000L / rate + 1000)
+            ringing = track
+            main.postDelayed({
+                if (ringing === track) ringing = null
+                track.release()
+            }, pcm.size / 2 * 1000L / rate + 1000)
         } catch (e: Exception) {
             // Nothing is lost by its silence.
+        }
+    }
+
+    /** The app's own sound now ringing (see [chime]), until it is over or hushed. */
+    private var ringing: AudioTrack? = null
+
+    /** It fades over the first of the voice, rather than stop at it. */
+    private fun hush() {
+        val track = ringing ?: return
+        ringing = null
+        val steps = 15
+        for (i in 1..steps) {
+            // One let go meanwhile only says no.
+            main.postDelayed({ track.setVolume(1f - i.toFloat() / steps) }, i * 30L)
         }
     }
 
