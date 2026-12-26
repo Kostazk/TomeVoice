@@ -778,7 +778,9 @@ void main() {
       }
       expect(finish, findsOneWidget);
       await tester.tap(finish);
-      await work(() => find.text('Finished').evaluate().isNotEmpty);
+      // Said once it is written down.
+      await work(() => find.text('Undo').evaluate().isNotEmpty);
+      expect(find.text('Finished'), findsOneWidget);
       final entries = await tester.runAsync(store.list);
       expect(entries!.singleWhere((e) => e.id == id).finished, isTrue);
       await tester.pumpWidget(const SizedBox());
