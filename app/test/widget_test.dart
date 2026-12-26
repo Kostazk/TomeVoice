@@ -741,6 +741,50 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('pages of an article: no chapters spoken of, and a way to finish it after the last', (tester) async {
+      ListeningPrefs.memory.pages = true;
+      late LibraryStore store;
+      late String id;
+      late ReadingLayout layout;
+      await tester.runAsync(() async {
+        store = LibraryStore(_tmp);
+        final f = File('${_tmp.path}/incoming/Mill.txt')
+          ..createSync(recursive: true)
+          ..writeAsStringSync([for (var i = 0; i < 60; i++) 'Paragraph $i has a few plain words to read.'].join('\n\n'));
+        id = (await store.importFile(PickedFile(path: f.path, name: 'Mill.txt'))).id;
+        layout = await store.loadLayout(id);
+      });
+      Future<void> work(bool Function() until) async {
+        for (var i = 0; i < 200 && !until(); i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+      }
+
+      phone(tester);
+      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: layout, store: store)));
+      await work(() => find.byType(PagedBook).evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining(RegExp(r'^\d+ MIN LEFT$')), findsOneWidget);
+      expect(find.textContaining('CHAPTER'), findsNothing);
+
+      final finish = find.text('Mark as finished');
+      final size = tester.getSize(find.byType(PagedBook));
+      expect(finish, findsNothing);
+      for (var i = 0; i < 40 && finish.evaluate().isEmpty; i++) {
+        await tester.tapAt(Offset(size.width - 20, size.height / 2));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 900));
+      }
+      expect(finish, findsOneWidget);
+      await tester.tap(finish);
+      await work(() => find.text('Finished').evaluate().isNotEmpty);
+      final entries = await tester.runAsync(store.list);
+      expect(entries!.singleWhere((e) => e.id == id).finished, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+    });
+
     testWidgets('pages: a tap at the side turns, the middle shows the bars', (tester) async {
       ListeningPrefs.memory.pages = true;
       final layout = longBook();

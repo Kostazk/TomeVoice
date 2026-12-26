@@ -301,7 +301,9 @@ class NowPlayingScreen extends StatelessWidget {
                     // Its figures roll as they change.
                     child: RollingText(
                       [
-                        minutes < 1 ? 'UNDER A MINUTE LEFT' : '${durationLabel(minutes)} LEFT IN CHAPTER',
+                        minutes < 1
+                            ? 'UNDER A MINUTE LEFT'
+                            : '${durationLabel(minutes)} LEFT${layout.chapters.length == 1 ? '' : ' IN CHAPTER'}',
                         if (sleep != null) sleep,
                       ].join('  ·  '),
                       textAlign: TextAlign.end,

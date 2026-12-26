@@ -1420,7 +1420,7 @@ Article extractArticle(String page, {
   final scores = _Scores(doc, fair);
   var root = scores.content(doc);
   _takeBoxesOver(root);
-  _tidy(root, meta, fair, canonical, keep: scores.best);
+  final notes = _tidy(root, meta, fair, canonical, keep: scores.best);
   dropBareLinks(root);
   _linkAddresses(root);
   var text = _plainText(root);
@@ -1442,6 +1442,8 @@ Article extractArticle(String page, {
     throw _signIn;
   }
   if (words < _minWords) throw _empty;
+  // No part of what is weighed above, nor of what the article says.
+  if (notes != null) root.append(notes);
 
   final language = articleLanguage(text, meta.language);
   final images = <String, Uri>{};
@@ -2168,8 +2170,9 @@ const _creditWords = {
 /// again (they head the book), links and lists of links, lines of who and
 /// when, furniture ("Advertisement"), bits too short to be text, figures
 /// with no caption, and headings left with nothing under them. [keep] (the
-/// block with the most paragraph text) and what holds it always stay.
-void _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep}) {
+/// block with the most paragraph text) and what holds it always stay. What is
+/// returned are the writer's own notes, taken out, to stand at its end.
+HtmlNode? _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep}) {
   bool kept(HtmlNode e) => keep != null && e.contains(keep);
   _signsToText(root);
   _prune(root, (e) => _isJunk(e, fair) && !kept(e));
@@ -2202,7 +2205,7 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep
   // its language tag) and Wikipedia's audio mark beside it are not for
   // reading out; nor are the lists at an article's end.
   _prune(root, (e) => (e.attr('lang') ?? '').toLowerCase().contains('fonipa') || (e.tag == 'sup' && e.textContent.trim() == 'ⓘ'));
-  _dropBackMatter(root);
+  final notes = _dropBackMatter(root, url);
   _dropStoryBoxes(root, url, meta.site, kept);
   _raiseMarks(root);
   _markTables(root, kept);
@@ -2250,6 +2253,7 @@ void _tidy(HtmlNode root, _Meta meta, Set<String> fair, Uri url, {HtmlNode? keep
   }
   _boldHeadings(root);
   _dropBareHeadings(root);
+  return notes;
 }
 
 /// Headings some sites write as a line in bold with nothing else in it, made
@@ -2365,12 +2369,52 @@ final _backMatter = RegExp(
   caseSensitive: false,
 );
 
-bool _isBackMatter(HtmlNode h) => _backMatter.hasMatch(h.textContent.replaceAll(RegExp(r'\s+'), ' ').trim());
+String _headingWords(HtmlNode h) => h.textContent.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+bool _isBackMatter(HtmlNode h) => _backMatter.hasMatch(_headingWords(h));
+
+/// Those of them that may be the writer's own notes, not a list of sources.
+final _ownNotes = RegExp(r'^(explanatory notes|notes|footnotes|notes and (references|citations))$', caseSensitive: false);
+
+/// Those of [pieces], a list under a heading of [root], that are the notes its
+/// text points at: by links, up to the last that one leads to (a page's foot
+/// may follow), or by about as many raised numbers. None when it does not.
+List<HtmlNode> _pointedAt(HtmlNode root, List<HtmlNode> pieces, Uri url) {
+  final held = [for (final p in pieces) if (p.isElement) ...[p, ...p.elements]];
+  final ids = {for (final e in held) e.attr('id') ?? e.attr('name')};
+  final linked = <String>{};
+  final notes = held.where((e) => e.tag == 'li').length;
+  final own = held.toSet();
+  var raised = 0;
+  for (final e in root.elements) {
+    if (own.contains(e)) continue;
+    if (e.tag == 'sup' && _mark.hasMatch(_clean(e.textContent))) raised++;
+    if (e.tag != 'a' || _clean(e.textContent).length > 8) continue;
+    final to = _inPage(e.attr('href'), url);
+    if (to != null && ids.contains(to.substring(1))) linked.add(to.substring(1));
+  }
+  if (linked.isEmpty) return notes > 0 && raised * 2 >= notes ? pieces : const [];
+  final last = pieces.lastIndexWhere((p) =>
+      p.isElement && [p, ...p.elements].any((e) => linked.contains(e.attr('id') ?? e.attr('name'))));
+  return pieces.sublist(0, last + 1);
+}
 
 /// Drop each [_backMatter] heading and what it heads: the section it opens
 /// (Wikipedia gives every heading one), or else what follows it up to the
-/// next heading as high.
-void _dropBackMatter(HtmlNode root) {
+/// next heading as high. Notes that the text points at ([_ownNotes]) come
+/// back in one box, which is shown small and never read out.
+HtmlNode? _dropBackMatter(HtmlNode root, Uri url) {
+  HtmlNode? kept;
+  void drop(HtmlNode h, List<HtmlNode> pieces) {
+    final own = _ownNotes.hasMatch(_headingWords(h)) ? _pointedAt(root, pieces, url) : const <HtmlNode>[];
+    for (final p in pieces) {
+      p.remove();
+    }
+    if (own.isEmpty) return;
+    final box = kept ??= HtmlNode.element('div', {'role': 'doc-endnotes'});
+    own.forEach(box.append);
+  }
+
   for (final h in root.elements.where((e) => e.tag == 'h2' || e.tag == 'h3').toList()) {
     if (!root.contains(h) || !_isBackMatter(h)) continue;
     HtmlNode? section;
@@ -2381,7 +2425,7 @@ void _dropBackMatter(HtmlNode root) {
       }
     }
     if (section != null) {
-      section.remove();
+      drop(h, [section]);
       continue;
     }
     // The heading with the wrappers that hold nothing else.
@@ -2392,6 +2436,8 @@ void _dropBackMatter(HtmlNode root) {
       top = top.parent!;
     }
     final siblings = top.parent?.children.toList() ?? const <HtmlNode>[];
+    // Notes end where the sources begin, which have a turn of their own.
+    final own = _ownNotes.hasMatch(_headingWords(h));
     final doomed = [top];
     for (final s in siblings.skip(siblings.indexOf(top) + 1)) {
       final next = !s.isElement
@@ -2399,13 +2445,12 @@ void _dropBackMatter(HtmlNode root) {
           : _headingTags.contains(s.tag)
               ? s
               : s.elements.where((e) => e.tag == 'h1' || e.tag == 'h2' || e.tag == h.tag).firstOrNull;
-      if (next != null && (next.tag == 'h1' || next.tag == 'h2' || next.tag == h.tag) && !_isBackMatter(next)) break;
+      if (next != null && (next.tag == 'h1' || next.tag == 'h2' || next.tag == h.tag) && (own || !_isBackMatter(next))) break;
       doomed.add(s);
     }
-    for (final d in doomed) {
-      d.remove();
-    }
+    drop(h, doomed);
   }
+  return kept;
 }
 
 /// Whether [e], inside the article, is not part of it (see [_tidy]).
@@ -3497,12 +3542,20 @@ const _anyFile = {
   'application/download', 'application/force-download', 'application/x-download',
 };
 
+/// What the app says it is to a site that wants to know (see [fetchLink]).
+const ownName = 'Anagnost (article reader; Android)';
+
 /// Fetch [url] as the app's sources do (the phone browser's User-Agent,
 /// redirects followed one by one with the cookies set along the way), and
 /// say what came back: a page, or a book file saved under [incoming] (a
 /// link to an EPUB or a PDF imports that book, it is not read as a page).
 /// Cookies are not kept afterwards. [legacy] decodes a page in an East
 /// Asian legacy encoding.
+///
+/// A site may turn away what calls itself a browser and does not ask as one
+/// (every Wikipedia does, with "too many requests"), and let in what says
+/// what it is. So that answer is not taken for a busy site until the app has
+/// asked once more by its own name.
 ///
 /// Throws [ArticleProblem] in words for the reader.
 Future<Fetched> fetchLink(
@@ -3517,13 +3570,14 @@ Future<Fetched> fetchLink(
   // Cookies set along the redirects, by host: a site that sets one and
   // sends the reader on expects it back.
   final jar = <String, Map<String, String>>{};
+  var name = Net.userAgent;
   try {
     var uri = url.removeFragment();
     for (var hop = 0; hop < 10; hop++) {
       final req = await client.getUrl(uri).timeout(timeout);
       req.followRedirects = false;
       req.headers
-        ..set(HttpHeaders.userAgentHeader, Net.userAgent)
+        ..set(HttpHeaders.userAgentHeader, name)
         ..set(HttpHeaders.acceptHeader, 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8')
         ..set(HttpHeaders.acceptLanguageHeader, 'el,en;q=0.9');
       final cookie = [
@@ -3545,6 +3599,11 @@ Future<Fetched> fetchLink(
       if (res.isRedirect && location != null) {
         await res.drain<void>();
         uri = uri.resolve(location).removeFragment();
+        continue;
+      }
+      if (res.statusCode == HttpStatus.tooManyRequests && name != ownName) {
+        await res.drain<void>().timeout(timeout);
+        name = ownName;
         continue;
       }
       return await _take(res, uri, incoming: incoming, legacy: legacy, timeout: timeout);

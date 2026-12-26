@@ -1018,6 +1018,28 @@ void main() {
       ]);
     });
 
+    test('notes the text points at are kept at its end, small and not read; a list of sources goes', () {
+      String para(String s) => '<p>$s ${'The mill was built and burned and built again by the same family. ' * 6}</p>';
+      String page(String mark, String notes) => '<html><head><title>The seventh mill</title></head><body><article>'
+          '${para('Nobody agreed about it.$mark')}${para('She counted them twice.')}'
+          '$notes<h2>References</h2><ol><li>Marr, I. (1995). Mills of the valley.</li></ol></article></body></html>';
+      final url = Uri.parse('https://almanac.example/mill');
+      final linked = extractArticle(
+          page('<sup><a href="#n1">[1]</a></sup>', '<h2>Notes</h2><ol><li id="n1">The parish book is silent here.</li></ol>'),
+          url: url);
+      expect(linked.text, isNot(contains('parish book')), reason: 'no part of what the article says');
+      expect(linked.html, isNot(contains('Mills of the valley')));
+      final book = bookOf(linked);
+      final silent = [for (final s in book.sections) for (final b in s.blocks) if (b.role == BlockRole.footnote) b.text];
+      expect(silent, containsAll(['Notes', contains('The parish book is silent here.')]));
+      expect([for (final s in book.sections) for (final b in s.blocks) if (b.role == BlockRole.heading) b.text], isNot(contains('Notes')));
+
+      final raised = extractArticle(page('<sup>1</sup>', '<h2>Footnotes</h2><ol><li>The parish book is silent here.</li></ol>'), url: url);
+      expect(raised.html, contains('parish book'));
+      final nowhere = extractArticle(page('', '<h2>Notes</h2><ol><li>The parish book is silent here.</li></ol>'), url: url);
+      expect(nowhere.html, isNot(contains('parish book')), reason: 'nothing points at it');
+    });
+
     test('a Wikipedia page: the article, without its references', () {
       final a = extractArticle(wikiPage, url: Uri.parse('https://en.wikipedia.org/wiki/Alpine_swift'));
       expect(a.title, 'Alpine swift', reason: '" - Wikipedia" is the site');

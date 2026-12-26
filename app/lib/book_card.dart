@@ -292,7 +292,9 @@ class _TileLayout extends MultiChildLayoutDelegate {
 }
 
 /// The dark a tile's words stand on: from nothing at its top to nearly all
-/// of it by [clear], where they start, however many lines they take.
+/// of it by [clear], where they start, however many lines they take. The site's
+/// name comes first there, small and in the theme's colour: at 0.8 it still
+/// reads over a white picture (at 0.7 it did not).
 class _BandPainter extends CustomPainter {
   const _BandPainter({required this.clear, required this.radius});
 
@@ -310,8 +312,8 @@ class _BandPainter extends CustomPainter {
           end: Alignment.bottomCenter,
           colors: [
             Colors.black.withValues(alpha: 0),
-            Colors.black.withValues(alpha: 0.7),
-            Colors.black.withValues(alpha: 0.88),
+            Colors.black.withValues(alpha: 0.8),
+            Colors.black.withValues(alpha: 0.9),
           ],
           stops: [0, (clear / size.height).clamp(0.0, 0.9), 1],
         ).createShader(box),
