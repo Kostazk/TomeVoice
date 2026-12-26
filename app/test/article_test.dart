@@ -1245,4 +1245,56 @@ void main() {
       expect(deep.descendants.length, greaterThan(400));
     });
   });
+
+  group('a paper made a page by LaTeXML, as on arXiv', () {
+    final body = [
+      for (var i = 0; i < 6; i++)
+        '<div class="ltx_para"><p class="ltx_p">The tide at the harbour wall was measured each hour of that year, and in month $i it stood '
+            'higher than any of the tables had allowed for, which nobody could explain.</p></div>',
+    ].join();
+    String person(String name, [String more = '']) =>
+        '<span class="ltx_creator ltx_role_author"><span class="ltx_personname">$name$more</span></span>';
+    String paper({String head = '', String authors = '', String rest = ''}) =>
+        '<html><head><title>1Tide Tables</title></head><body><div class="ltx_page_main"><article class="ltx_document">$head$authors'
+        '<section class="ltx_section"><h2 class="ltx_title ltx_title_section"><span class="ltx_tag">1 </span>Tide Tables</h2>$body$rest</section>'
+        '</article></div></body></html>';
+    final at = Uri.parse('https://arxiv.org/html/2401.01234');
+
+    test('has its title and its writers, and not where they work', () {
+      final got = extractArticle(
+        paper(
+          head: '<h1 class="ltx_title ltx_title_document">On Tides:<br class="ltx_break"><span class="ltx_ERROR undefined">\\subtitlefont</span>A Year of Them</h1>',
+          authors: '<div class="ltx_authors">'
+              '${person('Ada Reed', '<br>Department of Harbours<br><span>ada@harbour.example</span>')}'
+              '${person('Tom Vane<span class="ltx_note ltx_role_footnotemark"><sup>1</sup><span class="ltx_note_type">footnotemark: </span>1</span>')}'
+              '${person('Ines Marr')}</div><div class="ltx_dates">(May 2026)</div>',
+          rest: '<ul><li><span class="ltx_bib_author">G. R. Other</span> (2013)</li></ul>',
+        ),
+        url: at,
+      );
+      expect((got.title, got.byline), ('On Tides: A Year of Them', 'Ada Reed, Tom Vane and Ines Marr'));
+      for (final gone in ['harbour.example', 'Department', 'footnotemark', 'subtitlefont', 'May 2026']) {
+        expect(got.html, isNot(contains(gone)), reason: gone);
+      }
+    });
+
+    test('one that does not say its title has the one it is known by', () {
+      expect(extractArticle(paper(), url: at, fallbackTitle: 'The Tides').title, 'The Tides');
+      expect(extractArticle(paper(), url: at).title, '1Tide Tables');
+    });
+
+    test('a short formula stays in its sentence, and commands left in the words go', () {
+      final got = extractArticle(
+        paper(
+          rest: '<p class="ltx_p">If <math alttext="r=3/4" display="inline"><semantics><mrow><mi>r</mi><mo>=</mo><mn>3/4</mn></mrow>'
+              '<annotation encoding="application/x-tex">r=3/4</annotation></semantics></math>, the wall holds all year.</p>'
+              r'<p class="ltx_p">A \lx@glossaries@gls@link{main}{tide}{{{}}{\color[rgb]{0.4,0,0}tide}} is a rise of the sea '
+              r'\cite[cite]{\@@bibref{Authors Phrase1}{reed2020}{\@@citephrase{(}}{\@@citephrase{)}}}as seen from the shore.</p>',
+        ),
+        url: at,
+      );
+      expect(got.html, contains('If r=3/4, the wall holds'));
+      expect(got.html, contains('A tide is a rise of the sea as seen from the shore.'));
+    });
+  });
 }

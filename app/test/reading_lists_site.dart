@@ -50,6 +50,7 @@ class ListSite {
       '/news': newsPage,
       '/medium': mediumPage,
       '/shut': 403,
+      '/broken': 500,
       '/short': '<html><head><title>On tides</title><meta property="og:type" content="article"></head><body><article><h1>On tides</h1>'
           '${paragraphs(4)}</article></body></html>',
       '/files/83689414.txt': [for (var i = 0; i < 40; i++) 'The tide table for the harbour, line $i, as it was printed.'].join('\n\n'),

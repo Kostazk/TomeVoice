@@ -19,6 +19,7 @@ import 'safe_file.dart';
 import 'shared_text.dart';
 import 'sources/net.dart';
 import 'speech_service.dart' show PickedFile;
+import 'x_thread.dart' show xPostOf;
 
 // The reader's reading lists: one address, of an OPML file that names some
 // or of a single list, looked at as the app is opened. The last good copy of
@@ -55,10 +56,14 @@ typedef Adding = ({bool now, String? problem});
 typedef _Names = List<({Uri address, String title})>;
 
 class ReadingLists extends ChangeNotifier {
-  ReadingLists._() : _onWifi = articleOnWifi;
+  ReadingLists._()
+      : _onWifi = articleOnWifi,
+        _whole = wholeOf;
 
   @visibleForTesting
-  ReadingLists.forTests() : _onWifi = (() async => true);
+  ReadingLists.forTests({List<Uri> Function(Uri page)? whole})
+      : _onWifi = (() async => true),
+        _whole = whole ?? wholeOf;
 
   static final instance = ReadingLists._();
 
@@ -66,7 +71,11 @@ class ReadingLists extends ChangeNotifier {
   /// when it could not be.
   static const _often = Duration(hours: 3), _soonest = Duration(minutes: 10);
 
+  /// After this long a site that would not let the app in is tried again.
+  static const _shutFor = Duration(days: 30);
+
   final Future<bool> Function() _onWifi;
+  final List<Uri> Function(Uri page) _whole;
 
   LibraryStore? _store;
   Future<void>? _opened;
@@ -94,6 +103,9 @@ class ReadingLists extends ChangeNotifier {
   /// which a file's, or that of a page which led elsewhere, is not made from
   /// its address.
   final _added = <String, String>{};
+
+  /// The pages and the sites that let only a browser in, and when they said so.
+  final _shut = <String, DateTime>{};
 
   /// Which piece of which list an article of the library is, by its id.
   var _pieces = <String, (KeptList, ReadingPiece)>{};
@@ -123,6 +135,11 @@ class ReadingLists extends ChangeNotifier {
             if (value is String) '$key': value,
         });
       }
+      if (raw['shut'] case final Map<Object?, Object?> shut) {
+        for (final MapEntry(:key, :value) in shut.entries) {
+          if (DateTime.tryParse('$value') case final then?) _shut['$key'] = then;
+        }
+      }
       lists = [
         for (final l in (raw['lists'] as List).whereType<Map<Object?, Object?>>())
           if (_kept(l) case final kept?) kept,
@@ -151,6 +168,7 @@ class ReadingLists extends ChangeNotifier {
     while (_added.length > 5000) {
       _added.remove(_added.keys.first);
     }
+    _shut.removeWhere((_, then) => !_lately(then));
     await writeSafely(
       _file(store),
       jsonEncode({
@@ -171,6 +189,7 @@ class ReadingLists extends ChangeNotifier {
               },
         ],
         'added': _added,
+        if (_shut.isNotEmpty) 'shut': {for (final MapEntry(:key, :value) in _shut.entries) key: value.toIso8601String()},
       }),
     );
   }
@@ -411,6 +430,13 @@ class ReadingLists extends ChangeNotifier {
   /// The id [piece] has in the library, if it is there.
   String entryIdOf(ReadingPiece piece) => _added[normalUrl(piece.url)] ?? articleIdOf(piece.url);
 
+  static bool _lately(DateTime then) => DateTime.now().difference(then).abs() < _shutFor;
+
+  /// Whether the page of [piece], or its whole site, let only a browser in
+  /// when it was last tried.
+  bool onlyInBrowser(ReadingPiece piece) =>
+      [_shut[normalUrl(piece.url)], _shut[piece.site]].nonNulls.any(_lately);
+
   /// Put [pieces], of [list], in the library one after another, each read
   /// from its own page. What could not be says why where it is on the list.
   Future<void> add(LibraryStore store, KeptList list, Iterable<ReadingPiece> pieces) async {
@@ -440,26 +466,36 @@ class ReadingLists extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _add(LibraryStore store, KeptList of, ReadingPiece p) async {
+  /// Put [piece], of [list], in the library from its page as the reader sees
+  /// it in the app's own [browser], for a site that lets nothing else in. They
+  /// look over what was found there first ([preview]).
+  Future<void> addSeen(LibraryStore store, KeptList list, ReadingPiece piece,
+          {required ArticlePreview preview, required ArticleBrowser browser}) =>
+      _add(store, list, piece, preview: preview, browser: browser);
+
+  Future<void> _add(LibraryStore store, KeptList of, ReadingPiece p, {ArticlePreview? preview, ArticleBrowser? browser}) async {
     final at = normalUrl(p.url);
+    if (_adding[at]?.now ?? false) return;
     _adding[at] = (now: true, problem: null);
     notifyListeners();
     try {
-      final prefs = ListeningPrefs.loaded ?? ListeningPrefs.memory;
-      final images = prefs.articleImages;
-      final got = await readKept(
-        store,
-        p.url,
-        title: p.title,
-        downloadImages: images != ArticleImages.off,
-        mayDownloadImages: images == ArticleImages.wifi ? _onWifi : null,
-        words: PhonePictureReader(store.root),
-      );
+      final got = await _wordsOf(store, p, preview, browser);
       final (entry, had) = switch (got) {
         SharedBook(:final entry, :final existing) => (entry, existing),
         SharedFile(:final file) => (await _import(store, file, p), false),
-        SharedCancelled() => throw const ListProblem('It was not added.'),
+        SharedCancelled() => (null, false),
       };
+      if (entry == null) {
+        // Thought better of, in the browser.
+        _adding.remove(at);
+        notifyListeners();
+        return;
+      }
+      if (browser == null) {
+        _shut
+          ..remove(at)
+          ..remove(p.site);
+      }
       _added[at] = entry.id;
       _pieces[entry.id] = (of, p);
       if (p.why.isNotEmpty) await _note(store, entry.id, _reason(of, p));
@@ -467,9 +503,57 @@ class ReadingLists extends ChangeNotifier {
       await _keep();
       if (!had) unawaited(ArticleMetadataJobs.instance.summariseNew(store, entry));
     } on Object catch (e) {
-      _adding[at] = (now: false, problem: words(e));
+      if (e is ArticleProblem && e.browse && browser == null && xPostOf(p.url) == null) {
+        // It is offered from the app's own browser from now on.
+        _adding.remove(at);
+        _shut[at] = DateTime.now();
+        // A page may lead to another's site (a DOI does): that one is not its.
+        if (e.shut case final host? when bareHost(host) == p.site) _shut[p.site] = DateTime.now();
+        await _keep();
+      } else {
+        _adding[at] = (now: false, problem: words(e));
+      }
     }
     notifyListeners();
+  }
+
+  /// The page of [p], or the whole of the paper it is about.
+  Future<SharedOutcome> _wordsOf(LibraryStore store, ReadingPiece p, ArticlePreview? preview, ArticleBrowser? browser) async {
+    final prefs = ListeningPrefs.loaded ?? ListeningPrefs.memory;
+    final images = prefs.articleImages;
+    final whole = _whole(p.url);
+    final places = browser == null ? whole : [whole.first];
+    for (final (i, place) in places.indexed) {
+      if (place.host == 'arxiv.org') await _arxivTurn();
+      try {
+        return await readKept(
+          store,
+          place,
+          title: p.title,
+          downloadImages: images != ArticleImages.off,
+          mayDownloadImages: images == ArticleImages.wifi ? _onWifi : null,
+          words: PhonePictureReader(store.root),
+          preview: preview,
+          browser: browser,
+        );
+      } on ArticleProblem catch (e) {
+        // There is no such page of every paper; the file there is.
+        if (e.browse || i == places.length - 1) rethrow;
+      }
+    }
+    throw const ListProblem('It is not known where to read it.');
+  }
+
+  DateTime? _arxivAsked;
+
+  /// arXiv asks programs to leave three seconds between one page and the next.
+  Future<void> _arxivTurn() async {
+    const apart = Duration(seconds: 3);
+    if (_arxivAsked case final last?) {
+      final gone = DateTime.now().difference(last).abs();
+      if (gone < apart) await Future<void>.delayed(apart - gone);
+    }
+    _arxivAsked = DateTime.now();
   }
 
   /// The file a piece's address led to, a PDF most often, as a book.

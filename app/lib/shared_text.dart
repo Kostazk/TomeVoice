@@ -179,7 +179,9 @@ Future<SharedOutcome> readShared(
 /// an article: read from its own page, or from [copy], what that app has of
 /// it as a page, when the site will not let this one in or shows it much
 /// less. Added without asking: it was chosen there. Throws as [readShared]
-/// does.
+/// does. With a [browser], from the page as it is shown there, which the
+/// reader looks over first ([preview]): its site is known to let nothing else
+/// in, and is not asked.
 Future<SharedOutcome> readKept(
   LibraryStore store,
   Uri link, {
@@ -189,8 +191,21 @@ Future<SharedOutcome> readKept(
   bool downloadImages = false,
   Future<bool> Function()? mayDownloadImages,
   PictureReader? words,
+  ArticlePreview? preview,
+  ArticleBrowser? browser,
 }) {
+  var shown = false;
   final run = _queue.then((_) => _readLink(store, link, words: words, subject: title, legacy: legacy ?? _platformCharset, copy: copy,
+      shut: browser != null,
+      browser: browser,
+      preview: preview == null
+          ? null
+          : (article, problem, url) async {
+              // First the page itself: until then there is nothing to look over.
+              if (shown) return await preview(article, problem, url);
+              shown = true;
+              return ArticleAction.browser;
+            },
       downloadImages: downloadImages, mayDownloadImages: mayDownloadImages));
   _queue = run.then<void>((_) {}, onError: (Object _) {});
   return run;
@@ -449,6 +464,7 @@ Future<SharedOutcome> _readLink(
   FoundVia? via,
   PictureReader? words,
   void Function(String said)? progress,
+  bool shut = false,
 }) async {
   // One asked for again is known, under this address or another of its own.
   Future<LibraryEntry?> held(Uri url) async => renew == null ? await _known(store, articleIdOf(url)) : null;
@@ -505,7 +521,9 @@ Future<SharedOutcome> _readLink(
   }
 
   try {
-    if (xPostOf(link) case final post?) {
+    if (shut) {
+      problem = 'This site lets only a browser in.';
+    } else if (xPostOf(link) case final post?) {
       final (:thread, :through) = await _threadAt(post, whole: renew != null);
       final page = renew == null ? xPageOf(thread) : null;
       if (page != null) {

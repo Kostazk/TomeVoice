@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'article_browser.dart' show openArticleBrowser, showArticlePreview;
 import 'book_actions.dart';
 import 'book_screen.dart';
 import 'book_tint.dart';
 import 'library_store.dart';
 import 'reading_list.dart';
 import 'reading_lists.dart';
+import 'shared_text.dart' show ArticleAction;
 import 'theme.dart';
 import 'ui.dart';
 
@@ -251,6 +253,16 @@ class _ReadingListsScreenState extends State<ReadingListsScreen> {
 
   void _add(KeptList of, Iterable<ReadingPiece> pieces) => unawaited(_lists.add(widget.store, of, pieces));
 
+  /// Shows the page of [p] in the app's own browser, to be saved from there.
+  void _seen(KeptList of, ReadingPiece p) => unawaited(_lists.addSeen(
+        widget.store,
+        of,
+        p,
+        browser: openArticleBrowser,
+        preview: (article, problem, url) =>
+            mounted ? showArticlePreview(context, article, problem, url) : Future.value(ArticleAction.cancel),
+      ));
+
   /// The page [entry] has in the library.
   void _show(LibraryEntry entry) => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => BookTint(
@@ -331,7 +343,7 @@ class _Section extends StatelessWidget {
     final toCome = pieces.where((p) => lists.adding(p) != null && lists.adding(p)!.problem == null).length;
     final toAdd = [
       for (final p in pieces)
-        if (p.readable && !screen._books.containsKey(lists.entryIdOf(p)) && lists.adding(p) == null) p,
+        if (p.readable && !screen._books.containsKey(lists.entryIdOf(p)) && lists.adding(p) == null && !lists.onlyInBrowser(p)) p,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -442,6 +454,8 @@ class _Piece extends StatelessWidget {
     final lists = screen._lists;
     final entry = screen._books[lists.entryIdOf(p)];
     final adding = entry == null ? lists.adding(p) : null;
+    // Its site lets only a browser in: the app has one.
+    final shut = entry == null && p.readable && (adding == null || adding.problem != null) && lists.onlyInBrowser(p);
     final soft = Skin.label(context, size: 14);
     final chips = [
       if (fresh) const TagChip('New', accent: true),
@@ -485,12 +499,15 @@ class _Piece extends StatelessWidget {
                 ],
               ),
             ),
-          if (short || adding?.problem != null)
+          if (short || shut || adding?.problem != null)
             Padding(
               padding: const EdgeInsets.only(top: Gap.s),
               child: Text(
-                adding?.problem ?? 'Its page gave ${entry!.wordCount} words: perhaps only a summary of it.',
-                style: soft.copyWith(color: Skin.cautionOn(context), height: 1.4),
+                adding?.problem ??
+                    (shut
+                        ? '${p.site} lets only a browser in. Open the page here, then tap “Extract article”.'
+                        : 'Its page gave ${entry!.wordCount} words: perhaps only a summary of it.'),
+                style: soft.copyWith(color: shut && adding == null ? null : Skin.cautionOn(context), height: 1.4),
               ),
             ),
           const SizedBox(height: Gap.xs),
@@ -514,6 +531,13 @@ class _Piece extends StatelessWidget {
                       : const Icon(Icons.schedule_rounded, size: 18),
                   label: Text(adding.now ? 'Adding…' : 'Waiting'),
                 )
+              else if (shut)
+                TextButton.icon(
+                  style: _flush,
+                  onPressed: () => screen._seen(of, p),
+                  icon: const Icon(Icons.web_rounded, size: 18),
+                  label: const Text('Open the page'),
+                )
               else if (p.readable)
                 TextButton.icon(
                   style: _flush,
@@ -524,8 +548,8 @@ class _Piece extends StatelessWidget {
               // Always there, and says where it goes: what an article is on
               // the list for may be another's page about it.
               _Go(
-                label: entry != null || (p.readable && adding?.problem == null) ? p.site : 'Open ${p.site}',
-                strong: !p.readable || adding?.problem != null,
+                label: entry != null || shut || (p.readable && adding?.problem == null) ? p.site : 'Open ${p.site}',
+                strong: !p.readable || (!shut && adding?.problem != null),
                 onTap: () => unawaited(openOriginal(context, '${p.url}')),
               ),
             ],
