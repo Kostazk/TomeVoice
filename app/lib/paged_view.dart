@@ -806,8 +806,11 @@ class _PagedBookState extends State<PagedBook> {
             lastUnit: item.isTitle || item.unitCount == 0 ? -1 : item.firstUnit + item.unitCount - 1);
         continue;
       }
-      if (apart != null && apart.title && pieces.isNotEmpty && i + 1 < to) {
-        // Nor is what a box is called, without some of the box.
+      bool note(int j) => j >= from && j < to && _l.items[j].block?.role == BlockRole.footnote;
+      final overNotes = lines == 1 && note(i) && !note(i - 1) && note(i + 1);
+      if ((overNotes || (apart != null && apart.title)) && pieces.isNotEmpty && i + 1 < to) {
+        // Nor is what a box is called, without some of the box; nor "Notes",
+        // without the first of them.
         final next = _topsOf(i + 1);
         final needs = over() + inTop + tops.last + gap + (next == null ? 0 : next[math.min(2, next.length - 1)]);
         if (y + needs > height) close();
@@ -832,10 +835,10 @@ class _PagedBookState extends State<PagedBook> {
         final at = a == 0 ? 0 : laid.toText(laid.painter.getPositionForOffset(Offset(lineStart, tops[a] + 1)).offset);
         final whole = b == lines;
         // A note holds no sentence: a page of notes claims none.
-        final note = item.displayOnly;
-        final unit = note ? -1 : (a == 0 ? item.firstUnit : _unitAt(i, at));
+        final silent = item.displayOnly;
+        final unit = silent ? -1 : (a == 0 ? item.firstUnit : _unitAt(i, at));
         // The sentence the last line here ends in.
-        final ends = note
+        final ends = silent
             ? -1
             : whole
                 ? item.firstUnit + item.unitCount - 1

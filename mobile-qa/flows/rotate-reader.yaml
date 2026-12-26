@@ -22,4 +22,4 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "Reading settings"
     timeout: 20000
-- assertVisible: "Back to library"
+- assertVisible: "Back"

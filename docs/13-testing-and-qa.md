@@ -373,7 +373,7 @@ Writing selectors:
   reads `Pride and Prejudice\nPride and Prejudice\nJane Austen\n…` and the reader's title bar
   `Contents\nPride and Prejudice\n…`, hence `.*Pride and Prejudice.*Jane Austen.*`, which
   also tells the shelf tile from the Continue dock (no author there).
-- A button with a tooltip and no label is described by its tooltip: `Back to library`,
+- A button with a tooltip and no label is described by its tooltip: `Back`,
   `Reading settings`, `Add books`.
 - Buttons that wait for something (the book page's Listen and Read wait for the book's
   layout) are matched with `enabled: true`.

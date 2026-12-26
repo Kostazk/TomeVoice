@@ -376,7 +376,7 @@ fi
 # any start that is not from the home screen). Android 16 finished the
 # activity on Back then too, until TomeVoice took Back at the root itself
 # (MainActivity's back callback): a failure now.
-if check listen-to-library "Listen, then back to the library" "Listen opens the reader; its Back to library and the book page's Back return to the shelf" "could not listen and go back to the library"; then
+if check listen-to-library "Listen, then back to the library" "Listen opens the reader; its Back and the book page's return to the shelf" "could not listen and go back to the library"; then
   back_test other "BACK TEST, opened by another app" FAIL
 fi
 

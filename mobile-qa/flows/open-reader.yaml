@@ -1,5 +1,5 @@
 # Open the starter book: its page, then Read, then the reader with its
-# top bar (Back to library, the title that opens Contents, Reading settings).
+# top bar (Back, the title that opens Contents, Reading settings).
 appId: ${APP_ID || 'app.tomevoice'}
 name: Open the book in the reader
 ---
@@ -11,5 +11,5 @@ name: Open the book in the reader
 - extendedWaitUntil:
     visible: "Reading settings"
     timeout: 60000
-- assertVisible: "Back to library"
+- assertVisible: "Back"
 - assertVisible: "Contents.*Pride and Prejudice.*"
