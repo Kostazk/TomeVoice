@@ -29,8 +29,13 @@ there, are [further down](#before-anagnost-tomevoices-releases).
 - **Page by page, for articles.** A page's foot says how long is left, without speaking of a chapter
   where there is only one, and after the last page is "Mark as finished", as at the foot of the
   scrolling view. A picture or a table keeps its caption on its own page, and the headings over it.
-  A site's name on a tile is readable over a white picture. "Back to library", at the end of an
+  The small player stays small when the voice starts, clear of the last lines; a tap on the page
+  opens it. A site's name on a tile is readable over a white picture. "Back to library", at the end of an
   article, goes back to the library.
+
+- **Pasted pages keep their tables.** A small table in what you paste stays a table, a short page is
+  told from a passage by its menu and its foot. In saved pages too, a picture the page gives only to
+  browsers without scripts is used, and the caption of one that cannot be had goes with it.
 
 - **Greek titles in one hand.** The μ in a Greek title no longer comes in thinner and lower than the
   letters round it.

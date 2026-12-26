@@ -98,6 +98,24 @@ void main() {
       expect(made.images.values, isNot(contains(Uri.parse('https://valley.example/logo.png'))));
     });
 
+    const table = '<table><caption>Sacks by year</caption><tbody><tr><th>Year</th><th>Sacks</th></tr><tr><td>1901</td><td>300</td></tr>'
+        '<tr><td>1902</td><td>280</td></tr></tbody></table>';
+
+    test('a small table stays one, copied with a page or in a passage', () {
+      const rows = '<table data-cells=""><tr><th>Year</th><th>Sacks</th></tr><tr><td>1901</td><td>300</td></tr>';
+      final got = articleInCopy(page.replaceFirst('<h2>After', '$table<h2>After'))!;
+      for (final html in [got.html, '<p>${para('rice', 1)}</p>$table<p>${para('rice', 2)}</p>']) {
+        expect(pastedDocument(html, 'Rice').html, allOf(contains(rows), matches(RegExp(r'Sacks by year\s*</figcaption>'))));
+      }
+    });
+
+    test('a short page is one too, by its menu and its foot', () {
+      final got = articleInCopy('<nav><a href="https://valley.example/">Home</a> <a href="https://valley.example/n">News</a></nav>'
+          '<article><h1>Rice</h1>${body.join()}</article><footer>All rights reserved</footer>')!;
+      expect(got.title, 'Rice');
+      expect(got.text, isNot(anyOf(contains('News'), contains('rights reserved'))));
+    });
+
     test('a passage of one is left as it was copied', () {
       expect(articleInCopy('<h1>Rice</h1>${body.join()}'), isNull);
       expect(articleInCopy('<p>Two <b>words</b>.</p>'), isNull);

@@ -334,6 +334,20 @@ void main() {
       expect(l.units.any((u) => u.text.contains('7 mins')), isFalse);
     });
 
+    test('a caption goes with a picture that will not come, but not the link to a video', () async {
+      final file = await packPage(
+        html: '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Harbour</title></head><body><p>$words</p>'
+            '<figure><img src="images/article-1" alt=""/><figcaption>The pier at noon.</figcaption></figure>'
+            '<figure><img src="images/article-2" alt="" data-href="https://video.test/1"/>'
+            '<figcaption><a href="https://video.test/1">Video</a></figcaption></figure></body></html>',
+        images: {for (final n in [1, 2]) 'images/article-$n': Uri.parse('${site.base}/none-$n.png')},
+        title: 'Harbour',
+        identifier: '${site.base}/harbour',
+        download: true,
+      );
+      expect(utf8.decode(file.bytes), allOf(isNot(contains('The pier at noon')), contains('<a href="https://video.test/1">Video</a>')));
+    });
+
     test('goes from one saved before, and the page is asked for its own picture', () async {
       final url = Uri.parse('${site.base}/harbour');
       // As it was kept: the face and the date over the text.

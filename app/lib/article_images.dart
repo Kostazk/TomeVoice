@@ -197,7 +197,12 @@ Future<({String extension, Uint8List bytes})> packPage({
       if (picture != null) break;
     }
     if (picture == null) {
-      html = html.replaceAll(RegExp('<img src="${RegExp.escape(entry.key)}"[^>]*/>'), '');
+      final img = '<img src="${RegExp.escape(entry.key)}"[^>]*/>';
+      // Its caption goes with it; a video's has the link to it, and stays.
+      html = html
+          .replaceAll(RegExp('<figure><img src="${RegExp.escape(entry.key)}"(?![^>]*data-href)[^>]*/>'
+              r'<figcaption>((?!</figcaption>)[\s\S])*</figcaption></figure>'), '')
+          .replaceAll(RegExp(img), '');
       continue;
     }
     final path = '${entry.key}.${picture.extension}';

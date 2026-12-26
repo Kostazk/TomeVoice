@@ -1012,6 +1012,32 @@ Uri? articleImageUrl(HtmlNode img, Uri base) {
   return null;
 }
 
+/// The pictures of [doc] whose address is put in by the page's own script,
+/// and which it gives again, whole, for a browser without scripts: that one.
+void _takeSpares(HtmlNode doc, Uri base) {
+  for (final spare in doc.elements.where((e) => e.tag == 'noscript').toList()) {
+    final words = spare.textContent;
+    if (!words.contains('<img')) continue;
+    final whole = parseHtml(words).elements.where((e) => e.tag == 'img').toList();
+    final beside = [...?spare.parent?.elements.where((e) => e.tag == 'img')];
+    if (whole.length != 1 || beside.length != 1 || articleImageUrl(beside.single, base) != null) continue;
+    if (articleImageUrl(whole.single, base) != null) beside.single.attrs.addAll(whole.single.attrs);
+  }
+}
+
+/// Take out [img], which cannot be had, and with it the figure that held
+/// nothing else but its caption.
+void _dropPicture(HtmlNode img) {
+  var up = img.parent;
+  while (up != null && up.tag != 'figure') {
+    up = up.parent;
+  }
+  img.remove();
+  const others = {'img', 'iframe', 'video', 'audio', 'table', 'pre', 'blockquote', 'ul', 'ol'};
+  if (up == null || up.elements.any((d) => others.contains(d.tag)) || _clean(up.textContent).length > _longestCaption) return;
+  up.remove();
+}
+
 final _srcsetEntry = RegExp(r'([^\s,]\S*)\s+(\d+(?:\.\d+)?[wx])(?=\s*(?:,|$))');
 
 /// The site's icons, the best to show large first: the home screen's
@@ -1388,12 +1414,13 @@ Article extractArticle(String page, {
   for (final n in doc.descendants.where((n) => n.isText)) {
     n.text = _cleanInvisible(n.text);
   }
+  if (includeImages) _takeSpares(doc, canonical);
   final shown = includeImages ? _shownPictures(doc, canonical) : const <Uri>[];
   if (includeImages) {
     for (final img in doc.elements.where((n) => n.tag == 'img').toList()) {
       final src = articleImageUrl(img, canonical);
       if (src == null) {
-        img.remove();
+        _dropPicture(img);
       } else {
         img.attrs['src'] = src.toString();
       }
@@ -2787,13 +2814,14 @@ String videosAsCopied(String html) => html.replaceAll(' data-href="', ' $_embedH
   for (final img in doc.elements.where((n) => n.tag == 'img').toList()) {
     final src = articleImageUrl(img, base);
     if (src == null || src.host == nowhere.host) {
-      img.remove();
+      _dropPicture(img);
     } else {
       img.attrs['src'] = src.toString();
     }
   }
   dropBareLinks(doc);
   _notesAfter(doc);
+  _markTables(doc, (_) => false);
   _markPosts(doc);
   _markCredits(doc);
   _dropPullQuotes(doc);
