@@ -1,5 +1,5 @@
 /// Where Anagnost lives on GitHub: its source and its releases.
-const repository = 'Kostazk/TomeVoice';
+const repository = 'Kostazk/Anagnost';
 const repositoryUrl = 'https://github.com/$repository';
 
 /// What Anagnost is made from, by Sayandeep and TomeVoice's contributors.

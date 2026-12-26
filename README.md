@@ -8,7 +8,7 @@
 For Android, on the phone itself, with no account.</p>
 
 <p align="center">
-  <a href="https://github.com/Kostazk/TomeVoice/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/Kostazk/Anagnost/releases/latest"><b>Download</b></a> ·
   <a href="docs/how-it-works.md">How it works</a> ·
   <a href="docs/privacy.md">Privacy</a> ·
   <a href="CHANGELOG.md">What has changed</a>
@@ -28,7 +28,7 @@ while you walk or cook. What was worth it goes in your anthology.
 
 ## Download
 
-**[The latest version](https://github.com/Kostazk/TomeVoice/releases/latest)** is an APK for 64-bit
+**[The latest version](https://github.com/Kostazk/Anagnost/releases/latest)** is an APK for 64-bit
 phones with Android 8 or later. Open it on the phone to install it; Android asks once whether your
 browser may install apps. After that the app says when there is a newer one.
 

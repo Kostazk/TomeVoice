@@ -397,7 +397,7 @@ PACKS = [
         "file": "flow_lm_main_int8.onnx",
         "bytes": 89720252,
         "unpackedBytes": 151482316,
-        "archiveUrl": "https://github.com/Kostazk/TomeVoice/releases/download/model-pocket-tts-greek-int8-v1/pocket-tts-greek-int8-v1.tar.bz2",
+        "archiveUrl": "https://github.com/Kostazk/Anagnost/releases/download/model-pocket-tts-greek-int8-v1/pocket-tts-greek-int8-v1.tar.bz2",
         "archiveSha256": "320f8bb404e6dfa6327dc2e57faf32ae46ffc736ffb9bb7c9c15f86182dd7401",
         "sampleRate": 24000,
         "minMemoryMb": 0,
@@ -759,7 +759,7 @@ def main() -> int:
         "version": 1,
         "sources": {
             "models": f"{RELEASE}/ (GitHub release tts-models, full precision Piper/Kokoro/Kitten; INT8 Supertonic 3)",
-            "pocketGreek": "https://github.com/Kostazk/TomeVoice/releases/tag/model-pocket-tts-greek-int8-v1",
+            "pocketGreek": "https://github.com/Kostazk/Anagnost/releases/tag/model-pocket-tts-greek-int8-v1",
             "cards": f"{PIPER} (revision {piper_rev})",
             "sherpaGenerator": f"https://github.com/k2-fsa/sherpa-onnx/blob/{sherpa_rev}/{SHERPA_GENERATOR}",
         },
