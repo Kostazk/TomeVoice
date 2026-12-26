@@ -7,14 +7,21 @@ there, are [further down](#before-anagnost-tomevoices-releases).
 
 ## Unreleased
 
-- **Reading lists.** A list someone keeps online, such as a weekly digest or a syllabus, has a page of
-  its own in the menu, by weeks or units, with what it says of each piece: who wrote it and where,
-  how long it is, why it is worth reading and who else says so. Paste its address once in Settings,
-  under Reading lists. A piece is added with a tap, or a whole week together, and nothing is added by
-  itself; what is in your library already is marked. Why it was on the list stays on the article's own
-  page. When a new week comes, a line over To read says so until you have looked. What must be paid
-  for, and books, open in your browser. The lists are kept for when there is no connection. They are
-  JSON feeds, or an OPML file that names several.
+- **Reading lists.** A list someone keeps online, such as a weekly digest or a syllabus, has a page
+  of its own in the menu, by weeks or units, with what it says of each piece: who wrote it and
+  where, how long it is, why it is worth reading and who else says so. Paste its address once in
+  Settings, under Reading lists. A piece is added with a tap, or a whole week together, and nothing
+  is added by itself; what is in your library already is marked. Why it was on the list stays on the
+  article's own page. When a new week comes, a line over To read says so until you have looked. What
+  must be paid for, and books, open in your browser. The lists are kept for when there is no
+  connection. They are JSON feeds, or an OPML file that names several.
+- **Whole papers from arXiv.** A paper on a reading list whose address is arXiv's page about it
+  comes whole, as a page or else as its PDF, and not as its abstract alone. Any arXiv paper read as
+  a page now has its title and its writers right, without their addresses and stray commands read
+  aloud, and short formulas no longer drop out of their sentences.
+- **Sites that let only a browser in.** Once one on a reading list has turned the app away, its
+  pieces offer to open the page in the app's own browser, to be saved from there, in place of an Add
+  that would fail. After a month it is tried again.
 
 ## 1.0.0 (2026-12-26)
 

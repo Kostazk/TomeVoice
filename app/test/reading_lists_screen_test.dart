@@ -51,10 +51,11 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  void keep(Map<String, String> feeds, {Map<String, List<String>> fresh = const {}}) =>
+  void keep(Map<String, String> feeds, {Map<String, List<String>> fresh = const {}, List<String> shut = const []}) =>
       File('${tmp.path}/reading_lists.json').writeAsStringSync(jsonEncode({
         'address': 'https://lists.example/all.opml',
         'checked': '2026-12-20T10:00:00',
+        'shut': {for (final s in shut) s: DateTime.now().toIso8601String()},
         'names': [
           for (final n in feeds.keys) {'address': 'https://lists.example/$n.json', 'title': n},
         ],
@@ -192,6 +193,23 @@ void main() {
     expect(find.textContaining('What is here was read on'), findsOneWidget);
     expect(find.textContaining('Dec 20'), findsOneWidget);
     expect(find.text('Piece a'), findsOneWidget);
+  });
+
+  testWidgets('of a site that lets only a browser in, the page is offered in place of adding it', (tester) async {
+    keep({
+      'weekly': _feed('The weekly', ['First week'], [
+        _piece('a', 'First week'),
+        _piece('b', 'First week'),
+        _piece('c', 'First week'),
+      ]),
+    }, shut: ['b.example']);
+    await show(tester, ReadingListsScreen(store: store, lists: lists));
+    expect(find.text('Add'), findsNWidgets(2));
+    expect(find.text('Add all 2'), findsOneWidget);
+    expect(find.text('Open the page'), findsOneWidget);
+    expect(find.textContaining('b.example lets only a browser in'), findsOneWidget);
+    // The phone's own browser is still a tap away.
+    expect(find.text('b.example'), findsOneWidget);
   });
 
   testWidgets('the line goes when it is put away', (tester) async {

@@ -139,7 +139,8 @@ instapaper.json         whose Instapaper account articles come from, up to when 
                         asked, what waits to be read and could not be, the ids that came, and
                         which quotes were highlighted there
 reading_lists.json      the address of the reading lists, the last good copy of each, what is
-                        new on them, and what was added from them (its address and its id)
+                        new on them, what was added from them (its address and its id), and
+                        which sites let only a browser in
 .secrets.json           catalogue and sync passwords, this phone's sync id and, from 2.0,
                         the AI keys, and from 2.9.0 the voice services' keys, and the
                         Instapaper token; never backed up

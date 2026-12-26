@@ -180,8 +180,16 @@ The lists are asked for as the app opens, at most every few hours, and only what
 or out of reach is still there to read from. Nothing on them enters the library by itself. A piece that is added
 is read from its own page, as a shared link is, and why it was on the list is kept beside it.
 
-*Where it stops:* some sites let only a browser in, and those pieces say so and open there. Of some others the
-page has only a summary; when what came is short, the list says how many words there were.
+Lists of papers most often give arXiv's page about a paper, which has its abstract only. The whole of it is asked
+for instead: the page arXiv makes of nearly every paper, or its PDF when there is none, with three seconds between
+one request and the next, as arXiv asks of programs. Those pages are made by [LaTeXML](https://math.nist.gov/~BMiller/LaTeXML/),
+which names every part of a paper, so its title, its writers and its short formulas are taken from where it says
+they are ([`article.dart`](../app/lib/article.dart)).
+
+*Where it stops:* some sites let only a browser in. Nothing is done to get round that: once a site has said no, its
+pieces open in the app's own browser, where you see the page, answer what it asks, and save the article from there.
+After a month the site is tried again. Of some others the page has only a summary; when what came is short, the
+list says how many words there were.
 
 ## Quotes and backups
 

@@ -140,4 +140,29 @@ void main() {
     expect(_only(by(1, {'label': 'Book'})).readable, isFalse);
     expect(_only(by(1, {'paywalled': false})).readable, isTrue);
   });
+
+  test('of a paper on arXiv, where the whole of it is; of any other page, itself', () {
+    List<String> of(String at) => [for (final u in wholeOf(Uri.parse(at))) '$u'];
+    const whole = ['https://arxiv.org/html/2401.01234', 'https://arxiv.org/pdf/2401.01234'];
+    for (final at in [
+      'https://arxiv.org/abs/2401.01234',
+      'http://www.arxiv.org/abs/2401.01234/',
+      'https://export.arxiv.org/abs/2401.01234?context=cs',
+      'https://arxiv.org/pdf/2401.01234.pdf',
+      'https://arxiv.org/html/2401.01234',
+      'https://doi.org/10.48550/arXiv.2401.01234',
+    ]) {
+      expect(of(at), whole, reason: at);
+    }
+    expect(of('https://arxiv.org/abs/2401.01234v2').first, 'https://arxiv.org/html/2401.01234v2');
+    expect(of('https://arxiv.org/abs/hep-th/9901001').last, 'https://arxiv.org/pdf/hep-th/9901001');
+    for (final at in [
+      'https://arxiv.org/list/cs.AI/recent',
+      'https://notarxiv.org/abs/2401.01234',
+      'https://doi.org/10.1000/182',
+      'https://a.example/abs/2401.01234',
+    ]) {
+      expect(of(at), [at]);
+    }
+  });
 }

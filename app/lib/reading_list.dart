@@ -77,7 +77,7 @@ class ReadingPiece {
   final List<({String title, Uri url})> evidence;
 
   /// The site it is on.
-  String get site => url.host.startsWith('www.') ? url.host.substring(4) : url.host;
+  String get site => bareHost(url.host);
 
   /// Whether its page has it to be read. One that must be paid for does not,
   /// and a book's is most often its publisher's: those are for the browser.
@@ -286,3 +286,24 @@ String? _day(Object? value) {
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// [host] without the www. it may be written with.
+String bareHost(String host) => host.startsWith('www.') ? host.substring(4) : host;
+
+final _arxiv = RegExp(
+  r'^(?:(?:www\.|export\.)?arxiv\.org/(?:abs|pdf|html)|(?:dx\.)?doi\.org/10\.48550/arxiv\.)/?'
+  r'(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[a-z]{2})?/\d{7}(?:v\d+)?)(?:\.pdf)?/?$',
+  caseSensitive: false,
+);
+
+/// Where the words of [page] are, the best place first. Of a paper on arXiv
+/// lists give the page that says what it is about; the whole of it is a page
+/// as well, or else a file. Any other is where it is said to be.
+List<Uri> wholeOf(Uri page) {
+  final paper = _arxiv.firstMatch('${page.host}${page.path}')?[1];
+  return paper == null
+      ? [page]
+      : [
+          for (final kind in const ['html', 'pdf']) Uri.parse('https://arxiv.org/$kind/$paper'),
+        ];
+}

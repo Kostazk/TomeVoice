@@ -107,10 +107,13 @@ class Article {
 /// Why a link could not be read, in words for the reader. With [browse],
 /// the page is worth opening in the browser instead.
 class ArticleProblem implements Exception {
-  const ArticleProblem(this.message, {this.browse = false});
+  const ArticleProblem(this.message, {this.browse = false, this.shut});
 
   final String message;
   final bool browse;
+
+  /// The site that let nothing but a browser in, whichever its page.
+  final String? shut;
 
   @override
   String toString() => message;
@@ -509,6 +512,104 @@ final _noteMark = RegExp(r'ref|link|anchor|wrap|trigger|number|marker|toggle|ter
 
 /// A note's mark: "1", "[2]", "*".
 final _mark = RegExp(r'^[\[(]?(\d{1,3}|[*†‡§]{1,3})[\])]?$');
+
+/// A paper that LaTeXML made a page of, as arXiv does of nearly all of its
+/// own, says by the class of each part what it is. Its title and its writers
+/// are put where other pages have theirs, and what is only for the printed
+/// page goes: where the writers work and their addresses, and commands of
+/// LaTeX that were not understood. [titled]: it has a name already, for when
+/// it does not say which of its words are its title (the page then goes by
+/// its first section's).
+void _tidyPaper(HtmlNode doc, {required bool titled}) {
+  bool isA(HtmlNode e, String name) => (e.attr('class') ?? '').split(' ').contains(name);
+  void breaksToSpaces(HtmlNode within) {
+    for (final br in within.elements.where((e) => e.tag == 'br').toList()) {
+      _replace(br, HtmlNode.text(' '), const []);
+    }
+  }
+
+  for (final e in doc.elements.toList()) {
+    if (isA(e, 'ltx_ERROR') || isA(e, 'ltx_note_type') || isA(e, 'ltx_role_footnotemark') || isA(e, 'ltx_dates')) {
+      e.remove();
+    } else if (isA(e, 'ltx_bib_author')) {
+      // Not who wrote this.
+      e.attrs.remove('class');
+    } else if (isA(e, 'ltx_role_footnotetext') && countWords(e.textContent) < 8) {
+      // Where a writer works, by the number at their name.
+      e.remove();
+    } else if (e.tag == 'math') {
+      // A short formula is a word of its sentence.
+      for (final a in e.elements.where((a) => a.tag.startsWith('annotation')).toList()) {
+        a.remove();
+      }
+      final said = e.textContent.replaceAll(RegExp(r'[\s\u2061-\u2064]+'), '');
+      if (said.isNotEmpty && said.length <= 40 && e.attr('display') != 'block') _replace(e, HtmlNode.text(said), const []);
+    }
+  }
+  for (final n in doc.descendants.where((n) => n.isText && n.text.contains(r'\'))) {
+    n.text = _withoutTex(n.text);
+  }
+
+  final title = doc.elements.where((e) => e.tag == 'title').firstOrNull;
+  final heading = doc.elements.where((e) => isA(e, 'ltx_title_document')).firstOrNull;
+  if (heading != null) {
+    breaksToSpaces(heading);
+    if (title != null) {
+      _replace(title, HtmlNode.element('title'), [HtmlNode.text(_clean(heading.textContent))]);
+    }
+  } else if (titled) {
+    title?.remove();
+  }
+
+  final names = <String>[];
+  for (final person in doc.elements.where((e) => isA(e, 'ltx_personname'))) {
+    // The name is the first line of what is said of them.
+    final line = StringBuffer();
+    for (final n in person.descendants) {
+      if (n.tag == 'br' && line.toString().trim().isNotEmpty) break;
+      if (n.isText && !_inside(n, 'sup')) line.write(n.text);
+    }
+    final name = _clean('$line').replaceAll(RegExp(r'^[\W\d_]+|[^\p{L}.)]+$', unicode: true), '');
+    if (countWords(name) > 1 && name.length <= 60 && !name.contains('@')) names.add(name);
+  }
+  if (names.isNotEmpty) {
+    final all = names.length == 1 ? names.single : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+    final by = all.length <= 90 ? all : '${names.first} and others';
+    doc.children.insert(0, HtmlNode.element('meta', {'name': 'author', 'content': by})..parent = doc);
+    for (final e in doc.elements.where((e) => isA(e, 'ltx_authors')).toList()) {
+      e.remove();
+    }
+  }
+}
+
+final _texCommand = RegExp(r'\\(?:lx@[\w@]+|cite(?=\[))');
+
+/// [text] without the commands of LaTeX's own that LaTeXML left in it: of
+/// each, the words it was to show; of a reference to another work, nothing.
+String _withoutTex(String text) {
+  final m = _texCommand.firstMatch(text);
+  if (m == null) return text;
+  // What it is given, one after another: [..] and {..}, which nest.
+  final given = <String>[];
+  var at = m.end;
+  while (at < text.length && (text[at] == '[' || text[at] == '{')) {
+    final (open, shut) = text[at] == '[' ? ('[', ']') : ('{', '}');
+    var depth = 0;
+    var end = at;
+    do {
+      if (text[end] == open) depth++;
+      if (text[end] == shut) depth--;
+      end++;
+    } while (depth > 0 && end < text.length);
+    if (depth > 0) return text;
+    given.add(text.substring(at + 1, end - 1));
+    at = end;
+  }
+  final shown = m[0]!.startsWith(r'\cite') || given.isEmpty
+      ? ''
+      : given.last.replaceAll(RegExp(r'\\[a-zA-Z]+(\[[^\]]*\])?(\{[\d.,]*\})?|[{}]'), '');
+  return '${text.substring(0, m.start)}$shown${_withoutTex(text.substring(at))}';
+}
 
 /// Notes some pages keep within the sentence they belong to, often hidden
 /// until a tap, marked before what is hidden goes: [_notesAfter] puts them
@@ -1408,7 +1509,8 @@ Article extractArticle(String page, {
   bool allowStub = false,
 }) {
   final doc = parseHtml(page);
-  if (_isBrowserCheck(doc, page)) throw const ArticleProblem(browserCheckMessage, browse: true);
+  if (_isBrowserCheck(doc, page)) throw ArticleProblem(browserCheckMessage, browse: true, shut: url.host);
+  if (page.contains('ltx_document')) _tidyPaper(doc, titled: fallbackTitle != null);
   final meta = _Meta.read(doc, url, fallbackTitle);
   final canonical = canonicalArticleUrl(doc, url);
   for (final n in doc.descendants.where((n) => n.isText)) {
@@ -3661,11 +3763,12 @@ Future<Fetched> _take(
   if (status >= 400 || headers['cf-mitigated'] == 'challenge') {
     final head = await _read(res, 64 * 1024, timeout, cut: true);
     if (isBrowserCheckResponse(status, headers, utf8.decode(head, allowMalformed: true))) {
-      throw const ArticleProblem(browserCheckMessage, browse: true);
+      throw ArticleProblem(browserCheckMessage, browse: true, shut: url.host);
     }
     throw switch (status) {
       404 || 410 => ArticleProblem('That page was not found (error $status).'),
-      401 || 402 || 403 => ArticleProblem('That site would not let Anagnost in (error $status). Open it in your browser instead.', browse: true),
+      401 || 402 || 403 => ArticleProblem('That site would not let Anagnost in (error $status). Open it in your browser instead.',
+          browse: true, shut: status == 403 ? url.host : null),
       429 => const ArticleProblem('That site is busy. Try again in a minute.'),
       _ when status >= 500 => ArticleProblem('That site had a problem (error $status). Try again later.'),
       _ => ArticleProblem('The site answered with an error ($status).'),

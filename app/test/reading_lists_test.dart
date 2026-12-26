@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tomevoice_spike/article.dart' show FetchedPage;
 import 'package:tomevoice_spike/library_store.dart';
 import 'package:tomevoice_spike/reading_list.dart';
 import 'package:tomevoice_spike/reading_lists.dart';
@@ -186,7 +187,7 @@ void main() {
     site.put('weekly', 'The weekly', {
       'First week': [
         site.piece('a', '/news'),
-        site.piece('d', '/shut'),
+        site.piece('d', '/broken'),
         site.piece('b', '/medium'),
       ],
     });
@@ -200,12 +201,91 @@ void main() {
     await work;
     expect(await books(), hasLength(2));
     expect(site.asked.where((p) => p == '/news'), hasLength(1));
-    expect(lists.adding(pieces[1])?.problem, contains('would not let Anagnost in'));
+    expect(lists.adding(pieces[1])?.problem, contains('had a problem (error 500)'));
     // Tried again, it comes.
-    site.files['/shut'] = site.files['/short']!;
+    site.files['/broken'] = site.files['/short']!;
     await lists.add(store, weekly, [pieces[1]]);
     expect((await books()).length, 3);
     expect(lists.adding(pieces[1]), isNull);
+  });
+
+  test('a site that lets only a browser in is known for one, and its page is saved from there', () async {
+    site.put('weekly', 'The weekly', {
+      'First week': [
+        site.piece('d', '/shut', title: 'On locks', why: 'For the last page.'),
+        site.piece('a', '/news'),
+      ],
+    });
+    await lists.connect(store, '${site.base}/weekly.json');
+    final weekly = lists.lists.single;
+    final [d, a] = [...weekly.list.pieces];
+    expect((lists.onlyInBrowser(d), lists.onlyInBrowser(a)), (false, false));
+    await lists.add(store, weekly, [d]);
+    expect(lists.adding(d), isNull);
+    expect(await books(), isEmpty);
+    // Nor is another page of the site promised.
+    expect((lists.onlyInBrowser(d), lists.onlyInBrowser(a)), (true, true));
+    final again = ReadingLists.forTests();
+    await again.open(store);
+    expect(again.onlyInBrowser(d), isTrue);
+
+    // In the browser, and thought better of.
+    final shown = <Uri>[];
+    var looked = 0;
+    Future<void> see(FetchedPage? page) => lists.addSeen(store, weekly, d,
+        browser: (url, {words = false}) async {
+          shown.add(url);
+          return page;
+        },
+        preview: (article, problem, url) async {
+          looked++;
+          return article == null ? ArticleAction.cancel : ArticleAction.save;
+        });
+    final asked = site.asked.length;
+    await see(null);
+    expect((lists.adding(d), looked), (null, 0));
+    expect(await books(), isEmpty);
+    // Its article, as the browser had it: looked over, then kept.
+    await see(FetchedPage(url: d.url, html: '<html><head><title>On locks</title></head><body><article>${paragraphs(9)}</article></body></html>'));
+    expect(shown, [d.url, d.url]);
+    expect(looked, 1);
+    expect(site.asked.skip(asked), isNot(contains('/shut')), reason: 'the site is not asked for what it will not give');
+    final entry = (await books()).single;
+    expect((entry.title, lists.entryIdOf(d)), ('On locks', entry.id));
+    expect(lists.reasonOf(store, entry.id)?.why, 'For the last page.');
+
+    // A page of it that does come says that the site is open after all.
+    await lists.add(store, weekly, [a]);
+    expect(await books(), hasLength(2));
+    expect((lists.onlyInBrowser(d), lists.onlyInBrowser(a)), (true, false));
+  });
+
+  test('the whole of a paper is added: its page, or else its file', () async {
+    lists = ReadingLists.forTests(
+        whole: (page) => [for (final kind in const ['html', 'pdf']) page.replace(path: '/$kind${page.path}')]);
+    site.files.addAll({
+      '/html/one': '<html><head><title>One</title></head><body><article>${paragraphs(12)}</article></body></html>',
+      '/pdf/one': 500,
+      '/pdf/two': [for (var i = 0; i < 40; i++) 'What the second paper says, in its line $i, at some length.'].join('\n\n'),
+    });
+    site.put('weekly', 'The weekly', {
+      'First week': [
+        site.piece('1', '/one', title: 'Paper one'),
+        site.piece('2', '/two', title: 'Paper two', why: 'It answers the first.'),
+        site.piece('3', '/three', title: 'Paper three'),
+      ],
+    });
+    await lists.connect(store, '${site.base}/weekly.json');
+    final weekly = lists.lists.single;
+    final [one, two, three] = [...weekly.list.pieces];
+    site.asked.clear();
+    await lists.add(store, weekly, [one, two, three]);
+    expect(site.asked.where((p) => p != '/favicon.ico'), ['/html/one', '/html/two', '/pdf/two', '/html/three', '/pdf/three']);
+    final got = {for (final e in await books()) e.id: e.title};
+    expect(got[lists.entryIdOf(one)], 'One');
+    expect(got[lists.entryIdOf(two)], 'Paper two');
+    expect(lists.reasonOf(store, lists.entryIdOf(two))?.why, 'It answers the first.');
+    expect(lists.adding(three)?.problem, contains('not found'));
   });
 
   test('those whose turn has not come can be left out', () async {
