@@ -177,6 +177,23 @@ void main() {
     expect(find.text('Piece a'), findsOneWidget);
   });
 
+  testWidgets('when they cannot be read again, what there was stays, with its date', (tester) async {
+    keep({
+      'weekly': _feed('The weekly', ['First week'], [_piece('a', 'First week')]),
+    });
+    await show(tester, ReadingListsScreen(store: store, lists: lists));
+    expect(find.textContaining('What is here'), findsNothing);
+    // Every address answers a widget's test with an error.
+    await tester.tap(find.byTooltip('Look for new ones'));
+    // They are kept before it is said, a file's few steps later.
+    for (var i = 0; i < 8 && find.textContaining('What is here').evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
+    expect(find.textContaining('What is here was read on'), findsOneWidget);
+    expect(find.textContaining('Dec 20'), findsOneWidget);
+    expect(find.text('Piece a'), findsOneWidget);
+  });
+
   testWidgets('the line goes when it is put away', (tester) async {
     keep(
       {

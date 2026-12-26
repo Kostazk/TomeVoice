@@ -213,9 +213,14 @@ class _ReadingListsScreenState extends State<ReadingListsScreen> {
         if (problem != null) ...[
           const SizedBox(height: Gap.s),
           Text(
-            l.body == null || _lists.checked == null
-                ? problem
-                : '$problem What is here was read on ${MaterialLocalizations.of(context).formatMediumDate(_lists.checked!)}.',
+            // When all of them failed it is known when they last did not; of
+            // one that did, only that its copy is older than the others'.
+            switch (_lists.checked) {
+              _ when l.body == null => problem,
+              final then? when _lists.problem != null =>
+                '$problem What is here was read on ${MaterialLocalizations.of(context).formatMediumDate(then)}.',
+              _ => '$problem What is here is from before.',
+            },
             style: soft.copyWith(color: Skin.cautionOn(context)),
           ),
         ],
