@@ -1094,9 +1094,12 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
           children: [
             Icon(selected ? selectedIcon : icon, color: selected ? Skin.accentInkOf(context) : Skin.inkSoftOn(context)),
             const SizedBox(width: Gap.l),
-            Text(label,
-                style: Skin.ui(
-                    size: 16, weight: selected ? FontWeight.w700 : FontWeight.w500, color: Skin.inkOn(context))),
+            // In large type a name goes on a second line.
+            Expanded(
+              child: Text(label,
+                  style: Skin.ui(
+                      size: 16, weight: selected ? FontWeight.w700 : FontWeight.w500, color: Skin.inkOn(context))),
+            ),
           ],
         ),
       ),
@@ -1146,11 +1149,13 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
                   Icon(selected ? selectedIcon : icon,
                       color: selected ? Skin.accentInkOf(context) : Skin.inkSoftOn(context)),
                   const SizedBox(width: Gap.l),
-                  Text(label,
-                      style: Skin.ui(
-                          size: 16,
-                          weight: selected ? FontWeight.w700 : FontWeight.w500,
-                          color: Skin.inkOn(context))),
+                  Expanded(
+                    child: Text(label,
+                        style: Skin.ui(
+                            size: 16,
+                            weight: selected ? FontWeight.w700 : FontWeight.w500,
+                            color: Skin.inkOn(context))),
+                  ),
                 ],
               ),
             ),
