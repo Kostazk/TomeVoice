@@ -3647,7 +3647,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             crease: style.crease,
             spiral: style.spiral,
             tapToTurn: _prefs.tapToTurn,
-            endButton: widget.onReachedEnd == null ? null : _more(context),
+            endButton: widget.onReachedEnd != null ? _more(context) : (_canFinish ? _finishButton(context) : null),
             marks: _markedUnits,
             highlights: _highlights,
             onLink: _onLink,

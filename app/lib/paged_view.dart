@@ -343,7 +343,8 @@ class PagedBook extends StatefulWidget {
   final Color? spiral;
   final bool tapToTurn;
 
-  /// The page after the last chapter here (a web novel's next chapter).
+  /// The page after the last chapter here (a web novel's next chapter, an
+  /// article marked as finished).
   final Widget? endButton;
 
   /// Room kept clear at the top and foot, under the reader's bars.
@@ -654,6 +655,14 @@ class _PagedBookState extends State<PagedBook> {
     return _cut[c] ??= _cutChapter(c);
   }
 
+  /// The room the caption under picture or table [i] takes, [gap] below it: 0
+  /// when none follows before [to].
+  double _captionUnder(int i, int to, double gap) {
+    if (i + 1 >= to || _l.items[i + 1].block?.role != BlockRole.caption) return 0;
+    final apart = _apart(i + 1);
+    return gap + (apart?.over ?? 0) + (apart?.top ?? 0) + _lay(i + 1).lineTops.last + (apart?.bottom ?? 0);
+  }
+
   List<_Page> _cutChapter(int c) {
     final look = _look;
     final height = _pageHeight;
@@ -697,7 +706,10 @@ class _PagedBookState extends State<PagedBook> {
       if (item.isImage) {
         final size = _pictureSize(i);
         final h = size.height + 28;
-        if (y + over() + inTop + h + inFoot > height && pieces.isNotEmpty) close();
+        // With its caption, where one page holds the two.
+        final all = inTop + h + inFoot;
+        final both = all + _captionUnder(i, to, apart?.gap ?? 0);
+        if (y + over() + (both <= height ? both : all) > height && pieces.isNotEmpty) close();
         place(_Piece(_Kind.picture, i, 0, h, over: over(), inTop: inTop, inFoot: inFoot, gapAfter: apart?.gap ?? 0),
             unit: item.firstUnit < _l.units.length ? item.firstUnit : -1);
         continue;
@@ -705,9 +717,11 @@ class _PagedBookState extends State<PagedBook> {
       if (_isTable(i)) {
         final tops = _table(i).tops;
         final rows = tops.length - 1;
-        // Whole on the next page rather than cut, when it fits one and no more
-        // than half of this is left empty.
-        final all = inTop + tops.last + inFoot;
+        // Whole on the next page rather than cut, or parted from its caption,
+        // when it fits one and no more than half of this is left empty.
+        final alone = inTop + tops.last + inFoot;
+        final both = alone + _captionUnder(i, to, apart?.gap ?? paragraphGap(look));
+        final all = both <= height ? both : alone;
         if (all <= height && y + over() + all > height && y >= height / 2) close();
         // Else cut between its rows.
         for (var a = 0; a < rows;) {
@@ -1229,6 +1243,10 @@ class _PagedBookState extends State<PagedBook> {
     final minutes = (unitsLeft / _readingWpm).ceil();
     final marks = widget.marks;
     final end = _endOf(page);
+    // An article is one chapter: it has none to speak of, and its name stands
+    // at the head of its first page already.
+    final whole = _l.chapters.length == 1;
+    final opening = whole && page.startItem == 0 && page.startOffset == 0;
     final body = Padding(
         padding: EdgeInsets.fromLTRB(margin, widget.topInset, margin, widget.bottomInset),
         child: Column(
@@ -1238,7 +1256,7 @@ class _PagedBookState extends State<PagedBook> {
               height: _statusBand,
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(inCapitals(widget.chapterName(page.chapter)),
+                child: Text(opening ? '' : inCapitals(widget.chapterName(page.chapter)),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: look.status),
               ),
             ),
@@ -1260,7 +1278,9 @@ class _PagedBookState extends State<PagedBook> {
                 children: [
                   Expanded(
                     child: Text(
-                      minutes <= 0 ? 'END OF CHAPTER' : '$minutes MIN LEFT IN CHAPTER',
+                      minutes <= 0
+                          ? (whole ? 'THE END' : 'END OF CHAPTER')
+                          : (whole ? '$minutes MIN LEFT' : '$minutes MIN LEFT IN CHAPTER'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: look.status,

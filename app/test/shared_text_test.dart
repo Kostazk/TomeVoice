@@ -81,6 +81,9 @@ class _Site {
   /// What is answered at an address, for one test.
   final answers = <String, String>{};
 
+  /// The addresses that turn away whatever calls itself a browser.
+  final wary = <String>{};
+
   String get base => 'http://127.0.0.1:${server.port}';
 
   Future<void> start() async {
@@ -90,6 +93,11 @@ class _Site {
       final path = req.uri.path;
       hits[path] = (hits[path] ?? 0) + 1;
       final res = req.response;
+      if (wary.contains(path) && '${req.headers.value('user-agent')}'.startsWith('Mozilla')) {
+        res.statusCode = HttpStatus.tooManyRequests;
+        await res.close();
+        return;
+      }
       if (answers[path] case final said?) {
         res.headers.contentType = said.startsWith('<') ? ContentType.html : ContentType.json;
         res.write(said);
@@ -195,6 +203,14 @@ void main() {
     final idx = await store.index(all: true);
     return idx.categories.firstWhere((c) => c.id == e.categoryIn(idx.categories, idx.defaultCategory));
   }
+
+  test('a site that turns away browsers it does not believe is asked by the app\'s own name', () async {
+    site.wary.add('/news');
+    addTearDown(site.wary.clear);
+    final got = await readShared(store, '${site.base}/news') as SharedBook;
+    expect(got.entry.title, contains('rice'));
+    expect(site.hits['/news'], 2);
+  });
 
   test('an article asked for again takes its own place, with what its reader did to it', () async {
     final url = Uri.parse('${site.base}/news');

@@ -15,6 +15,18 @@ there, are [further down](#before-anagnost-tomevoices-releases).
   your place, quotes and bookmarks stay at their paragraphs whichever you read. Captions that a
   machine wrote down come out with gaps and some mistakes.
 
+- **A writer's own notes, kept.** The notes at the end of an article stay there, small and not read
+  out, when its text points at them; they used to go with the lists of sources, and a tap on a [1]
+  led nowhere. The lists of sources still go.
+
+- **Wikipedia opens again.** Its pages were turned away with "That site is busy". The app asks once
+  more by its own name when a site does not take it for a browser.
+
+- **Page by page, for articles.** A page's foot says how long is left, without speaking of a chapter
+  where there is only one, and after the last page is "Mark as finished", as at the foot of the
+  scrolling view. A picture or a table keeps its caption on its own page. A site's name on a tile
+  is readable over a white picture.
+
 - **Greek titles in one hand.** The μ in a Greek title no longer comes in thinner and lower than the
   letters round it.
 

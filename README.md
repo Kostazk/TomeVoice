@@ -52,7 +52,7 @@ browser may install apps. After that the app says when there is a newer one.
   being read is lit, and the voice goes on with the screen off.
 - **The site's own recording** when it has one (The New Yorker, Aeon, Kathimerini and others), with
   the text still lit in step and every sentence a tap away.
-- **Captions, footnotes, source numbers and emoji** are shown and not read out.
+- **Captions, notes, source numbers and emoji** are shown and not read out.
 - **Careful and Quick**: two speeds a tap apart, and a speed for each language.
 
 ### Tells you what it is
