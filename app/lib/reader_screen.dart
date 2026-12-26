@@ -954,10 +954,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       case FinishedChoice.again:
         unawaited(_reader.goTo(0, play: true));
       case FinishedChoice.library:
-        // Past Now Playing, if it is up, and off the book's page.
+        // Past Now Playing, if it is up, off the text, and past the book's
+        // own page, where it was opened from that.
         final nav = Navigator.of(context);
         nav.popUntil((r) => r == route || r.isFirst);
-        unawaited(nav.maybePop());
+        await nav.maybePop();
+        if (nav.mounted) nav.popUntil((r) => r.isFirst);
       case null:
         break;
     }
@@ -3170,7 +3172,33 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void _onLink(Block block, TextLink link) {
     if (_tapStopsScroll) return;
     final words = block.text.substring(link.start, link.end);
-    unawaited(showLinkSheet(context, link.href, words: words, via: _asVia()));
+    final id = noteOf(link);
+    if (id == null) {
+      unawaited(showLinkSheet(context, link.href, words: words, via: _asVia()));
+      return;
+    }
+    final note = _noteAt(id);
+    if (note.isNotEmpty) {
+      unawaited(showNoteSheet(context, note, mark: words, style: _style.look.text, via: _asVia()));
+    }
+  }
+
+  /// The note that begins at block [id]: that paragraph, and those after it
+  /// when the text points at one further on, where the next note begins.
+  List<Block> _noteAt(String id) {
+    final items = _l.items;
+    final from = items.indexWhere((it) => it.block?.id == id);
+    if (from < 0) return const [];
+    final begun = {
+      for (final it in items)
+        for (final l in it.block?.links ?? const <TextLink>[]) noteOf(l),
+    };
+    var to = from + 1;
+    while (to < items.length && items[to].block?.role == BlockRole.footnote && !begun.contains(items[to].block!.id)) {
+      to++;
+    }
+    final next = to < items.length && begun.contains(items[to].block?.id);
+    return [for (final it in items.sublist(from, next ? to : from + 1)) it.block!];
   }
 
   // ------------------------------------------------------------ bookmarks

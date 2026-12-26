@@ -3,8 +3,8 @@
 *For Anagnost 1.0.0, 26 December 2026.*
 
 Anagnost has no account, no advertising, no analytics and no server. What you save, read, quote and
-write stays on your phone. Summaries, tags, translations, voices and the reading of pictures are all
-made on the phone.
+write stays on your phone. Summaries, tags, voices and the reading of pictures are all made on the
+phone. Translations are not: DeepL makes them, when you ask for one.
 
 Something leaves the phone only when a feature needs it. This is all of it.
 
@@ -16,6 +16,7 @@ Something leaves the phone only when a feature needs it. This is all of it.
 | play a site's own recording | a request for the sound file | that site, or whoever keeps its recordings |
 | open a page in the browser inside the app | what any browser sends. What you sign in to stays signed in, on the phone | that site |
 | connect Instapaper | your access token, which articles have come, what you archive and what you highlight | Instapaper |
+| have something translated | that article's words and its title, with the key of your account | DeepL. Its terms say what it keeps, which can differ between a free and a paid plan |
 | back up to a server of your own | the backup, with your user name and password | the address you typed, and nobody else |
 | sync your places over WebDAV or KOReader | places, quotes, bookmarks and reading time. Never the articles, nor anything on a secret shelf | the address you typed |
 | download a voice or a model | a request for the file | GitHub or Hugging Face |

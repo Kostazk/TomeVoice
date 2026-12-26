@@ -135,8 +135,13 @@ class WordSpan {
 /// A stretch of text as character offsets, end exclusive.
 typedef TextStretch = ({int start, int end});
 
-/// A stretch of a block's text that leads to a page on the web.
+/// A stretch of a block's text that leads to a page on the web; or the number
+/// of a note, to the block here that the note begins ([noteOf]).
 typedef TextLink = ({int start, int end, String href});
+
+/// The id of the block that the note begins which [link] is the number of;
+/// null for a link to the web.
+String? noteOf(TextLink link) => link.href.startsWith('#') ? link.href.substring(1) : null;
 
 class Sentence {
   const Sentence({
@@ -289,7 +294,7 @@ class Block {
   final int? imageWidth;
   final int? imageHeight;
 
-  /// The words of it that lead to a page on the web, in order. A
+  /// The words of it that lead to a page on the web or to a note, in order. A
   /// [BlockRole.figure] with one stands for what is there: a video.
   final List<TextLink> links;
 

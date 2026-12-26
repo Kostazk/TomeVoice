@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,7 +15,8 @@ import 'ui.dart';
 
 // The links in an article's words: drawn with a thin line under them, and
 // opened by a tap, on the scroll (reader_text.dart) and on the pages
-// (paged_view.dart). Everywhere else a tap still brings the bars.
+// (paged_view.dart). The number of a note is one too, with no line: a tap
+// shows the note. Everywhere else a tap still brings the bars.
 
 /// The thin line under words that are a link, in [ink]'s own colour.
 Color linkLine(Color? ink) => (ink ?? const Color(0xFF808080)).withValues(alpha: 0.5);
@@ -22,10 +25,14 @@ Color linkLine(Color? ink) => (ink ?? const Color(0xFF808080)).withValues(alpha:
 /// from one offset to another lie in the boxes [boxesOf] gives; null when
 /// there is none.
 TextLink? linkUnder(List<TextLink> links, Offset local, List<TextBox> Function(int start, int end) boxesOf) {
-  for (final l in links) {
-    if (l.end <= l.start) continue;
-    for (final b in boxesOf(l.start, l.end)) {
-      if (b.toRect().inflate(5).contains(local)) return l;
+  // What is right under it, then what is near; the number of a note is small,
+  // and may be missed by more.
+  for (final (room, notes) in const [(0.0, false), (5.0, false), (12.0, true)]) {
+    for (final l in links) {
+      if (l.end <= l.start || (notes && noteOf(l) == null)) continue;
+      for (final b in boxesOf(l.start, l.end)) {
+        if (b.toRect().inflate(room).contains(local)) return l;
+      }
     }
   }
   return null;
@@ -144,11 +151,12 @@ TextStyle linkStyle(Color? ink) => TextStyle(
       decorationThickness: 1,
     );
 
-/// [start] to [end] of a paragraph, cut where its [links] begin and end.
+/// [start] to [end] of a paragraph, cut where its [links] to the web begin
+/// and end.
 Iterable<(int start, int end, bool linked)> cutAtLinks(List<TextLink> links, int start, int end) sync* {
   var at = start;
   for (final l in links) {
-    if (l.end <= at || l.start >= end) continue;
+    if (l.end <= at || l.start >= end || noteOf(l) != null) continue;
     final s = l.start < at ? at : l.start;
     final e = l.end > end ? end : l.end;
     if (s > at) yield (at, s, false);
@@ -156,6 +164,81 @@ Iterable<(int start, int end, bool linked)> cutAtLinks(List<TextLink> links, int
     at = e;
   }
   if (at < end) yield (at, end, false);
+}
+
+/// What the note [b] says, and the links in it: without the way back to the
+/// text that may stand before or after it ("↑", "↩"), or its own number where
+/// that is one.
+({String text, List<TextLink> links}) noteWords(Block b) {
+  final all = shownText(b);
+  final silent = [for (final s in b.sentences) ...s.silent];
+  var from = 0;
+  var to = all.length;
+  for (final r in silent) {
+    if (r.start >= from && r.end <= to && all.substring(from, r.start).trim().isEmpty) from = r.end;
+  }
+  for (final r in silent.reversed) {
+    if (r.start >= from && r.end <= to && all.substring(r.end, to).trim().isEmpty) to = r.start;
+  }
+  if (all.substring(from, to).trim().isEmpty) (from, to) = (0, all.length);
+  while (from < to && all.codeUnitAt(from) == 0x20) {
+    from++;
+  }
+  while (to > from && all.codeUnitAt(to - 1) == 0x20) {
+    to--;
+  }
+  return (
+    text: all.substring(from, to),
+    links: [
+      for (final l in b.links)
+        if (l.start >= from && l.end <= to && noteOf(l) == null) (start: l.start - from, end: l.end - from, href: l.href),
+    ],
+  );
+}
+
+final _numberInMark = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+
+/// A note over the page, from its number in the text as that is written
+/// there, [mark]: its paragraphs, set as [style].
+Future<void> showNoteSheet(BuildContext context, List<Block> note,
+    {required String mark, required TextStyle style, FoundVia? via}) {
+  final number = _numberInMark.stringMatch(mark);
+  return showModalBottomSheet<void>(
+    context: context,
+    sheetAnimationStyle: sheetMotion(context),
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SheetHeader(number == null ? 'Note' : 'Note $number'),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, b) in note.indexed)
+                    if (noteWords(b) case (:final text, :final links))
+                      Padding(
+                        padding: EdgeInsets.only(top: i == 0 ? 0 : Gap.m),
+                        child: LinkedText(
+                          text: text,
+                          links: links,
+                          style: style.copyWith(color: Skin.inkOn(ctx)),
+                          onLink: (l) => unawaited(showLinkSheet(ctx, l.href, words: text.substring(l.start, l.end), via: via)),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// What a tapped link offers: its page in the browser, or saved to read, as

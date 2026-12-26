@@ -101,7 +101,7 @@ Two models from Alibaba's [Qwen](https://github.com/QwenLM/Qwen3) family run on 
 | Model | Size | What for |
 |---|---|---|
 | 0.8B | 563 MB | up to three tags for everything saved, in seconds |
-| 4B | 2.7 GB | summaries, better titles, names for parts, translation: minutes for a long article |
+| 4B | 2.7 GB | summaries, better titles, names for parts: minutes for a long article |
 
 They were picked by trying several on real articles in English and Greek. A smaller one for summaries
 got people and arguments wrong too often to be worth its speed.
@@ -123,18 +123,22 @@ part it had reached if the phone stops it.
 
 ## Translation into English
 
-The larger model also puts an article, or the words of a video, into English, a few paragraphs at a time
-([`translated_text.dart`](../app/lib/translated_text.dart)). The article is not changed. The translation
-lies over it, paragraph for paragraph, which is why your place, quotes and pictures stay where they are
-when you go from one to the other.
+[DeepL](https://developers.deepl.com/docs) puts an article, or the words of a video, into English, with a
+key from the reader's own account ([`deepl.dart`](../app/lib/deepl.dart),
+[`article_translations.dart`](../app/lib/article_translations.dart)). Nothing is sent before there is a key
+and a translation is asked for; then it is that article's words and its title.
 
-An answer that is the original again, or far shorter or longer than the paragraph, is asked for once more,
-and after that the paragraph stays as it was written.
+The article is not changed. The translation lies over it, paragraph for paragraph
+([`translated_text.dart`](../app/lib/translated_text.dart)), which is why your place, quotes and pictures
+stay where they are when you go from one to the other.
 
-*Where it stops:* on a recent phone it does about 120 words a minute, so a 4,000-word essay takes half an
-hour. Clean text comes out well. Captions that a machine wrote down come out readable, with gaps, and
-with mistakes where the captions had them. English is the only language offered, because it is the only
-one the model writes well: its Greek mixed up plain terms.
+It is asked for some 8,000 characters at a time, each lot kept as it comes: one that is stopped, or cut off,
+goes on from there and pays for nothing twice. DeepL counts characters by the month, so the app asks what is
+left first, and does not begin an article that would run out half way.
+
+*Where it stops:* captions that a machine wrote down come out with gaps, and with mistakes where the captions
+had them. English is the only language offered. The phone's own model did this at first. It was slow, half an
+hour for a long essay, and is no longer used for it.
 
 ## The library
 

@@ -741,6 +741,27 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('the number of a note shows the note, without its way back', (tester) async {
+      phone(tester);
+      final book = ingestString(
+        '<html><head><title>The mill</title></head><body><h1>The mill</h1>'
+        '<p><sup><a href="#n1">[1]</a></sup> It burned in the spring, and was built again.</p>'
+        '<div role="doc-endnotes"><h2>Notes</h2><ol><li id="n1"><a href="#r1">↑</a> The parish book gives May. <a href="#r1">↩</a></li></ol></div>'
+        '</body></html>',
+        filename: 'mill.html',
+      );
+      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: ReadingLayout.build(book))));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Note 1'), findsNothing);
+      final words = find.textContaining('It burned in the spring', findRichText: true).first;
+      await tester.tapAt(tester.getTopLeft(words) + const Offset(8, 12));
+      await tester.pumpAndSettle();
+      expect(find.text('Note 1'), findsOneWidget);
+      expect(find.text('The parish book gives May.', findRichText: true), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
     testWidgets('pages of an article: no chapters spoken of, and a way to finish it after the last', (tester) async {
       ListeningPrefs.memory.pages = true;
       late LibraryStore store;
