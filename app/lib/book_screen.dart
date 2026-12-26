@@ -44,6 +44,7 @@ import 'listen_sheet.dart';
 import 'prefs.dart';
 import 'premium.dart';
 import 'reader_screen.dart';
+import 'reading_lists_screen.dart' show WhyReadSection;
 import 'relayout.dart';
 import 'rules_screen.dart';
 import 'shared_text.dart' show lookForRecording;
@@ -487,6 +488,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
             ],
           ),
         ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+        sliver: SliverToBoxAdapter(child: WhyReadSection(store: _store, entry: e)),
       ),
       if (localArticleBuild && l != null && !l.isEmpty &&
           (e.source == SourceKind.html || e.source == SourceKind.text || e.source == SourceKind.markdown ||

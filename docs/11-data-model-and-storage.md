@@ -53,6 +53,7 @@ books/<id>/             one folder per book (id: 16 hex digits, or web- and 16 m
                         with, and whether it is cut by them yet
   pasted                an article that was pasted ("titled" if it came with a title)
   via.json              an article: whose post it was found through, and the post's address
+  why.json              one that is on a reading list: why, as the list says, and which list
   cover.<ext>           an audiobook's cover
   tracks/               an audiobook's audio files; tracks-new/ while they are copied in;
                         never backed up (11.5)
@@ -137,6 +138,8 @@ tap-log.jsonl           2.6.4: the tap log (About > Tap log; off unless tap-log.
 instapaper.json         whose Instapaper account articles come from, up to when it has been
                         asked, what waits to be read and could not be, the ids that came, and
                         which quotes were highlighted there
+reading_lists.json      the address of the reading lists, the last good copy of each, what is
+                        new on them, and what was added from them (its address and its id)
 .secrets.json           catalogue and sync passwords, this phone's sync id and, from 2.0,
                         the AI keys, and from 2.9.0 the voice services' keys, and the
                         Instapaper token; never backed up

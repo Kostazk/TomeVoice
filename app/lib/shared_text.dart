@@ -175,14 +175,15 @@ Future<SharedOutcome> readShared(
   return run;
 }
 
-/// The page at [link], saved in another app, as an article: read from its
-/// own page, or from [copy], what that app has of it as a page, when the site
-/// will not let this one in or shows it much less. Added without asking: it
-/// was chosen there. Throws as [readShared] does.
+/// The page at [link], saved in another app or picked from a reading list, as
+/// an article: read from its own page, or from [copy], what that app has of
+/// it as a page, when the site will not let this one in or shows it much
+/// less. Added without asking: it was chosen there. Throws as [readShared]
+/// does.
 Future<SharedOutcome> readKept(
   LibraryStore store,
   Uri link, {
-  required Future<String?> Function() copy,
+  Future<String?> Function()? copy,
   String? title,
   CharsetDecoder? legacy,
   bool downloadImages = false,

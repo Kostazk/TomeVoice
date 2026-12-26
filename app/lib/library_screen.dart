@@ -41,6 +41,7 @@ import 'organise.dart';
 import 'organise_sheets.dart';
 import 'prefs.dart';
 import 'reader_screen.dart';
+import 'reading_lists_screen.dart' show NewOnListsLine;
 import 'secret_shelf.dart';
 import 'settings_screen.dart';
 import 'picture_words.dart';
@@ -1773,7 +1774,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                   final c = pages[p];
                   final books = _sorted(c.booksIn(idx).where((e) => shows(c, e)));
                   final since = _introduced.putIfAbsent('${c.id}/${_prefs.gridView}', DateTime.now);
-                  if (books.isEmpty) return _emptyPage(context, c, filtered: !filter.isEmpty);
+                  if (books.isEmpty) return _underNews(c, _emptyPage(context, c, filtered: !filter.isEmpty));
                   final articles = c.shelf != null && isArticlesShelf(c.shelf!);
                   final groups = _groupsOf(c, books);
                   final open = groups.where((g) => (c.id, g.id) == _openGroup).firstOrNull;
@@ -1791,7 +1792,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
                       pulls: c.stage == ReadState.finished,
                       // Mostly articles: tiles of their size.
                       small: articles || (c.stage != null && books.where(_isArticle).length * 2 >= books.length));
-                  if (c.stage != ReadState.finished || (topics.isEmpty && doneBooks == 0 && anthology == 0)) return page;
+                  if (c.stage != ReadState.finished || (topics.isEmpty && doneBooks == 0 && anthology == 0)) {
+                    return _underNews(c, page);
+                  }
                   return PulledDown(
                       // One picked stays in sight, so it can be let go.
                       keep: topic != null || onlyBooks || onlyAnthology,
@@ -1997,6 +2000,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WhenShown<LibraryScr
       ),
     )));
   }
+
+  /// [page], the shelf [c], with what is new on the reading lists over it
+  /// when it is where new articles are.
+  Widget _underNews(ShelfPage c, Widget page) =>
+      c.stage == ReadState.unread || (c.stage == null && c.shelf != null && isArticlesShelf(c.shelf!))
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [NewOnListsLine(store: _store), Expanded(child: page)],
+            )
+          : page;
 
   /// Something that unfolds below the header ([child]) or folds away (null).
   Widget _unfold(BuildContext context, Widget? child) => AnimatedSwitcher(
