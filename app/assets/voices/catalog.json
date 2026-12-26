@@ -5,7 +5,7 @@
   "models": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/ (GitHub release tts-models, full precision Piper/Kokoro/Kitten; INT8 Supertonic 3)",
   "cards": "https://huggingface.co/rhasspy/piper-voices (revision b4e358ffcb232591bf73a540e70f7de528e4174a)",
   "sherpaGenerator": "https://github.com/k2-fsa/sherpa-onnx/blob/6be6ddab3ae6c6bd64ef20d8a5154eaa9f65cd71/scripts/piper/generate.py",
-  "pocketGreek": "https://github.com/Kostazk/TomeVoice/releases/tag/model-pocket-tts-greek-int8-v1"
+  "pocketGreek": "https://github.com/Kostazk/Anagnost/releases/tag/model-pocket-tts-greek-int8-v1"
  },
  "packs": [
   {
@@ -73,7 +73,7 @@
    "file": "flow_lm_main_int8.onnx",
    "bytes": 89720252,
    "unpackedBytes": 151482316,
-   "archiveUrl": "https://github.com/Kostazk/TomeVoice/releases/download/model-pocket-tts-greek-int8-v1/pocket-tts-greek-int8-v1.tar.bz2",
+   "archiveUrl": "https://github.com/Kostazk/Anagnost/releases/download/model-pocket-tts-greek-int8-v1/pocket-tts-greek-int8-v1.tar.bz2",
    "archiveSha256": "320f8bb404e6dfa6327dc2e57faf32ae46ffc736ffb9bb7c9c15f86182dd7401",
    "sampleRate": 24000,
    "minMemoryMb": 0,

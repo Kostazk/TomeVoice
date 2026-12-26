@@ -1,7 +1,7 @@
 # Changelog
 
 What has changed in Anagnost, newest first. Its APKs are on
-[Releases](https://github.com/Kostazk/TomeVoice/releases). Anagnost was made from TomeVoice 2.17.0
+[Releases](https://github.com/Kostazk/Anagnost/releases). Anagnost was made from TomeVoice 2.17.0
 and counts its versions from 1.0.0; TomeVoice's own releases, which it has all the changes of up to
 there, are [further down](#before-anagnost-tomevoices-releases).
 
@@ -30,10 +30,9 @@ there, are [further down](#before-anagnost-tomevoices-releases).
 - **Page by page, for articles.** A page's foot says how long is left, without speaking of a chapter
   where there is only one, and after the last page is "Mark as finished", as at the foot of the
   scrolling view. A picture or a table keeps its caption on its own page, and the headings over it;
-  what the notes are called stays with the first of them.
-  The small player stays small when the voice starts, clear of the last lines; a tap on the page
-  opens it. A site's name on a tile is readable over a white picture. "Back to library", at the end of an
-  article, goes back to the library.
+  what the notes are called stays with the first of them. The small player stays small when the voice
+  starts, clear of the last lines; a tap on the page opens it. A site's name on a tile is readable
+  over a white picture. "Back to library", at the end of an article, goes back to the library.
 
 - **Pasted pages keep their tables.** A small table in what you paste stays a table, a short page is
   told from a passage by its menu and its foot. In saved pages too, a picture the page gives only to
