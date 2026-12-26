@@ -750,7 +750,7 @@ void main() {
         '</body></html>',
         filename: 'mill.html',
       );
-      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: ReadingLayout.build(book))));
+      await tester.pumpWidget(MaterialApp(home: ReaderScreen(layout: ReadingLayout.build(book, displayOnly: true))));
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Note 1'), findsNothing);
       final words = find.textContaining('It burned in the spring', findRichText: true).first;
