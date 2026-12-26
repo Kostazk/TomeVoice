@@ -5,6 +5,17 @@ What has changed in Anagnost, newest first. Its APKs are on
 and counts its versions from 1.0.0; TomeVoice's own releases, which it has all the changes of up to
 there, are [further down](#before-anagnost-tomevoices-releases).
 
+## Unreleased
+
+- **Reading lists.** A list someone keeps online, such as a weekly digest or a syllabus, has a page of
+  its own in the menu, by weeks or units, with what it says of each piece: who wrote it and where,
+  how long it is, why it is worth reading and who else says so. Paste its address once in Settings,
+  under Reading lists. A piece is added with a tap, or a whole week together, and nothing is added by
+  itself; what is in your library already is marked. Why it was on the list stays on the article's own
+  page. When a new week comes, a line over To read says so until you have looked. What must be paid
+  for, and books, open in your browser. The lists are kept for when there is no connection. They are
+  JSON feeds, or an OPML file that names several.
+
 ## 1.0.0 (2026-12-26)
 
 - **Translated into English or Greek, by DeepL.** An article, or the words of a video, has both in

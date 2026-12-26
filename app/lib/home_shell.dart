@@ -48,6 +48,8 @@ import 'prefs.dart';
 import 'premium_store.dart';
 import 'quote_files.dart';
 import 'reader_screen.dart';
+import 'reading_lists.dart';
+import 'reading_lists_screen.dart';
 import 'reading_rules.dart';
 import 'saved_screen.dart';
 import 'scheduler.dart' show PlaybackScheduler;
@@ -616,6 +618,8 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
       BookSync.instance.start(store);
       // Articles saved to Instapaper since.
       Instapaper.instance.start(store);
+      // What is new on the reading lists.
+      ReadingLists.instance.start(store);
       // The quotes as files, where the reader keeps them so.
       QuoteFiles.instance.start(store);
       store.placeChanges.addListener(_scheduleSync);
@@ -948,7 +952,11 @@ class _HomeShellState extends State<HomeShell> with WhenShown<HomeShell> {
               // Words looked up while reading, to learn.
               _item(context, Icons.spellcheck_rounded, Icons.spellcheck_rounded, 'Vocabulary',
                   selected: current == 'Vocabulary', onTap: () => _push('Vocabulary', (s) => VocabularyScreen(store: s))),
-              _heading(context, 'Find books'),
+              _heading(context, 'Find things to read'),
+              // Lists others keep online: a week's articles, a syllabus.
+              _item(context, Icons.checklist_rounded, Icons.checklist_rounded, 'Reading lists',
+                  selected: current == 'Reading lists',
+                  onTap: () => _push('Reading lists', (s) => ReadingListsScreen(store: s))),
               _item(context, Icons.travel_explore_rounded, Icons.travel_explore_rounded, 'Browse',
                   selected: on(_Place.browse), onTap: () => _go(_Place.browse)),
               _item(context, Icons.new_releases_outlined, Icons.new_releases_rounded, 'Updates',

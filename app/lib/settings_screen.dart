@@ -41,6 +41,7 @@ import 'premium.dart';
 import 'prefs.dart';
 import 'problem_report.dart';
 import 'quote_files_sheet.dart';
+import 'reading_lists_screen.dart';
 import 'relayout.dart';
 import 'rules_screen.dart';
 import 'scene.dart';
@@ -1022,6 +1023,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           subtitle: 'Articles you save on your computer come here',
                           onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
                             builder: (_) => InstapaperScreen(store: widget.store),
+                          ))),
+                        ),
+                        _Link(
+                          icon: Icons.checklist_rounded,
+                          title: 'Reading lists',
+                          subtitle: 'Kept online by you or by others, read from their address',
+                          onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => ReadingAddressScreen(store: widget.store),
                           ))),
                         ),
                         _Link(

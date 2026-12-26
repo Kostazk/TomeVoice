@@ -15,6 +15,7 @@ Something leaves the phone only when a feature needs it. This is all of it.
 | save a video, or get its words | a request for its page, as a browser makes | YouTube, TED, Vimeo or whichever site it is on |
 | play a site's own recording | a request for the sound file | that site, or whoever keeps its recordings |
 | open a page in the browser inside the app | what any browser sends. What you sign in to stays signed in, on the phone | that site |
+| follow reading lists | a request for the lists at the address you gave, every few hours while you use the app. Not what you add or read | whoever keeps them online |
 | connect Instapaper | your access token, which articles have come, what you archive and what you highlight | Instapaper |
 | have something translated | that article's words and its title, with the key of your account | DeepL. Its terms say what it keeps, which can differ between a free and a paid plan |
 | back up to a server of your own | the backup, with your user name and password | the address you typed, and nobody else |

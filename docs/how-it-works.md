@@ -166,6 +166,23 @@ for every browser, and a documented interface that a free account may use
 ([`instapaper.dart`](../app/lib/instapaper.dart)). What is saved there arrives when you open Anagnost.
 Finished articles and quotes can go back the other way.
 
+## Reading lists
+
+A list of things to read is a file someone keeps online: a [JSON Feed](https://www.jsonfeed.org/version/1.1/)
+each, and an OPML file that names several ([`reading_list.dart`](../app/lib/reading_list.dart)). Both are plain
+formats that other readers take too, so a list is not made for this app alone. What a list can say beyond a
+feed is under `_anagnost`, and every bit of it is optional: its sections in their order, and for each piece the
+section it is in, where and when it came out, how long it is, whether it must be paid for or can be skipped, and
+who speaks for it.
+
+The lists are asked for as the app opens, at most every few hours, and only what has changed is sent
+([`reading_lists.dart`](../app/lib/reading_lists.dart)). The last good copy of each is kept, so one that is broken
+or out of reach is still there to read from. Nothing on them enters the library by itself. A piece that is added
+is read from its own page, as a shared link is, and why it was on the list is kept beside it.
+
+*Where it stops:* some sites let only a browser in, and those pieces say so and open there. Of some others the
+page has only a summary; when what came is short, the list says how many words there were.
+
 ## Quotes and backups
 
 A quote is only yours if it outlives the app. Each article you quote from can have a plain file in a folder
