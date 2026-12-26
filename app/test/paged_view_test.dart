@@ -196,7 +196,7 @@ void main() {
         id: 'b$before',
         metadata: plain.metadata,
         sections: [
-          Section(id: 's', index: 0, title: '', blocks: [
+          Section(id: 's', index: 0, title: 'The mill', blocks: [
             for (var i = 0; i < before; i++) made(BlockRole.paragraph, 'Paragraph $i.'),
             made(BlockRole.heading, 'Western world'),
             made(BlockRole.heading, 'Classical antiquity'),
@@ -207,7 +207,7 @@ void main() {
         ],
         toc: const [],
         source: plain.source,
-      ));
+      ), displayOnly: true);
       controller = PagedController();
       await tester.pumpWidget(const SizedBox());
       await pump(tester, look(19));
@@ -220,6 +220,7 @@ void main() {
         expect(said(words), findsOneWidget, reason: '$words, after $before paragraphs');
       }
     }
+    await tester.pump(const Duration(milliseconds: 200));
   });
 
   testWidgets('a text size tapped up and up is cut once it rests, on the same sentence', (tester) async {
