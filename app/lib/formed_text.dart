@@ -397,8 +397,12 @@ FormedPage? articleInCopy(String html) {
 bool _wholePage(HtmlNode doc) {
   var parts = 0;
   var links = 0;
+  final has = <String>{};
   for (final e in doc.elements) {
-    if (_pageParts.contains(e.tag)) parts++;
+    if (_pageParts.contains(e.tag)) {
+      parts++;
+      has.add(e.tag);
+    }
     // A line that is a link and nothing else: a menu's, or a story's.
     if (e.tag == 'li' || e.tag == 'div' || e.tag == 'p') {
       final said = e.textContent.trim();
@@ -406,7 +410,8 @@ bool _wholePage(HtmlNode doc) {
       if (inside.length == 1 && said.isNotEmpty && said == inside.single.textContent.trim()) links++;
     }
   }
-  return parts >= 3 || links >= 12;
+  // The menu at a page's top and what is at its foot, copied together.
+  return parts >= 3 || links >= 12 || has.containsAll(const {'nav', 'footer'});
 }
 
 /// The heading the article [a] stands under in the copy.

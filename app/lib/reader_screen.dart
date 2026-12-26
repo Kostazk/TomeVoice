@@ -986,7 +986,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         _playerExpanded.value = false;
       } else if ((state == PlayState.loading || state == PlayState.playing) &&
           (_lastPlayerState == PlayState.idle || _lastPlayerState == PlayState.paused)) {
-        _playerExpanded.value = true;
+        // A page has room at its foot for the small player alone: the large
+        // one, until the page is tapped, would lie over the lines being read.
+        _playerExpanded.value = !_inPages || _chrome.value;
       }
       _lastPlayerState = state;
     }

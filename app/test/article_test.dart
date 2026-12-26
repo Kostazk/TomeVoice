@@ -827,6 +827,20 @@ void main() {
     expect(pasted.images.values.map((u) => u.path), ['/beds.jpg']);
   });
 
+  test('a caption goes with a picture that cannot be had, and stays with one that can', () {
+    final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables with one another.').join(' ');
+    String of(String figures) => extractArticle(
+          '<html><head><title>Garden</title></head><body><article><p>$body</p>$figures<p>$body</p></article></body></html>',
+          url: Uri.parse('https://example.org/story'),
+          includeImages: true,
+        ).html;
+    const lost = '<figure><div><img src="data:image/gif;base64,R0lGOD" alt="Beds"></div><figcaption>The beds in May. Photo: Ada Field</figcaption></figure>';
+    const spare = '<figure><img src="data:image/gif;base64,R0lGOD"><noscript><img src="/beds.jpg" width="900"></noscript><figcaption>The beds in June.</figcaption></figure>';
+    expect(of(lost), isNot(contains('The beds in May')));
+    expect(of(spare), contains('The beds in June'));
+    expect(pastedDocument('<p>$body</p>$lost<p>$body</p>', 'Garden').html, isNot(contains('The beds in May')));
+  });
+
   test("the site's icons, the largest first, drawings left out", () {
     final body = List.filled(12, 'The garden opens at noon and neighbours share vegetables.').join(' ');
     final a = extractArticle(

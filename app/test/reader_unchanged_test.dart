@@ -894,6 +894,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(holds(tester, book(tester).marked.value), isTrue, reason: 'the sentence held, on this page');
       expect(find.byTooltip('Pause'), findsOneWidget);
+      expect(find.byTooltip('Expand player'), findsOneWidget, reason: 'the large one would lie over the last lines');
       await finish(tester);
     });
 
