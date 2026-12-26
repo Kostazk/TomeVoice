@@ -129,11 +129,11 @@ class _ArticleMetadataSectionState extends State<ArticleMetadataSection> {
   @override
   Widget build(BuildContext context) {
     final id = widget.entry.id;
-    final working = _jobs.activeId == id && !_jobs.translating;
+    final working = _jobs.activeId == id;
     final waiting = _jobs.isWaiting(id);
     final summary = _draft?.summary ?? '';
     final written = summary.isNotEmpty;
-    final problem = _problem ?? (_jobs.failedId == id && !_jobs.translating ? _jobs.error : null);
+    final problem = _problem ?? (_jobs.failedId == id ? _jobs.error : null);
     // Long enough that a new one gets a summary by itself.
     final wanted = !written && widget.entry.wordCount >= articleSummaryWords;
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));

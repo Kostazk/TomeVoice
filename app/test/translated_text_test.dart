@@ -1,5 +1,5 @@
-// An article's words in English: what is asked of the model, what is taken
-// for an answer, and how the article is laid out by them.
+// An article's words in English: what is to be translated, and how the
+// article is laid out by it.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
@@ -91,30 +91,16 @@ void main() {
   });
 
   test('a few paragraphs are asked for together, and a long one in pieces', () {
-    final long = List.filled(60, 'Una frase de diez palabras que no dice casi nada.').join(' ');
+    final long = List.filled(400, 'Una frase de diez palabras que no dice casi nada.').join(' ');
     final batches = translationBatches(['uno', 'dos', long, 'tres']);
     expect(batches.first.map((p) => p.text).take(2), ['uno', 'dos']);
     final pieces = [for (final b in batches) ...b.where((p) => p.of == long)];
     expect(pieces.length, greaterThan(1));
     expect(pieces.map((p) => p.text).join(' '), long);
-    expect(pieces.every((p) => p.text.length <= 1500 && p.pieces == pieces.length), isTrue);
-    expect(translationBatches([for (var i = 0; i < 12; i++) 'p$i']).map((b) => b.length), [5, 5, 2]);
+    expect(pieces.every((p) => p.text.length <= 8000 && p.pieces == pieces.length), isTrue);
+    expect(translationBatches([for (var i = 0; i < 60; i++) 'p$i']).map((b) => b.length), [25, 25, 10]);
     // Captions with no full stop from end to end.
-    final run = List.filled(900, 'palabra').join(' ');
+    final run = List.filled(3000, 'palabra').join(' ');
     expect(translationBatches([run]).expand((b) => b).map((p) => p.text).join(' '), run);
-  });
-
-  test('an answer that is no translation is known', () {
-    final text = _english.keys.first, english = _english.values.first;
-    expect(translates(text, english, 'es'), isTrue);
-    expect(translates(text, '', 'es'), isFalse);
-    expect(translates(text, 'The mill.', 'es'), isFalse, reason: 'most of it is missing');
-    expect(translates(text, '$english $english $english', 'es'), isFalse);
-    expect(translates(text, 'El viejo molino se encuentra junto al río desde hace cien años, y nadie sabe quién lo hizo.', 'es'), isFalse,
-        reason: 'said again in Spanish');
-    const greek = 'Ο γέρος έβγαλε το καπέλο του, κάθισε στο πεζούλι και κοίταξε τη θάλασσα.';
-    expect(translates(greek, greek, 'el'), isFalse);
-    expect(translates(greek, 'The old man took off his cap, sat on the bench and looked at the sea.', 'el'), isTrue);
-    expect(translates('Ada Field', 'Ada Field', 'es'), isTrue, reason: 'a name is the same in both');
   });
 }

@@ -7,25 +7,30 @@ there, are [further down](#before-anagnost-tomevoices-releases).
 
 ## 1.0.0 (2026-12-26)
 
-- **Translated into English, on the phone.** An article, or the words of a video, in a language you
-  do not seem to read has a line on its page that offers it in English; for any other language it is
-  in the article's menu. The model that writes the summaries does it, a few paragraphs at a time:
-  about 120 words a minute on a recent phone, so half an hour for a long essay, with the screen off
-  if you like. One that is stopped goes on from where it was. The original is kept, a tap away, and
-  your place, quotes and bookmarks stay at their paragraphs whichever you read. Captions that a
-  machine wrote down come out with gaps and some mistakes.
+- **Translated into English, by DeepL.** An article, or the words of a video, in a language you do
+  not seem to read has a line on its page that offers it in English; for any other language it is in
+  the article's menu. DeepL does it, with a key from an account of your own, which you paste in
+  Settings under Translation. That article's words and its title are sent to DeepL, and only when
+  you ask. What is translated is kept as it comes, so one that is stopped goes on from where it was;
+  one that needs more characters than your plan has left this month is not begun. The original is
+  kept, a tap away, and your place, quotes and bookmarks stay at their paragraphs whichever you
+  read. Captions that a machine wrote down come out with gaps and some mistakes.
+
+- **Summaries you can read.** The summary of an article in a language you do not seem to read is
+  written in English, with its title and the names of its parts.
 
 - **A writer's own notes, kept.** The notes at the end of an article stay there, small and not read
-  out, when its text points at them; they used to go with the lists of sources, and a tap on a [1]
-  led nowhere. The lists of sources still go.
+  out, when its text points at them; they used to go with the lists of sources. A tap on a [1] shows
+  the note over the page. The lists of sources still go.
 
 - **Wikipedia opens again.** Its pages were turned away with "That site is busy". The app asks once
   more by its own name when a site does not take it for a browser.
 
 - **Page by page, for articles.** A page's foot says how long is left, without speaking of a chapter
   where there is only one, and after the last page is "Mark as finished", as at the foot of the
-  scrolling view. A picture or a table keeps its caption on its own page. A site's name on a tile
-  is readable over a white picture.
+  scrolling view. A picture or a table keeps its caption on its own page, and the headings over it.
+  A site's name on a tile is readable over a white picture. "Back to library", at the end of an
+  article, goes back to the library.
 
 - **Greek titles in one hand.** The μ in a Greek title no longer comes in thinner and lower than the
   letters round it.

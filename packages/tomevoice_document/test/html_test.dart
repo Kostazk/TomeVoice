@@ -290,13 +290,27 @@ void main() {
       expect(again.withRole(BlockRole.quote).links, blocks.single.links);
     });
 
-    test('not one within the book, or with no words, or that is a note’s number', () {
+    test('not one within the book, or with no words', () {
       final blocks = blocksFromHtml('<p>Words<a href="#n1">1</a> and <a href="chapter2.html">more</a>'
           '<a href="https://a.example/"><img src="x.png" alt=""/></a>.</p>'
           '<p><a href="https://a.example/"> </a></p><p id="n1">1 The note.</p>', href: 'c.xhtml');
       expect([for (final b in blocks) if (b.role != BlockRole.figure) b.text], ['Words1 and more.', '1 The note.']);
-      expect(blocks.expand((b) => b.links), isEmpty);
+      expect(blocks.expand((b) => b.links).where((l) => noteOf(l) == null), isEmpty);
       expect(blocks.first.sentences.first.silent, isNotEmpty, reason: 'the number is still not said');
+    });
+
+    test('a note’s number leads to its note, and is still not said', () {
+      final blocks = blocksFromHtml('<p>The mill<sup><a href="#n1">[1]</a></sup> burned<a href="#n2">2</a>. It was<a href="#none">3</a> built again.</p>'
+          '<div role="doc-endnotes"><h2>Notes</h2><ol><li id="n1"><a href="#r1">↑</a> In May.</li></ol>'
+          '<p><a name="n2">2.</a> Twice.</p></div>', href: 'c.xhtml');
+      final text = blocks.first;
+      expect(text.text, 'The mill[1] burned2. It was3 built again.');
+      expect([for (final l in text.links) text.text.substring(l.start, l.end)], ['[1]', '2']);
+      final led = [for (final l in text.links) blocks.singleWhere((b) => b.id == noteOf(l))];
+      expect([for (final b in led) b.text], ['↑ In May.', '2. Twice.']);
+      expect(led.every((b) => b.role == BlockRole.footnote), isTrue);
+      expect(text.sentences.expand((s) => s.silent), hasLength(3));
+      expect(Block.fromJson(text.toJson()).links, text.links);
     });
 
     test('over a line break each paragraph has its own part or none', () {

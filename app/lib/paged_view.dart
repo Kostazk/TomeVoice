@@ -638,7 +638,9 @@ class _PagedBookState extends State<PagedBook> {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     var w = math.min(_widthOf(item), iw / dpr * 2.2);
     var h = w * ih / iw;
-    final most = _pageHeight - 28;
+    // On one page with the headings over it and its caption, as far as that
+    // leaves it most of the page.
+    final most = math.max(_pageHeight * 0.6, _pageHeight - 28 - _besidePicture(item));
     if (h > most) {
       w = w * most / h;
       h = most;
@@ -653,6 +655,33 @@ class _PagedBookState extends State<PagedBook> {
       _cutFor = key;
     }
     return _cut[c] ??= _cutChapter(c);
+  }
+
+  /// What stands with picture [i]: the headings right over it, and its caption.
+  double _besidePicture(int i) {
+    final c = _l.items[i].chapter;
+    var room = _captionUnder(i, _chapterEnd(c), _apart(i)?.gap ?? 0);
+    for (var j = i - 1; j >= _l.chapterFirstItem[c] && _isHeading(j); j--) {
+      room += _headingRoom(j);
+    }
+    return room;
+  }
+
+  bool _isHeading(int i) => _l.items[i].isTitle || _l.items[i].block?.role == BlockRole.heading;
+
+  /// Heading [i] with the space above it and below.
+  double _headingRoom(int i) => 12 + _lay(i).lineTops.last + (_apart(i)?.gap ?? 18);
+
+  /// The least of item [i] that has to stand on the page of a heading over
+  /// it: two lines, a table's first rows, a picture and its caption; under
+  /// another heading, what that has to have.
+  double _leastOf(int i, int to) {
+    if (i >= to) return 0;
+    final item = _l.items[i];
+    if (item.isImage) return _pictureSize(i).height + 28 + _captionUnder(i, to, _apart(i)?.gap ?? 0);
+    if (_isHeading(i)) return _headingRoom(i) + _leastOf(i + 1, to);
+    final tops = _topsOf(i)!;
+    return tops[math.min(_isTable(i) ? math.max(2, item.block!.look.heads + 1) : 2, tops.length - 1)];
   }
 
   /// The room the caption under picture or table [i] takes, [gap] below it: 0
@@ -764,8 +793,9 @@ class _PagedBookState extends State<PagedBook> {
       if (heading) {
         // A heading stays with what follows it: never last on a page.
         final h = above + tops.last;
-        final next = i + 1 < to ? _topsOf(i + 1) : null;
-        final needs = h + gap + (next != null && next.length > 2 ? next[2] : 0);
+        final least = _leastOf(i + 1, to);
+        // What no page has room for is not waited for.
+        final needs = h + gap + (h + gap + least <= height ? least : 0);
         if (y + needs > height && pieces.isNotEmpty) close();
         // Its space above only between paragraphs, not at a page's top.
         final pad = y > 0 ? above : 0.0;
@@ -1529,6 +1559,7 @@ class _SlicePainter extends CustomPainter {
       laid.painter.paint(canvas, Offset.zero);
     }
     for (final l in links) {
+      if (noteOf(l) != null) continue;
       _underline(canvas, l.start, l.end, linkLine(laid.painter.text?.style?.color), thin: true);
     }
     for (final (s, e, c) in lines) {

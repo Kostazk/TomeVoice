@@ -21,6 +21,7 @@ import 'brand.dart';
 import 'categories_screen.dart';
 import 'dictionary/dictionaries_screen.dart';
 import 'chimes.dart';
+import 'deepl_screen.dart';
 import 'folders.dart';
 import 'guide.dart';
 import 'import_screen.dart';
@@ -1007,6 +1008,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                           ),
                         ],
                         const SizedBox(height: Gap.s),
+                        _Link(
+                          icon: Icons.translate_rounded,
+                          title: 'Translation',
+                          subtitle: 'Articles in other languages into English, by DeepL with a key of yours',
+                          onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => DeepLScreen(store: widget.store),
+                          ))),
+                        ),
                         _Link(
                           icon: Icons.move_to_inbox_rounded,
                           title: 'Instapaper',

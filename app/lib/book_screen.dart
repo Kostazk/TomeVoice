@@ -11,6 +11,7 @@ import 'article_headings.dart';
 import 'article_metadata.dart';
 import 'article_metadata_section.dart';
 import 'article_translation_row.dart';
+import 'article_translations.dart';
 import 'greek_text.dart';
 import 'local_article_model.dart';
 import 'book_actions.dart';
@@ -114,6 +115,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _catalog.addListener(_rebuild);
     ListeningPrefs.revision.addListener(_rebuild);
     ArticleMetadataJobs.instance.addListener(_readSummary);
+    ArticleTranslations.instance.addListener(_takeEnglish);
     JournalStore.instance.changes.addListener(_rebuild);
     unawaited(_catalog.ensureLoaded());
     unawaited(_load());
@@ -127,6 +129,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _catalog.removeListener(_rebuild);
     ListeningPrefs.revision.removeListener(_rebuild);
     ArticleMetadataJobs.instance.removeListener(_readSummary);
+    ArticleTranslations.instance.removeListener(_takeEnglish);
     JournalStore.instance.changes.removeListener(_rebuild);
     _scroll.dispose();
     super.dispose();
@@ -152,16 +155,13 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
   String? _foreign;
   bool _offersEnglish = false;
 
-  /// Whether the phone, or a few other things in the library [idx], are in
-  /// [language].
-  bool _reads(String language, LibraryIndex idx) =>
-      WidgetsBinding.instance.platformDispatcher.locales.any((l) => l.languageCode == language) ||
-      idx.entries.where((e) => e.id != _entry.id && e.language?.split(RegExp('[-_]')).first == language).length >= 3;
+  /// Its translation is finished: read by it from now on.
+  void _takeEnglish() {
+    if (_store.translationOf(_entry.id)?.waits ?? false) whenShown(_loadAgain);
+  }
 
   Future<void> _readSummary() async {
     if (!localArticleBuild) return;
-    // Its translation is finished: read by it from now on.
-    if (_store.translationOf(_entry.id)?.waits ?? false) whenShown(_loadAgain);
     final got = await ArticleMetadataJobs.instance.read(_store, _entry.id);
     if (mounted && (got?.title != _summary?.title || got?.summary != _summary?.summary)) setState(() => _summary = got);
   }
@@ -190,7 +190,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         _remembered = File(MemoryDb.pathIn(_store.bookDir(_entry.id))).existsSync();
         _headings = _headingsOf(layout, _entry);
         _foreign = !_article ? null : _store.translationOf(_entry.id)?.from ?? foreignLanguage(layout.book);
-        _offersEnglish = _foreign != null && !_reads(_foreign!, idx);
+        _offersEnglish = _foreign != null && !readerReads(_foreign!, idx, except: _entry.id);
         _cursor = cursor;
         _index = idx;
       });
@@ -800,7 +800,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     const PopupMenuItem(value: 'chapters', child: Text('Chapters…')),
                   if (localArticleBuild && LocalArticleModel.summaries.ready && !_summarised)
                     const PopupMenuItem(value: 'summarise', child: Text('Summarise')),
-                  if (localArticleBuild && _foreign != null && !(_store.translationOf(_entry.id)?.done ?? false))
+                  if (_foreign != null && !(_store.translationOf(_entry.id)?.done ?? false))
                     const PopupMenuItem(value: 'translate', child: Text('Translate into English')),
                   const PopupMenuItem(value: 'via', child: Text('Found via…')),
                   if (_store.recordingOf(_entry.id)?.here ?? false)
@@ -872,9 +872,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     more: Icons.open_in_new_rounded,
                   ),
                 ),
-        if (localArticleBuild)
-          if (_foreign case final language?)
-            ArticleTranslationRow(store: _store, entry: e, language: language, offer: _offersEnglish),
+        if (_foreign case final language?)
+          ArticleTranslationRow(store: _store, entry: e, language: language, offer: _offersEnglish),
         if (_store.recordingOf(e.id) case final recording?)
           ListenableBuilder(
             listenable: recording,

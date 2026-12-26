@@ -6,8 +6,8 @@ this repository. `CLAUDE.md` and `GEMINI.md` point here.
 ## What Anagnost is
 
 A free, GPL-3.0 Android app (Flutter/Dart, with Kotlin for the Android side) for articles: saved from
-links, pasted pages, X threads, videos and Instapaper, tagged, summarised and translated by models on the
-phone, read aloud, and kept in an anthology. It opens books and documents too. There is no server and no
+links, pasted pages, X threads, videos and Instapaper, tagged and summarised by models on the phone,
+translated by DeepL with the reader's key, read aloud, and kept in an anthology. It opens books and documents too. There is no server and no
 account.
 
 It was made from [TomeVoice](https://github.com/Sayandeep1013/TomeVoice) 2.17.0 and is an app of its own.
@@ -24,7 +24,8 @@ TomeVoice's changes can still be merged in, so keep ours apart from its code whe
 
 ## What holds everywhere
 
-- **On the phone.** Nothing about an article is sent anywhere to be worked on.
+- **On the phone.** Nothing about an article is sent anywhere to be worked on, but to DeepL when its reader
+  asks for a translation. The models on the phone do not translate: the owner's decision.
 - **By shape, not by site.** No rule that names a website, unless it is for a service we ask on purpose
   (X by way of FxTwitter, Instapaper).
 - **No upkeep by the month.** Nothing that breaks whenever a site is redesigned. Lean on projects that are

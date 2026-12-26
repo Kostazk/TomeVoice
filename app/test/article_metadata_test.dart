@@ -104,6 +104,10 @@ void main() {
         'Article language: English\nOriginal title: Bill Gates’s African Miracle\n\nArticle body:\nText.');
     expect(articleMetadataBody('Text.', title: ' '), 'Text.');
     expect(articleMetadataPrompt(const []), contains('original title'));
+    // For a reader who does not read Spanish.
+    expect(articleMetadataPrompt(const [], language: 'Spanish', english: true),
+        allOf(contains('in English, though the text'), isNot(contains('Prefer Spanish'))));
+    expect(articleMetadataPrompt(const [], language: 'Spanish'), contains('Prefer Spanish'));
   });
 
   test('an article takes the suggested title, never over a name of the reader’s', () {

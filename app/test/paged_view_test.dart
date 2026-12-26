@@ -176,6 +176,52 @@ void main() {
     expect((tapped.length, middle), (1, 1));
   });
 
+  testWidgets('headings stay with the picture they stand over, and it with its caption', (tester) async {
+    phone(tester);
+    final block = ingestString('Words.', filename: 'a.md').sections.first.blocks.first;
+    Block made(BlockRole role, String text, {String? image}) => Block(
+          id: '$role$text',
+          role: role,
+          text: text,
+          sentences: text.isEmpty ? const [] : [Sentence(startOffset: 0, endOffset: text.length, words: const [])],
+          anchor: block.anchor,
+          image: image,
+          imageWidth: image == null ? null : 900,
+          imageHeight: image == null ? null : 1000,
+        );
+    // However much of the page is taken by what comes before.
+    for (var before = 1; before <= 24; before += 1) {
+      final plain = ingestString('Words.', filename: 'a.md');
+      layout = ReadingLayout.build(Book(
+        id: 'b$before',
+        metadata: plain.metadata,
+        sections: [
+          Section(id: 's', index: 0, title: '', blocks: [
+            for (var i = 0; i < before; i++) made(BlockRole.paragraph, 'Paragraph $i.'),
+            made(BlockRole.heading, 'Western world'),
+            made(BlockRole.heading, 'Classical antiquity'),
+            made(BlockRole.figure, '', image: 'mill.jpg'),
+            made(BlockRole.caption, 'A model of a mill.'),
+            for (var i = 0; i < 9; i++) made(BlockRole.paragraph, 'After $i.'),
+          ]),
+        ],
+        toc: const [],
+        source: plain.source,
+      ));
+      controller = PagedController();
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, look(19));
+      Finder said(String words) => find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '') == words);
+      for (var i = 0; i < 6 && said('A model of a mill.').evaluate().isEmpty; i++) {
+        controller.turn(1);
+        await tester.pumpAndSettle();
+      }
+      for (final words in ['Western world', 'Classical antiquity', 'A model of a mill.']) {
+        expect(said(words), findsOneWidget, reason: '$words, after $before paragraphs');
+      }
+    }
+  });
+
   testWidgets('a text size tapped up and up is cut once it rests, on the same sentence', (tester) async {
     phone(tester);
     await pump(tester, look(19));

@@ -124,7 +124,26 @@ List<Block> blocksFromHtml(
     walker.notes = {...notes, ..._forwardNotes(body, walker)};
     walker.walk(body, language, inherited: null);
   }
-  return (blocks: joinDropCaps(_notesHeading(walker.out)), anchors: walker.anchors);
+  return (blocks: joinDropCaps(_toNotes(_notesHeading(walker.out), walker.anchors)), anchors: walker.anchors);
+}
+
+/// [blocks] with the numbers of notes leading to the blocks those begin, by
+/// their ids, where they led to an element's; a number whose note is not
+/// here, or is not shown as one, leads nowhere.
+List<Block> _toNotes(List<Block> blocks, Map<String, int> anchors) {
+  if (!blocks.any((b) => b.links.any((l) => noteOf(l) != null))) return blocks;
+  TextLink? led(TextLink l) {
+    final id = noteOf(l);
+    if (id == null) return l;
+    final at = anchors[id];
+    if (at == null || at >= blocks.length || blocks[at].role != BlockRole.footnote) return null;
+    return (start: l.start, end: l.end, href: '#${blocks[at].id}');
+  }
+
+  return [
+    for (final b in blocks)
+      if (b.links.isEmpty) b else b.withLinks([for (final l in b.links) if (led(l) case final to?) to]),
+  ];
 }
 
 /// The text of each element of [html] whose id is in [ids], as the walker
@@ -419,6 +438,16 @@ class _Walker {
     final path = link.substring(0, hash);
     if (path.isNotEmpty && (href == null || _resolve(path) != href)) return null;
     return _decode(link.substring(hash + 1));
+  }
+
+  /// The id of the note in this document that the number [marker] leads to:
+  /// a link, or what one stands in (`<sup><a href="#n1">1</a></sup>`).
+  String? noteBehind(XmlElement marker) {
+    final link = marker.localName.toLowerCase() == 'a'
+        ? marker
+        : marker.descendants.whereType<XmlElement>().where((e) => e.localName.toLowerCase() == 'a').firstOrNull;
+    final id = link == null ? null : sameDocument(_href(link));
+    return notes.contains(id) ? id : null;
   }
 
   /// Whether a link points at a place inside this book.
@@ -826,7 +855,14 @@ String _inlineText(List<XmlNode> nodes, _Walker walker) {
     if (id != null) walker.pending.add(id);
     if (((name == 'a' || name == 'sup' || name == 'span') && _isMarker(n, walker, tail)) ||
         (name == 'a' && _isBacklink(n))) {
+      final note = walker.noteBehind(n);
+      final marks = note == null ? null : linkMarks(walker.hrefs.length);
+      if (marks != null) {
+        walker.hrefs.add('#$note');
+        buf.write(marks.open);
+      }
       write(silentMark(collapseWhitespace(n.innerText.replaceAll(_ownMarks, ''))));
+      if (marks != null) buf.write(marks.close);
       return;
     }
     final edge = _isBlockLevel(name);

@@ -2,32 +2,29 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'article_metadata.dart';
-import 'article_models_screen.dart';
+import 'article_translations.dart';
+import 'deepl.dart';
+import 'deepl_screen.dart';
 import 'library_store.dart';
-import 'local_article_model.dart';
 import 'relayout.dart' show readTranslated;
 import 'theme.dart';
-import 'translated_text.dart';
 import 'ui.dart';
 import 'voices.dart' show languageName;
 
-/// [entry], which is in [language], put into English by the model on the
-/// phone; or where the model is had, when it is not here.
+/// [entry] put into English by DeepL; first, when that has no key yet, the
+/// page to give it one.
 Future<void> translateArticle(BuildContext context, LibraryStore store, LibraryEntry entry) async {
-  final jobs = ArticleMetadataJobs.instance;
-  if (!LocalArticleModel.summaries.ready) {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ArticleModelsScreen(store: store)));
-    return;
+  await DeepL.instance.open(store.root);
+  if (!context.mounted) return;
+  if (!DeepL.instance.connected) {
+    final ready = await Navigator.of(context)
+        .push(MaterialPageRoute<bool>(builder: (_) => DeepLScreen(store: store, asked: true)));
+    if (ready != true || !context.mounted) return;
   }
-  final minutes = translationMinutes(entry.wordCount);
-  showSnack(
-    context,
-    'About ${minutes == 1 ? 'a minute' : '$minutes minutes'}, and it goes on with the screen off.'
-    '${entry.video?.words ?? false ? ' A machine wrote the captions down, so expect gaps and mistakes.' : ''}',
-    long: true,
-  );
-  await jobs.translate(store, entry);
+  if (entry.video?.words ?? false) {
+    showSnack(context, 'A machine wrote the captions down, so expect gaps and mistakes.', long: true);
+  }
+  await ArticleTranslations.instance.translate(store, entry);
 }
 
 /// On the page of an article in another language than its reader seems to
@@ -50,7 +47,7 @@ class ArticleTranslationRow extends StatefulWidget {
 }
 
 class _ArticleTranslationRowState extends State<ArticleTranslationRow> {
-  final _jobs = ArticleMetadataJobs.instance;
+  final _jobs = ArticleTranslations.instance;
   bool _changing = false;
 
   @override
@@ -88,18 +85,14 @@ class _ArticleTranslationRowState extends State<ArticleTranslationRow> {
     final tongue = languageName(widget.language);
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));
     if (_jobs.isTranslating(id)) {
-      final working = _jobs.activeId == id && _jobs.translating;
       return Row(
         children: [
-          Flexible(child: Text(working ? _jobs.phase : 'Its translation waits its turn.', style: faint)),
-          TextButton(
-            onPressed: () => unawaited(_jobs.stopTranslating(widget.store, id)),
-            child: const Text('Stop'),
-          ),
+          Flexible(child: Text(_jobs.phaseOf(id), style: faint)),
+          TextButton(onPressed: () => _jobs.stop(id), child: const Text('Stop')),
         ],
       );
     }
-    final problem = _jobs.failedId == id && _jobs.translating ? _jobs.error : null;
+    final problem = _jobs.problemOf(id);
     final done = kept?.done ?? false;
     final begun = !done && (kept?.said.isNotEmpty ?? false);
     if (!done && !begun && !widget.offer && problem == null) return const SizedBox.shrink();
