@@ -362,7 +362,7 @@ class _ReaderSkeleton extends StatelessWidget {
                   children: [
                     RoundButton(
                       icon: Icons.arrow_back_rounded,
-                      tooltip: 'Back to library',
+                      tooltip: 'Back',
                       onTap: () => Navigator.of(context).maybePop(),
                     ),
                     const SizedBox(width: 10),

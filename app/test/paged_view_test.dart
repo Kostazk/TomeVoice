@@ -176,20 +176,21 @@ void main() {
     expect((tapped.length, middle), (1, 1));
   });
 
-  testWidgets('headings stay with the picture they stand over, and it with its caption', (tester) async {
+  Block made(BlockRole role, String text, {String? image}) => Block(
+        id: '$role$text',
+        role: role,
+        text: text,
+        sentences: text.isEmpty ? const [] : [Sentence(startOffset: 0, endOffset: text.length, words: const [])],
+        anchor: ingestString('Words.', filename: 'a.md').sections.first.blocks.first.anchor,
+        image: image,
+        imageWidth: image == null ? null : 900,
+        imageHeight: image == null ? null : 1000,
+      );
+
+  /// Whatever [together] says is on one page, however much of it is taken by
+  /// what comes before [blocks].
+  Future<void> staysTogether(WidgetTester tester, List<Block> blocks, List<String> together) async {
     phone(tester);
-    final block = ingestString('Words.', filename: 'a.md').sections.first.blocks.first;
-    Block made(BlockRole role, String text, {String? image}) => Block(
-          id: '$role$text',
-          role: role,
-          text: text,
-          sentences: text.isEmpty ? const [] : [Sentence(startOffset: 0, endOffset: text.length, words: const [])],
-          anchor: block.anchor,
-          image: image,
-          imageWidth: image == null ? null : 900,
-          imageHeight: image == null ? null : 1000,
-        );
-    // However much of the page is taken by what comes before.
     for (var before = 1; before <= 24; before += 1) {
       final plain = ingestString('Words.', filename: 'a.md');
       layout = ReadingLayout.build(Book(
@@ -198,11 +199,7 @@ void main() {
         sections: [
           Section(id: 's', index: 0, title: 'The mill', blocks: [
             for (var i = 0; i < before; i++) made(BlockRole.paragraph, 'Paragraph $i.'),
-            made(BlockRole.heading, 'Western world'),
-            made(BlockRole.heading, 'Classical antiquity'),
-            made(BlockRole.figure, '', image: 'mill.jpg'),
-            made(BlockRole.caption, 'A model of a mill.'),
-            for (var i = 0; i < 9; i++) made(BlockRole.paragraph, 'After $i.'),
+            ...blocks,
           ]),
         ],
         toc: const [],
@@ -212,15 +209,32 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pump(tester, look(19));
       Finder said(String words) => find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '') == words);
-      for (var i = 0; i < 6 && said('A model of a mill.').evaluate().isEmpty; i++) {
+      for (var i = 0; i < 6 && said(together.last).evaluate().isEmpty; i++) {
         controller.turn(1);
         await tester.pumpAndSettle();
       }
-      for (final words in ['Western world', 'Classical antiquity', 'A model of a mill.']) {
+      for (final words in together) {
         expect(said(words), findsOneWidget, reason: '$words, after $before paragraphs');
       }
     }
     await tester.pump(const Duration(milliseconds: 200));
+  }
+
+  testWidgets('headings stay with the picture they stand over, and it with its caption', (tester) async {
+    await staysTogether(tester, [
+      made(BlockRole.heading, 'Western world'),
+      made(BlockRole.heading, 'Classical antiquity'),
+      made(BlockRole.figure, '', image: 'mill.jpg'),
+      made(BlockRole.caption, 'A model of a mill.'),
+      for (var i = 0; i < 9; i++) made(BlockRole.paragraph, 'After $i.'),
+    ], ['Western world', 'Classical antiquity', 'A model of a mill.']);
+  });
+
+  testWidgets('what the notes are called stays with the first of them', (tester) async {
+    await staysTogether(tester, [
+      made(BlockRole.footnote, 'Notes'),
+      for (var i = 1; i < 5; i++) made(BlockRole.footnote, 'Ledger $i.'),
+    ], ['Notes', 'Ledger 1.']);
   });
 
   testWidgets('a text size tapped up and up is cut once it rests, on the same sentence', (tester) async {

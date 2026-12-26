@@ -278,7 +278,7 @@ void main() {
       ListeningPrefs.memory.pageTone = 'ink';
       await open(tester, short());
       final card = tester.getRect(find.byType(ReaderPlayerBar));
-      final back = tester.getCenter(find.byTooltip('Back to library'));
+      final back = tester.getCenter(find.byTooltip('Back'));
       final page = {
         'the status bar': const Offset(200, 10),
         'the ground under the top bar': Offset(3, back.dy),

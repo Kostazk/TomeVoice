@@ -148,10 +148,10 @@ void main() {
     testWidgets("the reader's top bar draws its circles where they were", (tester) async {
       await pumpReader(tester);
       // As before the targets grew: 12 dp in from the side and 8 down, 8 apart.
-      final back = find.descendant(of: find.byTooltip('Back to library'), matching: find.byType(Capsule));
+      final back = find.descendant(of: find.byTooltip('Back'), matching: find.byType(Capsule));
       expect(tester.getTopLeft(back), const Offset(12, 8));
       expect(tester.getSize(back), const Size(44, 44));
-      expect(tester.getSize(find.byTooltip('Back to library')), const Size(48, 48));
+      expect(tester.getSize(find.byTooltip('Back')), const Size(48, 48));
       final search = tester.getRect(find.descendant(of: find.byTooltip('Search'), matching: find.byType(Capsule)));
       final bookmark =
           tester.getRect(find.descendant(of: find.byTooltip('Bookmark this page'), matching: find.byType(Capsule)));

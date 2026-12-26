@@ -14,7 +14,7 @@ appId: ${APP_ID || 'app.tomevoice'}
     visible: "Pause"
     timeout: 20000
     optional: true
-- tapOn: "Back to library"
+- tapOn: "Back"
 - extendedWaitUntil:
     visible:
       text: "Read"

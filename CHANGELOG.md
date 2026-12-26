@@ -29,7 +29,8 @@ there, are [further down](#before-anagnost-tomevoices-releases).
 
 - **Page by page, for articles.** A page's foot says how long is left, without speaking of a chapter
   where there is only one, and after the last page is "Mark as finished", as at the foot of the
-  scrolling view. A picture or a table keeps its caption on its own page, and the headings over it.
+  scrolling view. A picture or a table keeps its caption on its own page, and the headings over it;
+  what the notes are called stays with the first of them.
   The small player stays small when the voice starts, clear of the last lines; a tap on the page
   opens it. A site's name on a tile is readable over a white picture. "Back to library", at the end of an
   article, goes back to the library.
