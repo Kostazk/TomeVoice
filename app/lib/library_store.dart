@@ -2059,7 +2059,8 @@ class LibraryStore {
   }
 
   /// The recording article [id]'s site has made of it, when its page had one.
-  /// Not while it is read in English: the recording says the other words.
+  /// Not while it is read by its translation: the recording says the other
+  /// words.
   SiteRecording? recordingOf(String id) {
     EarModel.instance.attach(root);
     if (translationOf(id)?.shown ?? false) return null;
@@ -2090,7 +2091,8 @@ class LibraryStore {
   /// The translations looked for, and those there are.
   final _translations = <String, ArticleTranslation?>{};
 
-  /// What article [id] says in English, all of it or as far as it got.
+  /// What article [id] says in another language, all of it or as far as it
+  /// got.
   ArticleTranslation? translationOf(String id) =>
       _translations.putIfAbsent(id, () => ArticleTranslation.keptIn(bookDir(id)));
 
@@ -2100,10 +2102,38 @@ class LibraryStore {
     _translations[id] = translation;
   }
 
+  /// Whether article [id] is there in the language [to], all of it.
+  bool hasTranslation(String id, String to) {
+    final now = translationOf(id);
+    return (now?.to == to ? now : ArticleTranslation.keptIn(bookDir(id), aside: to))?.done ?? false;
+  }
+
+  /// Article [id]'s translation is the one into [to] from now on, what there
+  /// is of it: one into another language is put aside, to be had again, and
+  /// the article is as it was written until this one is all there.
+  Future<void> turnTranslation(String id, String to) async {
+    _refuseWhileHeld();
+    final now = translationOf(id);
+    if (now?.to == to) return;
+    final dir = bookDir(id);
+    if (now != null) {
+      await showTranslation(id, false);
+      await File('$dir/${ArticleTranslation.fileName}').rename('$dir/${ArticleTranslation.asideName(now.to)}');
+      _translations[id] = null;
+    }
+    final kept = ArticleTranslation.keptIn(dir, aside: to);
+    if (kept == null) return;
+    // Its article may say more by now; and it is to be read, having been
+    // asked for.
+    final whole = kept.done && kept.left((await loadLayout(id)).book).isEmpty;
+    await keepTranslation(id, ArticleTranslation(from: kept.from, to: to, said: kept.said, done: whole));
+    await File('$dir/${ArticleTranslation.asideName(to)}').delete();
+  }
+
   /// Whether a reader is open on book [id].
   bool isOpen(String id) => _reading.containsKey(id);
 
-  /// Article [id] read in English from now on, or with [on] false as it was
+  /// Article [id] read by its translation from now on, or with [on] false as it was
   /// written: its place, bookmarks, quotes and journal stay at their
   /// paragraphs, and about where they were in them.
   Future<void> showTranslation(String id, bool on) async {
@@ -2131,7 +2161,7 @@ class LibraryStore {
     if (!_samePlace(place, now)) await saveCursor(id, now, entry.progress, where: where);
     await _change((all) => [
           for (final e in all)
-            if (e.id == id) e.copyWith(language: on ? translationLanguage : kept.from, where: where) else e,
+            if (e.id == id) e.copyWith(language: on ? kept.to : kept.from, where: where) else e,
         ]);
   }
 
@@ -2192,7 +2222,7 @@ class LibraryStore {
   bool articlePartsFit(String id, ReadingLayout layout) {
     final kept = _partsKept(bookDir(id));
     if (kept == null) return false;
-    // Its chapters are called in English there.
+    // Its chapters are called something else there.
     if (translationOf(id)?.shown ?? false) return true;
     if (!kept.used) return !identical(withArticleParts(layout.book, kept.parts), layout.book);
     final titles = [for (final s in layout.book.sections) s.title];
@@ -4393,9 +4423,9 @@ Future<({ReadingLayout layout, bool remade})> _loadLayout(_LoadJob job) async {
   }
   // Footnotes and captions shown on the page, not read aloud; footnotes
   // read too when the reader asked for them.
-  // An article its reader has in English is laid out in those words.
-  final english = ArticleTranslation.keptIn(dir);
-  final read = (english?.shown ?? false) ? english!.over(book) : book;
+  // An article read by its translation is laid out in those words.
+  final other = ArticleTranslation.keptIn(dir);
+  final read = (other?.shown ?? false) ? other!.over(book) : book;
   final layout = ReadingLayout.build(read, displayOnly: true, spoken: _spoken(job.notes));
   var remade = false;
   if (before != null && !identical(before, book)) {

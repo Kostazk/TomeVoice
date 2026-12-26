@@ -1011,7 +1011,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                         _Link(
                           icon: Icons.translate_rounded,
                           title: 'Translation',
-                          subtitle: 'Articles in other languages into English, by DeepL with a key of yours',
+                          subtitle: 'Articles into English or Greek, by DeepL with a key of yours',
                           onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
                             builder: (_) => DeepLScreen(store: widget.store),
                           ))),

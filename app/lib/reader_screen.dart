@@ -2095,12 +2095,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (video == null || said == null) return null;
     // A few sentences on, for one as short as "Yes.".
     var words = [for (var i = unit; i < math.min(_l.units.length, unit + 6); i++) _l.units[i].text].join(' ');
-    // Read in English: said in the words it was translated from.
-    final english = widget.store?.translationOf(_book.id);
-    if (english?.shown ?? false) {
+    // Read by its translation: said in the words it was translated from.
+    final translated = widget.store?.translationOf(_book.id);
+    if (translated?.shown ?? false) {
       final u = _l.units[unit];
       final block = _l.book.sections[u.sectionIndex].blocks[u.blockIndex];
-      words = english!.original(block.text, sentence: u.sentenceIndex, sentences: block.sentences.length) ?? words;
+      words = translated!.original(block.text, sentence: u.sentenceIndex, sentences: block.sentences.length) ?? words;
     }
     final seconds = said.when(words, through: unit / _l.units.length);
     final url = seconds == null ? null : videoFrom(video.url, seconds);

@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'secrets.dart';
 
-// DeepL, which puts articles into English: with a key its reader has from an
+// DeepL, which puts articles into English or Greek: with a key its reader has from an
 // account of their own (the free plan has one too), and only for what they
 // ask to have translated. The key is kept with the other secrets, on this
 // phone and in no backup, and goes to DeepL alone.
@@ -110,14 +110,15 @@ class DeepL extends ChangeNotifier {
     'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'th', 'tr', 'uk', 'vi', 'zh',
   };
 
-  /// [texts], each in English and in their order. [from] is the language they
-  /// are in; [about] is what they are part of, for the sense of them, and is
-  /// neither translated nor counted.
-  Future<List<String>> translate(List<String> texts, {String? from, String about = ''}) async {
+  /// [texts], each in the language [to] and in their order. [from] is the
+  /// language they are in; [about] is what they are part of, for the sense of
+  /// them, and is neither translated nor counted.
+  Future<List<String>> translate(List<String> texts, {String? from, String to = 'en', String about = ''}) async {
     if (texts.isEmpty) return const [];
     final got = await _ask(_key ?? (throw _none), 'v2/translate', body: {
       'text': texts,
-      'target_lang': 'EN-GB',
+      // It asks which English.
+      'target_lang': to == 'en' ? 'EN-GB' : to.toUpperCase(),
       if (_known.contains(from)) 'source_lang': from!.toUpperCase(),
       if (about.isNotEmpty) 'context': about,
       'model_type': 'prefer_quality_optimized',

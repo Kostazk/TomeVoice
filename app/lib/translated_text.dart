@@ -6,22 +6,28 @@ import 'package:tomevoice_document/tomevoice_document.dart';
 
 import 'article.dart' show articleLanguage;
 
-/// The language articles are translated into.
-const translationLanguage = 'en';
+/// The languages articles are translated into.
+const translationLanguages = ['en', 'el'];
 
-/// An article's words in English, by DeepL (see article_translations.dart),
-/// kept beside the article (see [fileName]). The article itself is never
-/// changed: its paragraphs are said by these as it is laid out, so it can be
-/// had back at any time, and one whose text has changed since keeps what was
-/// translated of it.
+/// An article's words in another language, by DeepL (see
+/// article_translations.dart), kept beside the article (see [fileName]). The
+/// article itself is never changed: its paragraphs are said by these as it is
+/// laid out, so it can be had back at any time, and one whose text has
+/// changed since keeps what was translated of it.
 class ArticleTranslation {
-  const ArticleTranslation({required this.from, this.said = const {}, this.done = false, this.shown});
+  const ArticleTranslation({required this.from, this.to = 'en', this.said = const {}, this.done = false, this.shown});
 
   static const fileName = 'translation.json';
   static const _by = 'deepl';
 
+  /// The name one into [to] is kept by while another is the article's.
+  static String asideName(String to) => 'translation-$to.json';
+
   /// The language the article is in.
   final String from;
+
+  /// The one it is put into, of [translationLanguages].
+  final String to;
 
   /// What each paragraph, heading and caption says, by its own words.
   final Map<String, String> said;
@@ -36,14 +42,15 @@ class ArticleTranslation {
   bool get waits => done && shown == null;
 
   ArticleTranslation copyWith({Map<String, String>? said, bool? done, bool? shown}) =>
-      ArticleTranslation(from: from, said: said ?? this.said, done: done ?? this.done, shown: shown ?? this.shown);
+      ArticleTranslation(from: from, to: to, said: said ?? this.said, done: done ?? this.done, shown: shown ?? this.shown);
 
   Map<String, Object?> toJson() =>
-      {'from': from, 'to': translationLanguage, 'by': _by, 'done': done, if (shown != null) 'shown': shown, 'said': said};
+      {'from': from, 'to': to, 'by': _by, 'done': done, if (shown != null) 'shown': shown, 'said': said};
 
-  /// The one kept in book folder [dir]; null without.
-  static ArticleTranslation? keptIn(String dir) {
-    final file = File('$dir/$fileName');
+  /// The one kept in book folder [dir], or put [aside] there, by its
+  /// language; null without.
+  static ArticleTranslation? keptIn(String dir, {String? aside}) {
+    final file = File('$dir/${aside == null ? fileName : asideName(aside)}');
     if (!file.existsSync()) return null;
     try {
       final raw = jsonDecode(file.readAsStringSync()) as Map;
@@ -52,6 +59,7 @@ class ArticleTranslation {
       if (raw['by'] != _by && raw['done'] != true) return null;
       return ArticleTranslation(
         from: raw['from'] as String,
+        to: raw['to'] as String? ?? 'en',
         said: {for (final e in (raw['said'] as Map).entries) e.key as String: e.value as String},
         done: raw['done'] == true,
         shown: raw['shown'] as bool?,
@@ -63,17 +71,17 @@ class ArticleTranslation {
 
   /// What of [book] it has nothing for.
   List<String> left(Book book) {
-    // One laid out in English already has its words from here.
-    final english = said.values.toSet();
-    return [for (final t in textsToTranslate(book)) if (!said.containsKey(t) && !english.contains(t)) t];
+    // One laid out by it already has its words from here.
+    final here = said.values.toSet();
+    return [for (final t in textsToTranslate(book)) if (!said.containsKey(t) && !here.contains(t)) t];
   }
 
-  /// [book] as it reads in English. Every paragraph stays at its place, so
+  /// [book] as it reads by it. Every paragraph stays at its place, so
   /// that a saved place, a quote or a picture is where it was; one with no
   /// translation stands as it is.
   Book over(Book book) {
     final now = book.copyWith(
-      metadata: book.metadata.copyWith(language: translationLanguage),
+      metadata: book.metadata.copyWith(language: to),
       sections: [
         for (final s in book.sections)
           Section(
@@ -100,7 +108,7 @@ class ArticleTranslation {
       text: text,
       sentences: segmentSentences(text, words: false),
       anchor: b.anchor,
-      language: translationLanguage,
+      language: to,
       image: b.image,
       imageWidth: b.imageWidth,
       imageHeight: b.imageHeight,
@@ -228,9 +236,10 @@ ReadingCursor acrossTranslation(Book from, Book to, ReadingCursor at) {
   return at.copyWith(sentenceIndex: (at.sentenceIndex * has ~/ had).clamp(0, has - 1));
 }
 
-/// The language [book] is in, when it is another than English and there is a
-/// text to translate; else null.
-String? foreignLanguage(Book book) {
+/// The language [book] is in, as far as can be told: by its letters, what its
+/// page says, or the small words of English in it. Null when it cannot, or
+/// there is next to nothing to translate.
+String? languageOf(Book book) {
   final text = StringBuffer();
   for (final b in [for (final s in book.sections) ...s.blocks]) {
     if (text.length > 6000) break;
@@ -238,6 +247,15 @@ String? foreignLanguage(Book book) {
       ..write(b.text)
       ..write(' ');
   }
+  if (text.length < 40) return null;
   final code = articleLanguage('$text', book.metadata.language)?.split('-').first;
-  return code == null || code == translationLanguage || text.length < 40 ? null : code;
+  return code ?? (_looksEnglish('$text') ? 'en' : null);
+}
+
+final _word = RegExp(r"[\p{L}']+", unicode: true);
+
+bool _looksEnglish(String text) {
+  const common = {'the', 'and', 'of', 'to', 'that', 'is', 'you', 'it', 'was', 'for', 'with', 'this'};
+  final words = [for (final m in _word.allMatches(text)) m[0]!.toLowerCase()];
+  return words.where(common.contains).length > words.length * 0.1;
 }

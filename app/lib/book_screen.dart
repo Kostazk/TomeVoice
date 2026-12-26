@@ -52,7 +52,7 @@ import 'speech_service.dart';
 import 'text_chapters_sheet.dart';
 import 'stats.dart';
 import 'theme.dart';
-import 'translated_text.dart' show foreignLanguage;
+import 'translated_text.dart' show languageOf, translationLanguages;
 import 'ui.dart';
 import 'video.dart' show SavedVideo, videoLength;
 import 'voices.dart';
@@ -115,7 +115,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _catalog.addListener(_rebuild);
     ListeningPrefs.revision.addListener(_rebuild);
     ArticleMetadataJobs.instance.addListener(_readSummary);
-    ArticleTranslations.instance.addListener(_takeEnglish);
+    ArticleTranslations.instance.addListener(_takeTranslation);
     JournalStore.instance.changes.addListener(_rebuild);
     unawaited(_catalog.ensureLoaded());
     unawaited(_load());
@@ -129,7 +129,7 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
     _catalog.removeListener(_rebuild);
     ListeningPrefs.revision.removeListener(_rebuild);
     ArticleMetadataJobs.instance.removeListener(_readSummary);
-    ArticleTranslations.instance.removeListener(_takeEnglish);
+    ArticleTranslations.instance.removeListener(_takeTranslation);
     JournalStore.instance.changes.removeListener(_rebuild);
     _scroll.dispose();
     super.dispose();
@@ -150,13 +150,13 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
       ? articleHeadings(l, titles: [e.title, if (e.ownTitle != null) e.ownTitle!])
       : const [];
 
-  /// The language of an article that is in another than English; and whether
-  /// English is offered for it, its reader not seeming to read that one.
-  String? _foreign;
-  bool _offersEnglish = false;
+  /// The language an article was written in; and whether another is offered
+  /// for it, its reader not seeming to read that one.
+  String? _written;
+  bool _offersTranslation = false;
 
   /// Its translation is finished: read by it from now on.
-  void _takeEnglish() {
+  void _takeTranslation() {
     if (_store.translationOf(_entry.id)?.waits ?? false) whenShown(_loadAgain);
   }
 
@@ -189,15 +189,16 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
         _article = isArticleBook(layout.book) || _store.isPasted(_entry);
         _remembered = File(MemoryDb.pathIn(_store.bookDir(_entry.id))).existsSync();
         _headings = _headingsOf(layout, _entry);
-        _foreign = !_article ? null : _store.translationOf(_entry.id)?.from ?? foreignLanguage(layout.book);
-        _offersEnglish = _foreign != null && !readerReads(_foreign!, idx, except: _entry.id);
+        _written = !_article ? null : _store.translationOf(_entry.id)?.from ?? languageOf(layout.book);
+        _offersTranslation =
+            _written != null && _written != offeredLanguage && !readerReads(_written!, idx, except: _entry.id);
         _cursor = cursor;
         _index = idx;
       });
       if (_article) {
-        final english = _store.translationOf(_entry.id)?.shown ?? false;
+        final translated = _store.translationOf(_entry.id)?.shown ?? false;
         if (Uri.tryParse(_address ?? '') case final address?
-            when !english && (address.isScheme('https') || address.isScheme('http'))) {
+            when !translated && (address.isScheme('https') || address.isScheme('http'))) {
           unawaited(lookForRecording(_store, _entry, address));
         }
         // Those an article quotes are not its characters.
@@ -696,8 +697,10 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     await _changeChapters();
                   case 'summarise':
                     unawaited(ArticleMetadataJobs.instance.summarise(_store, _entry));
-                  case 'translate':
-                    await translateArticle(context, _store, _entry);
+                  case 'translate-en':
+                    await translateArticle(context, _store, _entry, 'en');
+                  case 'translate-el':
+                    await translateArticle(context, _store, _entry, 'el');
                   case 'passage':
                     await _findPassage();
                   case 'audio':
@@ -800,8 +803,11 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     const PopupMenuItem(value: 'chapters', child: Text('Chapters…')),
                   if (localArticleBuild && LocalArticleModel.summaries.ready && !_summarised)
                     const PopupMenuItem(value: 'summarise', child: Text('Summarise')),
-                  if (_foreign != null && !(_store.translationOf(_entry.id)?.done ?? false))
-                    const PopupMenuItem(value: 'translate', child: Text('Translate into English')),
+                  if (_written != null && !ArticleTranslations.instance.isTranslating(_entry.id))
+                    for (final to in translationLanguages)
+                      // The one it has is on the page itself.
+                      if (to != _written && !(_store.translationOf(_entry.id)?.to == to && _store.hasTranslation(_entry.id, to)))
+                        PopupMenuItem(value: 'translate-$to', child: Text('Translate into ${languageName(to)}')),
                   const PopupMenuItem(value: 'via', child: Text('Found via…')),
                   if (_store.recordingOf(_entry.id)?.here ?? false)
                     const PopupMenuItem(value: 'recording', child: Text('Remove the recording')),
@@ -872,8 +878,8 @@ class _BookScreenState extends State<BookScreen> with WhenShown<BookScreen> {
                     more: Icons.open_in_new_rounded,
                   ),
                 ),
-        if (_foreign case final language?)
-          ArticleTranslationRow(store: _store, entry: e, language: language, offer: _offersEnglish),
+        if (_written case final language?)
+          ArticleTranslationRow(store: _store, entry: e, language: language, offer: _offersTranslation),
         if (_store.recordingOf(e.id) case final recording?)
           ListenableBuilder(
             listenable: recording,

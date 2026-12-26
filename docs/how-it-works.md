@@ -121,24 +121,25 @@ the same reading as the summary. The names are not read aloud, as the author did
 The work goes on with the screen off, gives way while the voice needs the processor, and picks up at the
 part it had reached if the phone stops it.
 
-## Translation into English
+## Translation
 
-[DeepL](https://developers.deepl.com/docs) puts an article, or the words of a video, into English, with a
-key from the reader's own account ([`deepl.dart`](../app/lib/deepl.dart),
+[DeepL](https://developers.deepl.com/docs) puts an article, or the words of a video, into English or Greek,
+with a key from the reader's own account ([`deepl.dart`](../app/lib/deepl.dart),
 [`article_translations.dart`](../app/lib/article_translations.dart)). Nothing is sent before there is a key
 and a translation is asked for; then it is that article's words and its title.
 
 The article is not changed. The translation lies over it, paragraph for paragraph
 ([`translated_text.dart`](../app/lib/translated_text.dart)), which is why your place, quotes and pictures
-stay where they are when you go from one to the other.
+stay where they are when you go from one to the other. An article has one translation at a time; asked for in
+the other language, the first is put aside and can be had again without DeepL.
 
 It is asked for some 8,000 characters at a time, each lot kept as it comes: one that is stopped, or cut off,
 goes on from there and pays for nothing twice. DeepL counts characters by the month, so the app asks what is
 left first, and does not begin an article that would run out half way.
 
 *Where it stops:* captions that a machine wrote down come out with gaps, and with mistakes where the captions
-had them. English is the only language offered. The phone's own model did this at first. It was slow, half an
-hour for a long essay, and is no longer used for it.
+had them. The phone's own model did this at first. It was slow, half an hour for a long essay, and is no
+longer used for it.
 
 ## The library
 
