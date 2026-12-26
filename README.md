@@ -65,7 +65,8 @@ browser may install apps. After that the app says when there is a newer one.
 
 - **Tags** for every article, and for long ones a **summary** and a title that says more.
 - **Contents**: an article's own headings as chapters, or names for its parts when it has none.
-- **Translated into English** when you ask, by DeepL with a key of your own. The original stays a tap away.
+- **Translated into English or Greek** when you ask, by DeepL with a key of your own, and read aloud in it.
+  The original stays a tap away.
 
 Tags, summaries and contents are made by models that run on the phone, and nothing is sent anywhere for
 them. To be translated, an article is sent to DeepL.

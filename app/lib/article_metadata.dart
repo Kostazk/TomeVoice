@@ -979,7 +979,7 @@ class ArticleMetadataJobs extends ChangeNotifier {
       final prompt = articleMetadataPrompt(labels, language: language, english: english);
       final schema = articleMetadataSchema(labels);
       // A long one with no headings gets a heading for each part of it.
-      // (Nor one read in English: they are found by its own words.)
+      // (Nor one read by its translation: they are found by its own words.)
       final parts = !long || store.hasArticleParts(entry.id) || (store.translationOf(entry.id)?.shown ?? false)
           ? const <ArticlePart>[]
           : articleParts(layout.book, article: isArticleBook(layout.book) || store.isPasted(entry));

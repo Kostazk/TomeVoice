@@ -52,7 +52,7 @@ void main() {
     await expectLater(deepl.translate(['uno']), says('not set up'));
   });
 
-  test('each text comes back in English, in its order', () async {
+  test('each text comes back in the language asked for, in its order', () async {
     await deepl.connect(tmp, DeepLTestServer.key);
     server.says = (t) => ' ${t.toUpperCase()}\n twice ';
     expect(await deepl.translate(['uno', 'δύο'], from: 'es', about: 'El molino'), ['UNO twice', 'ΔΎΟ twice']);
@@ -63,11 +63,13 @@ void main() {
       'context': 'El molino',
       'model_type': 'prefer_quality_optimized',
     });
+    await deepl.translate(['the mill'], from: 'en', to: 'el');
+    expect((server.asked.last['target_lang'], server.asked.last['source_lang']), ('EL', 'EN'));
     // One it is not known to take is left to it to find out.
     await deepl.translate(['unan'], from: 'br');
     expect(server.asked.last.keys, isNot(contains('source_lang')));
     expect(await deepl.translate(const []), isEmpty);
-    expect(server.asked.length, 2);
+    expect(server.asked.length, 3);
   });
 
   test('busy, it is asked again a few times; what will not pass is said at once', () async {

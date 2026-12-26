@@ -72,10 +72,19 @@ Future<void> takeArticleParts(LibraryStore store, String id) async {
   }
 }
 
-/// Article [id] read in English from now on, or as it was written (see
+/// Article [id] read by its translation from now on, or as it was written (see
 /// LibraryStore.showTranslation), the voice stopped and started as above.
 Future<void> readTranslated(LibraryStore store, String id, bool on) =>
     _quietly(store, id, () => store.showTranslation(id, on));
+
+/// Article [id]'s translation is the one into [to] from now on (see
+/// LibraryStore.turnTranslation).
+Future<void> turnTranslation(LibraryStore store, String id, String to) async {
+  if (store.translationOf(id)?.to == to) return;
+  Future<void> turn() => store.turnTranslation(id, to);
+  if (store.translationOf(id)?.shown ?? false) return _quietly(store, id, turn);
+  return turn();
+}
 
 /// Article [id] read by its translation, if that was finished since it was
 /// last open. Not under a reader that is.

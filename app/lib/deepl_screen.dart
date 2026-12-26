@@ -8,7 +8,8 @@ import 'speech_service.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-/// Settings > Translation: the DeepL account that puts articles into English.
+/// Settings > Translation: the DeepL account that puts articles into English
+/// or Greek.
 class DeepLScreen extends StatefulWidget {
   const DeepLScreen({super.key, required this.store, this.deepl, this.asked = false});
   final LibraryStore store;
@@ -105,7 +106,7 @@ class _DeepLScreenState extends State<DeepLScreen> {
                   padding: EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xl + MediaQuery.viewPaddingOf(context).bottom),
                   children: [
                     Text(
-                      'DeepL puts an article, or the words of a video, into English when you ask for it on its page. '
+                      'DeepL puts an article, or the words of a video, into English or Greek when you ask for it on its page. '
                       'The words of that article and its title are sent to DeepL; nothing else is.',
                       style: soft,
                     ),

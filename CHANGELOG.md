@@ -7,14 +7,15 @@ there, are [further down](#before-anagnost-tomevoices-releases).
 
 ## 1.0.0 (2026-12-26)
 
-- **Translated into English, by DeepL.** An article, or the words of a video, in a language you do
-  not seem to read has a line on its page that offers it in English; for any other language it is in
-  the article's menu. DeepL does it, with a key from an account of your own, which you paste in
-  Settings under Translation. That article's words and its title are sent to DeepL, and only when
-  you ask. What is translated is kept as it comes, so one that is stopped goes on from where it was;
-  one that needs more characters than your plan has left this month is not begun. The original is
-  kept, a tap away, and your place, quotes and bookmarks stay at their paragraphs whichever you
-  read. Captions that a machine wrote down come out with gaps and some mistakes.
+- **Translated into English or Greek, by DeepL.** An article, or the words of a video, has both in
+  its menu, and is read aloud in the one you pick; one in a language you do not seem to read has a
+  line on its page that offers it. DeepL does it, with a key from an account of your own, which you
+  paste in Settings under Translation. That article's words and its title are sent to DeepL, and only
+  when you ask. What is translated is kept as it comes, so one that is stopped goes on from where it
+  was; one that needs more characters than your plan has left this month is not begun. The original
+  is kept, a tap away, and your place, quotes and bookmarks stay at their paragraphs whichever you
+  read. Asked for in the other language too, the first is kept as well. Captions that a machine wrote
+  down come out with gaps and some mistakes.
 
 - **Summaries you can read.** The summary of an article in a language you do not seem to read is
   written in English, with its title and the names of its parts.

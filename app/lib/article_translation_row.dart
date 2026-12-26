@@ -6,14 +6,25 @@ import 'article_translations.dart';
 import 'deepl.dart';
 import 'deepl_screen.dart';
 import 'library_store.dart';
-import 'relayout.dart' show readTranslated;
+import 'relayout.dart' show readTranslated, turnTranslation;
 import 'theme.dart';
 import 'ui.dart';
 import 'voices.dart' show languageName;
 
-/// [entry] put into English by DeepL; first, when that has no key yet, the
-/// page to give it one.
-Future<void> translateArticle(BuildContext context, LibraryStore store, LibraryEntry entry) async {
+/// [entry] put into the language [to] by DeepL; first, when that has no key
+/// yet, the page to give it one.
+Future<void> translateArticle(BuildContext context, LibraryStore store, LibraryEntry entry, String to) async {
+  if (store.hasTranslation(entry.id, to)) {
+    try {
+      await turnTranslation(store, entry.id, to);
+    } on Object catch (e) {
+      if (context.mounted) showSnack(context, 'It is as it was: $e');
+      return;
+    }
+    // Nothing is asked for, unless the article says more by now.
+    if (store.hasTranslation(entry.id, to)) return ArticleTranslations.instance.translate(store, entry, to: to);
+    if (!context.mounted) return;
+  }
   await DeepL.instance.open(store.root);
   if (!context.mounted) return;
   if (!DeepL.instance.connected) {
@@ -24,11 +35,17 @@ Future<void> translateArticle(BuildContext context, LibraryStore store, LibraryE
   if (entry.video?.words ?? false) {
     showSnack(context, 'A machine wrote the captions down, so expect gaps and mistakes.', long: true);
   }
-  await ArticleTranslations.instance.translate(store, entry);
+  try {
+    await turnTranslation(store, entry.id, to);
+  } on Object catch (e) {
+    if (context.mounted) showSnack(context, 'It is as it was: $e');
+    return;
+  }
+  await ArticleTranslations.instance.translate(store, entry, to: to);
 }
 
 /// On the page of an article in another language than its reader seems to
-/// read: English offered, how far it is while it is made, and once it is
+/// read: one it may read offered ([offeredLanguage]), how far it is while it is made, and once it is
 /// there, the way from one to the other.
 class ArticleTranslationRow extends StatefulWidget {
   const ArticleTranslationRow({super.key, required this.store, required this.entry, required this.language, required this.offer});
@@ -66,11 +83,11 @@ class _ArticleTranslationRowState extends State<ArticleTranslationRow> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _show(bool english) async {
+  Future<void> _show(bool translated) async {
     if (_changing) return;
     setState(() => _changing = true);
     try {
-      await readTranslated(widget.store, widget.entry.id, english);
+      await readTranslated(widget.store, widget.entry.id, translated);
     } on Object catch (e) {
       if (mounted) showSnack(context, 'It is as it was: $e');
     } finally {
@@ -83,6 +100,7 @@ class _ArticleTranslationRowState extends State<ArticleTranslationRow> {
     final id = widget.entry.id;
     final kept = widget.store.translationOf(id);
     final tongue = languageName(widget.language);
+    final to = kept?.to ?? offeredLanguage;
     final faint = Skin.ui(size: 13.5, weight: FontWeight.w400, color: Skin.inkFaintOn(context));
     if (_jobs.isTranslating(id)) {
       return Row(
@@ -98,10 +116,10 @@ class _ArticleTranslationRowState extends State<ArticleTranslationRow> {
     if (!done && !begun && !widget.offer && problem == null) return const SizedBox.shrink();
     final shown = kept?.shown ?? false;
     final (label, onTap) = done
-        ? (shown ? 'Translated from $tongue · show the original' : 'In $tongue · show it in English', () => _show(!shown))
+        ? (shown ? 'Translated from $tongue · show the original' : 'In $tongue · show it in ${languageName(to)}', () => _show(!shown))
         : (
-            begun ? 'Partly translated from $tongue · go on' : 'In $tongue · translate into English',
-            () => translateArticle(context, widget.store, widget.entry),
+            begun ? 'Partly translated from $tongue · go on' : 'In $tongue · translate into ${languageName(to)}',
+            () => translateArticle(context, widget.store, widget.entry, to),
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

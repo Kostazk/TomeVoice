@@ -1,5 +1,5 @@
-// An article's words in English: what is to be translated, and how the
-// article is laid out by it.
+// An article's words in another language: what is to be translated, and how
+// the article is laid out by it.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomevoice_document/tomevoice_document.dart';
@@ -31,8 +31,26 @@ Book _mill() {
 void main() {
   test('what is words is translated, each once; not a number, nor what a single piece is called', () {
     expect(textsToTranslate(_mill()), ['El molino', ..._english.keys, 'Año Sacos']);
-    expect(foreignLanguage(_mill()), 'es');
-    expect(foreignLanguage(_mill().copyWith(metadata: const BookMetadata(title: 'A mill', language: 'en-GB'))), isNull);
+  });
+
+  test('what an article is in: by its letters, what its page says, or English by its small words', () {
+    String? of(String text, [String? says]) =>
+        languageOf(parseTextString('<p>$text</p>', id: 'a', filename: 'a.html', kind: SourceKind.html)
+            .copyWith(metadata: BookMetadata(title: 'A', language: says)));
+    const english = 'The old mill stood by the river, and it was the first of seven that were built for the town.';
+    const spanish = 'El viejo molino estaba junto al río y fue el primero de los siete que se levantaron en el pueblo.';
+    expect(languageOf(_mill()), 'es');
+    expect([of(english, 'en-GB'), of(english), of(spanish, 'es'), of(spanish)], ['en', 'en', 'es', null]);
+    expect(of('Ο παλιός μύλος στεκόταν δίπλα στο ποτάμι και ήταν ο πρώτος από τους επτά.', 'en'), 'el');
+    expect(of('The mill.'), isNull, reason: 'next to nothing to translate');
+  });
+
+  test('one into Greek is read as Greek', () {
+    const kept = ArticleTranslation(from: 'es', to: 'el', said: {'La rueda': 'Η ρόδα'});
+    final greek = kept.over(_mill());
+    expect(greek.metadata.language, 'el');
+    expect([for (final b in greek.sections.first.blocks) if (b.text == 'Η ρόδα') b.language], ['el']);
+    expect(kept.toJson()['to'], 'el');
   });
 
   test('the article is laid out in English, every paragraph at its place', () {

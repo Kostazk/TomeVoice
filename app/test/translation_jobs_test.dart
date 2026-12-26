@@ -1,4 +1,4 @@
-// An article put into English by DeepL: kept as it comes, gone on with after a
+// An article put into another language by DeepL: kept as it comes, gone on with after a
 // stop, and read either way with its place and its quotes where they were.
 // The server is one on this computer.
 
@@ -127,6 +127,45 @@ void main() {
     expect(store.translationOf(entry.id)!.done, isTrue);
   });
 
+  test('asked for in Greek too, the English is put aside, and is there again for nothing', () async {
+    await jobs.translate(store, entry);
+    await takeTranslation(store, entry.id);
+    final own = [for (var i = 1; i <= 60; i++) _spanish(i)];
+    final english = [for (final t in own) _english(t)];
+    expect(await texts(), english);
+    final paid = server.texts.length;
+
+    server.says = (t) => 'Ελληνικά, ${RegExp(r'\d+').firstMatch(t)?[0]}.';
+    await turnTranslation(store, entry.id, 'el');
+    expect(await texts(), own, reason: 'as it was written, until the Greek is all there');
+    expect((store.hasTranslation(entry.id, 'en'), store.hasTranslation(entry.id, 'el')), (true, false));
+    await jobs.translate(store, entry, to: 'el');
+    await takeTranslation(store, entry.id);
+    expect((await texts()).first, 'Ελληνικά, 1.');
+    expect((await store.list()).single.language, 'el');
+    expect(server.asked.last['target_lang'], 'EL');
+    expect(server.texts.skip(paid), own, reason: 'from what was written, not from the English');
+
+    final all = server.asked.length;
+    await turnTranslation(store, entry.id, 'en');
+    await jobs.translate(store, entry);
+    expect(store.translationOf(entry.id)!.waits, isTrue, reason: 'asked for, so it is to be shown');
+    await takeTranslation(store, entry.id);
+    expect(await texts(), english);
+    expect(server.asked.length, all);
+    expect((store.hasTranslation(entry.id, 'en'), store.hasTranslation(entry.id, 'el')), (true, true));
+  });
+
+  test('changed to Greek half way, it goes on in Greek, and what there was of the English is kept', () async {
+    server.before = (given) async {
+      if (given == 1) unawaited(jobs.translate(store, entry, to: 'el'));
+    };
+    await jobs.translate(store, entry);
+    expect(jobs.isTranslating(entry.id), isFalse);
+    expect((store.translationOf(entry.id)!.to, store.translationOf(entry.id)!.done), ('el', true));
+    expect(ArticleTranslation.keptIn(store.bookDir(entry.id), aside: 'en')!.said.length, 50);
+  });
+
   test('what DeepL will not do is said, and what there is of it kept', () async {
     server.before = (given) async => server.refusals.add((456, null));
     await jobs.translate(store, entry);
@@ -172,7 +211,7 @@ void main() {
     expect(ArticleTranslation.keptIn(store.bookDir(entry.id))!.said.values, isNot(contains('By the phone.')));
   });
 
-  test('an article in English is not translated', () async {
+  test('an article in English is put into Greek, and not into English', () async {
     final other = await store.importMade(
       id: 'fedcba9876543210',
       name: 'Mill.html',
@@ -182,5 +221,9 @@ void main() {
     expect(jobs.problemOf(other.id), contains('in English'));
     expect(server.asked, isEmpty);
     expect(store.translationOf(other.id), isNull);
+    await jobs.translate(store, other, to: 'el');
+    expect(jobs.problemOf(other.id), isNull);
+    expect(server.asked.single['source_lang'], 'EN');
+    expect(store.hasTranslation(other.id, 'el'), isTrue);
   });
 }
